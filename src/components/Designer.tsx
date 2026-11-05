@@ -70,7 +70,7 @@ function defaultText(d: DefaultValue): string {
 }
 
 /** Runs a plan on a connection of its own: setup, the statements (in one transaction where the engine allows), cleanup. */
-async function runPlan(session: OpenSession, plan: Plan, database: string | null) {
+export async function runPlan(session: OpenSession, plan: Plan, database: string | null) {
   const pin = `designer-${newId()}`;
   const target = { database, pin };
   const expectOk = async (res: Promise<RunResponse>, shown: string[]) => {

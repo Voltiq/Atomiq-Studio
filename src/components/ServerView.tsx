@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Activity, CircleStop, Database, Pause, Play, RefreshCw, Search, Settings2, SquareTerminal, Unplug } from "lucide-react";
+import { Activity, UserRound, CircleStop, Database, Pause, Play, RefreshCw, Search, Settings2, SquareTerminal, Unplug } from "lucide-react";
 import { Button, IconButton } from "./ui/Button";
 import { Lozenge, Spinner } from "./ui/Feedback";
 import { EngineMark } from "./EngineMark";
 import { DataGrid } from "./DataGrid";
+import { UsersSection } from "./UsersSection";
 import { useServices } from "../app/services";
 import { api, errorText } from "../lib/api";
 import type { GridData } from "../lib/dialects/types";
@@ -63,6 +64,7 @@ export function ServerView({ tab, session, showSystemObjects, onSection, onNewQu
   const sections = [
     { id: "databases" as const, label: d.hasDatabases ? "Databases" : "Tables", icon: Database },
     ...(hasActivity ? [{ id: "activity" as const, label: "Activity", icon: Activity }] : []),
+    ...(d.family !== "sqlite" ? [{ id: "users" as const, label: d.family === "postgres" ? "Roles" : "Users", icon: UserRound }] : []),
     ...(d.variables ? [{ id: "settings" as const, label: "Settings", icon: Settings2 }] : []),
   ];
   const section = sections.some((x) => x.id === tab.section) ? tab.section : "databases";
@@ -142,6 +144,8 @@ export function ServerView({ tab, session, showSystemObjects, onSection, onNewQu
         )
       ) : section === "activity" ? (
         <ActivitySection session={session} />
+      ) : section === "users" ? (
+        <UsersSection session={session} />
       ) : (
         <SettingsSection session={session} />
       )}

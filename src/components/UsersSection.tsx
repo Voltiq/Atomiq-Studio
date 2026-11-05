@@ -1,0 +1,1009 @@
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Code2, CopyPlus, KeyRound, Lock, Plus, RefreshCw, Search, ShieldCheck, Trash2, UserRound, Users, Wand2 } from "lucide-react";
+import { Button, IconButton } from "./ui/Button";
+import { Lozenge, Spinner } from "./ui/Feedback";
+import { Modal } from "./ui/Modal";
+import { runPlan } from "./Designer";
+import { useServices } from "../app/services";
+import { errorText } from "../lib/api";
+import { SqlFailure } from "../lib/client";
+import { newKey } from "../lib/dialects/common";
+import type { Plan } from "../lib/dialects/types";
+import { mysqlAccountsFor, postgresAccountsFor, type AccountSummary } from "../lib/accounts";
+import { generatePassword, MASK, sortAccounts } from "../lib/accounts/types";
+import {
+  DATABASE_PRESETS,
+  PRIVILEGE_GROUPS,
+  readPattern,
+  patternFor,
+  type MyAccountDesign,
+  type MyCatalog,
+} from "../lib/accounts/mysql";
+import { DATABASE_PRIVILEGES, PREDEFINED_ROLES, ROLE_ATTRIBUTES, type PgCatalog, type PgRoleDesign } from "../lib/accounts/postgres";
+import type { OpenSession } from "../lib/workspace";
+import { plural } from "../lib/format";
+import { cx } from "../lib/utils";
+
+type Selection = { kind: "existing"; account: AccountSummary } | { kind: "new"; role: boolean; copyOf?: AccountSummary } | null;
+
+/**
+ * Accounts and their privileges: MySQL / MariaDB users and roles, Postgres
+ * roles. A list on the left, the selected account's editor on the right; every
+ * change is reviewed as SQL (passwords masked) before it runs.
+ */
+export function UsersSection({ session }: { session: OpenSession }) {
+  const { client, dialect: d, connection } = session;
+  const services = useServices();
+  const api = d.family === "postgres" ? postgresAccountsFor() : mysqlAccountsFor(connection.engine);
+  const [list, setList] = useState<AccountSummary[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState("");
+  const [selected, setSelected] = useState<Selection>(null);
+  const [showSystem, setShowSystem] = useState(false);
+  const db = d.hasDatabases ? session.info.database : null;
+
+  const load = useCallback(() => {
+    setError(null);
+    api
+      .list(client)
+      .then((l) => setList(sortAccounts(l)))
+      .catch((e) => setError(errorText(e)));
+  }, [api, client]);
+  useEffect(load, [load]);
+
+  const shown = useMemo(() => {
+    const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
+    return (list ?? []).filter(
+      (a) => (showSystem || !a.system) && words.every((w) => `${a.name} ${a.host ?? ""} ${a.summary}`.toLowerCase().includes(w)),
+    );
+  }, [filter, list, showSystem]);
+
+  async function remove(a: AccountSummary) {
+    const label = a.host != null && a.host !== "" ? `${a.name}@${a.host}` : a.name;
+    const typed = await services.prompt({
+      title: `Delete ${a.kind === "role" ? "the role" : "the account"} ${label}?`,
+      label: `Type ${a.name} to confirm`,
+      helper: "It can no longer sign in, and its privileges are gone. This can't be undone.",
+      confirmLabel: "Delete",
+      appearance: "danger",
+      validate: (v) => (v === a.name ? null : `Type ${a.name} exactly.`),
+    });
+    if (typed !== a.name) return;
+    try {
+      await client.exec(api.dropStatements(a), db);
+      services.toast({ appearance: "success", title: `Deleted ${label}` });
+      setSelected(null);
+      load();
+    } catch (e) {
+      const owned = d.family === "postgres" && /owned by|depend/i.test(errorText(e));
+      services.toast({
+        appearance: "error",
+        title: `Couldn't delete ${label}`,
+        description: errorText(e),
+        actions: owned
+          ? [
+              {
+                label: "Hand its objects to me and delete",
+                onClick: async () => {
+                  try {
+                    await client.exec([...postgresAccountsFor().cleanupStatements(a.name), ...api.dropStatements(a)], db, { transaction: true });
+                    services.toast({ appearance: "success", title: `Deleted ${label}` });
+                    setSelected(null);
+                    load();
+                  } catch (err) {
+                    services.toast({ appearance: "error", title: `Couldn't delete ${label}`, description: errorText(err) });
+                  }
+                },
+              },
+            ]
+          : undefined,
+      });
+    }
+  }
+
+  if (error && !list)
+    return (
+      <div className="inline-error" role="alert">
+        <p className="inline-error-title">The accounts couldn't be read</p>
+        <p className="inline-error-body">{error}</p>
+        <Button spacing="compact" onClick={load}>
+          Try again
+        </Button>
+      </div>
+    );
+  if (!list)
+    return (
+      <div className="view-loading">
+        <Spinner size={20} label="Loading accounts" />
+      </div>
+    );
+
+  const editable = !connection.readOnly;
+  const current =
+    selected?.kind === "existing" ? (list.find((a) => a.id === selected.account.id) ? selected : null) : selected;
+
+  return (
+    <div className="users">
+      <aside className="users-list">
+        <div className="users-list-head">
+          <div className="explorer-filter users-filter">
+            <Search size={14} aria-hidden="true" />
+            <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter accounts" aria-label="Filter accounts" spellCheck={false} />
+          </div>
+          <IconButton icon={RefreshCw} label="Reload" spacing="compact" onClick={load} />
+        </div>
+        {editable && (
+          <div className="users-new">
+            <Button spacing="compact" iconBefore={Plus} onClick={() => setSelected({ kind: "new", role: false })}>
+              {d.family === "postgres" ? "Login role" : "User"}
+            </Button>
+            <Button spacing="compact" appearance="subtle" iconBefore={Users} onClick={() => setSelected({ kind: "new", role: true })}>
+              {d.family === "postgres" ? "Group role" : "Role"}
+            </Button>
+          </div>
+        )}
+        <ul className="users-items" role="listbox" aria-label="Accounts">
+          {shown.map((a) => (
+            <li
+              key={a.id}
+              role="option"
+              aria-selected={current?.kind === "existing" && current.account.id === a.id}
+              className={cx("users-item", current?.kind === "existing" && current.account.id === a.id && "is-active", a.system && "is-muted")}
+              onClick={() => setSelected({ kind: "existing", account: a })}
+            >
+              <span className="users-icon">{a.kind === "role" || !a.canLogin ? <Users size={14} /> : <UserRound size={14} />}</span>
+              <span className="users-text">
+                <span className="users-name">
+                  {a.name}
+                  {a.host != null && a.host !== "" && <span className="users-host">@{a.host}</span>}
+                </span>
+                <span className="users-summary">{a.summary || "No privileges"}</span>
+              </span>
+              <span className="users-badges">
+                {a.you && <Lozenge appearance="information">you</Lozenge>}
+                {a.superuser && <Lozenge appearance="danger" icon={ShieldCheck}>all</Lozenge>}
+                {a.locked && <Lozenge appearance="warning" icon={Lock}>locked</Lozenge>}
+                {a.passwordExpired && <Lozenge appearance="warning">expired</Lozenge>}
+                {a.hasPassword === false && a.canLogin && <Lozenge appearance="warning">no password</Lozenge>}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <label className="users-system">
+          <input type="checkbox" checked={showSystem} onChange={(e) => setShowSystem(e.target.checked)} />
+          Show built-in accounts
+        </label>
+      </aside>
+
+      <div className="users-editor">
+        {!current ? (
+          <div className="users-empty">
+            <UserRound size={20} aria-hidden="true" />
+            <p>Choose an account to see and change what it can do.</p>
+            <p className="is-muted">{plural(list.filter((a) => !a.system).length, "account")} on this server.</p>
+          </div>
+        ) : d.family === "postgres" ? (
+          <PgEditor
+            key={current.kind === "existing" ? current.account.id : `new-${current.role}`}
+            session={session}
+            account={current.kind === "existing" ? current.account : null}
+            asGroup={current.kind === "new" && current.role}
+            readOnly={!editable || (current.kind === "existing" && current.account.system)}
+            onDelete={current.kind === "existing" ? () => void remove(current.account) : undefined}
+            onSaved={(name) => {
+              load();
+              setSelected(null);
+              services.toast({ appearance: "success", title: `Saved ${name}` });
+            }}
+          />
+        ) : (
+          <MyEditor
+            key={current.kind === "existing" ? current.account.id : `new-${current.role}-${current.copyOf?.id ?? ""}`}
+            session={session}
+            account={current.kind === "existing" ? current.account : null}
+            copyOf={current.kind === "new" ? (current.copyOf ?? null) : null}
+            asRole={current.kind === "new" && current.role}
+            readOnly={!editable || (current.kind === "existing" && current.account.system)}
+            onDelete={current.kind === "existing" ? () => void remove(current.account) : undefined}
+            onCopy={current.kind === "existing" ? () => setSelected({ kind: "new", role: current.account.kind === "role", copyOf: current.account }) : undefined}
+            onSaved={(name) => {
+              load();
+              setSelected(null);
+              services.toast({ appearance: "success", title: `Saved ${name}` });
+            }}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Shared pieces
+// ---------------------------------------------------------------------------
+
+function Field({ label, children, grow }: { label: string; children: ReactNode; grow?: boolean }) {
+  return (
+    <label className={cx("dz-field", grow && "dz-grow")}>
+      <span className="field-label">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+function Check({ checked, onChange, label, hint, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint?: string; disabled?: boolean }) {
+  return (
+    <label className={cx("priv", checked && "is-on", disabled && "is-disabled")} data-tooltip={hint}>
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <span>{label}</span>
+    </label>
+  );
+}
+
+function toggle(list: string[], item: string, on: boolean): string[] {
+  return on ? (list.includes(item) ? list : [...list, item]) : list.filter((x) => x !== item);
+}
+
+function PasswordField({
+  value,
+  onChange,
+  existing,
+  disabled,
+}: {
+  value: string | null;
+  onChange: (v: string | null) => void;
+  existing: boolean;
+  disabled: boolean;
+}) {
+  const [shown, setShown] = useState(false);
+  return (
+    <div className="pw-field">
+      <input
+        className="dz-input dz-mono"
+        type={shown ? "text" : "password"}
+        autoComplete="new-password"
+        value={value ?? ""}
+        disabled={disabled}
+        placeholder={existing ? "Leave empty to keep the current one" : ""}
+        onChange={(e) => onChange(existing && e.target.value === "" ? null : e.target.value)}
+      />
+      <IconButton
+        icon={Wand2}
+        label="Generate a strong password"
+        spacing="compact"
+        disabled={disabled}
+        onClick={() => {
+          onChange(generatePassword());
+          setShown(true);
+        }}
+      />
+      <Button spacing="compact" appearance="subtle" disabled={disabled || !value} onClick={() => setShown(!shown)}>
+        {shown ? "Hide" : "Show"}
+      </Button>
+    </div>
+  );
+}
+
+/** The review dialog and apply bar every editor shares. */
+function useApply(session: OpenSession, onSaved: (name: string) => void) {
+  const [review, setReview] = useState<{ plan: Plan; name: string } | null>(null);
+  const [applying, setApplying] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const db = session.dialect.hasDatabases ? session.info.database : null;
+
+  async function apply() {
+    if (!review) return;
+    setApplying(true);
+    setFailure(null);
+    try {
+      await runPlan(session, review.plan, db);
+      const name = review.name;
+      setReview(null);
+      onSaved(name);
+    } catch (e) {
+      // Messages quote the statement as shown, so a password never appears.
+      setFailure(errorText(e) + (e instanceof SqlFailure ? `\n\n${e.statement}` : ""));
+    } finally {
+      setApplying(false);
+    }
+  }
+
+  const dialog = review && (
+    <Modal
+      title={`Review changes to ${review.name}`}
+      width="large"
+      closeOnBlanket={false}
+      onClose={() => !applying && setReview(null)}
+      footer={
+        <>
+          <div className="modal-footer-start">
+            <span className="dz-tx">{review.plan.transactional ? "Runs in one transaction." : "Runs statement by statement."} Passwords are shown as {MASK}.</span>
+          </div>
+          <Button appearance="subtle" disabled={applying} onClick={() => setReview(null)}>
+            Cancel
+          </Button>
+          <Button appearance="primary" loading={applying} onClick={() => void apply()}>
+            Apply
+          </Button>
+        </>
+      }
+    >
+      <div className="dz-review">
+        {review.plan.warnings.map((w) => (
+          <div key={w} className="inline-error dz-warning" role="note">
+            <p className="inline-error-body">{w}</p>
+          </div>
+        ))}
+        <pre className="confirm-sql dz-sql">{(review.plan.display ?? review.plan.statements).map((s) => `${s};`).join("\n\n")}</pre>
+        {failure && (
+          <div className="inline-error conn-error" role="alert">
+            <p className="inline-error-title">Nothing was changed</p>
+            <p className="inline-error-body">{failure}</p>
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+  return { open: (plan: Plan, name: string) => (setFailure(null), setReview({ plan, name })), dialog };
+}
+
+function EditorBar({
+  problems,
+  pending,
+  onReview,
+  extra,
+}: {
+  problems: string[];
+  pending: number;
+  onReview: () => void;
+  extra?: ReactNode;
+}) {
+  const [showProblems, setShowProblems] = useState(false);
+  return (
+    <div className={cx("commit-bar", "dz-bar", showProblems && problems.length > 0 && "has-problems")}>
+      <span className="commit-dot" aria-hidden="true" />
+      <span className="commit-summary">
+        <b>{pending ? plural(pending, "change") : "No changes"}</b>
+        <span className="commit-detail">{showProblems && problems.length ? problems[0] : problems.length ? plural(problems.length, "thing") + " to fix" : ""}</span>
+      </span>
+      <div className="commit-actions">
+        {extra}
+        <Button
+          appearance="primary"
+          spacing="compact"
+          disabled={!pending && !problems.length}
+          onClick={() => (problems.length ? setShowProblems(true) : onReview())}
+        >
+          Review and apply
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function SqlButton({ load }: { load: () => Promise<string> }) {
+  const [sql, setSql] = useState<string | null>(null);
+  return (
+    <>
+      <Button spacing="compact" appearance="subtle" iconBefore={Code2} onClick={() => void load().then(setSql).catch((e) => setSql(errorText(e)))}>
+        SQL
+      </Button>
+      {sql !== null && (
+        <Modal title="The account as SQL" width="large" onClose={() => setSql(null)}>
+          <pre className="confirm-sql dz-sql">{sql}</pre>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// MySQL / MariaDB
+// ---------------------------------------------------------------------------
+
+function MyEditor({
+  session,
+  account,
+  copyOf,
+  asRole,
+  readOnly,
+  onDelete,
+  onCopy,
+  onSaved,
+}: {
+  session: OpenSession;
+  account: AccountSummary | null;
+  copyOf: AccountSummary | null;
+  asRole: boolean;
+  readOnly: boolean;
+  onDelete?: () => void;
+  onCopy?: () => void;
+  onSaved: (name: string) => void;
+}) {
+  const { client, connection } = session;
+  const api = mysqlAccountsFor(connection.engine);
+  const [cat, setCat] = useState<MyCatalog | null>(null);
+  const [initial, setInitial] = useState<string>("");
+  const [dz, setDz] = useState<MyAccountDesign | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [newDb, setNewDb] = useState("");
+  const { open, dialog } = useApply(session, onSaved);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const c = await api.catalog(client);
+      const source = account ?? copyOf;
+      const details = source ? await api.details(client, source.name, source.host ?? "", source.kind) : null;
+      const design = account && details ? api.design(details) : copyOf && details ? api.copyDesign(details) : api.design(null, asRole ? "role" : "user");
+      if (!alive) return;
+      setCat(c);
+      setDz(design);
+      setInitial(JSON.stringify(design));
+    })().catch((e) => alive && setError(errorText(e)));
+    return () => {
+      alive = false;
+    };
+  }, [account, api, asRole, client, copyOf]);
+
+  if (error) return <p className="inline-error-body users-pad">{error}</p>;
+  if (!dz || !cat)
+    return (
+      <div className="view-loading">
+        <Spinner size={20} />
+      </div>
+    );
+
+  const set = (patch: Partial<MyAccountDesign>) => setDz({ ...dz, ...patch });
+  const problems = api.validate(dz);
+  const changed = JSON.stringify(dz) !== initial;
+  let plan: Plan | null = null;
+  if (!problems.length && changed) {
+    try {
+      plan = api.plan(dz, cat);
+    } catch {
+      plan = null;
+    }
+  }
+  const isRole = dz.kind === "role";
+  const grouped = new Set(PRIVILEGE_GROUPS.flatMap((g) => g.privileges));
+  const all = cat.privileges.map((p) => p.name);
+  const groups = [
+    ...PRIVILEGE_GROUPS.map((g) => ({ ...g, privileges: g.privileges.filter((p) => all.includes(p)) })),
+    { id: "admin", label: "Administration", privileges: all.filter((p) => !grouped.has(p)) },
+  ].filter((g) => g.privileges.length);
+  const describe = (p: string) => cat.privileges.find((x) => x.name === p)?.description || undefined;
+  const everything = all.every((p) => dz.global.privileges.includes(p));
+  const free = cat.databases.filter((n) => !dz.databases.some((g) => readPattern(g.pattern).name === n));
+
+  return (
+    <div className="designer">
+      <div className="designer-scroll users-scroll">
+        <section className="struct-card dz-card">
+          <h2 className="struct-title">
+            {isRole ? <Users size={14} aria-hidden="true" /> : <UserRound size={14} aria-hidden="true" />}
+            {dz.original ? `${dz.original.name}${dz.original.host ? `@${dz.original.host}` : ""}` : isRole ? "New role" : "New user"}
+            <span className="toolbar-spacer" />
+            {dz.original && <SqlButton load={async () => dz.original!.sql} />}
+            {onCopy && !readOnly && (
+              <Button spacing="compact" appearance="subtle" iconBefore={CopyPlus} onClick={onCopy}>
+                Copy
+              </Button>
+            )}
+            {onDelete && !readOnly && (
+              <Button spacing="compact" appearance="subtle" iconBefore={Trash2} onClick={onDelete}>
+                Delete
+              </Button>
+            )}
+          </h2>
+          <div className="dz-table-props">
+            <Field label="Name" grow>
+              <input className="dz-input dz-mono" value={dz.name} disabled={readOnly} spellCheck={false} onChange={(e) => set({ name: e.target.value })} />
+            </Field>
+            {!(isRole && cat.maria) && (
+              <Field label="Signs in from (host)">
+                <input
+                  className="dz-input dz-mono"
+                  value={dz.host}
+                  disabled={readOnly}
+                  spellCheck={false}
+                  placeholder="% for anywhere"
+                  onChange={(e) => set({ host: e.target.value })}
+                />
+              </Field>
+            )}
+            {!isRole && (
+              <Field label={dz.original ? "New password" : "Password"} grow>
+                <PasswordField value={dz.password} existing={!!dz.original} disabled={readOnly} onChange={(password) => set({ password })} />
+              </Field>
+            )}
+          </div>
+          {!isRole && (
+            <div className="users-flags">
+              <Check label="Locked (can't sign in)" checked={dz.locked} disabled={readOnly} onChange={(locked) => set({ locked })} />
+              <Check label="Must change password at next sign-in" checked={dz.expirePassword} disabled={readOnly} onChange={(expirePassword) => set({ expirePassword })} />
+              <label className="users-inline">
+                Encryption
+                <select className="dz-input" value={dz.ssl} disabled={readOnly || dz.ssl === "SPECIFIED"} onChange={(e) => set({ ssl: e.target.value })}>
+                  <option value="NONE">Not required</option>
+                  <option value="SSL">Required</option>
+                  <option value="X509">Client certificate</option>
+                  {dz.ssl === "SPECIFIED" && <option value="SPECIFIED">Specific certificate rules</option>}
+                </select>
+              </label>
+              {dz.original?.plugin && <span className="users-plugin">signs in with {dz.original.plugin}{dz.original.multiAuth ? " (and other ways)" : ""}</span>}
+            </div>
+          )}
+        </section>
+
+        <section className="struct-card dz-card">
+          <h2 className="struct-title">
+            <KeyRound size={14} aria-hidden="true" />
+            Server-wide privileges
+            <span className="toolbar-spacer" />
+            {!readOnly && (
+              <Button
+                spacing="compact"
+                appearance="subtle"
+                onClick={() => set({ global: { ...dz.global, privileges: everything ? [] : [...all] } })}
+              >
+                {everything ? "Clear all" : "Grant all"}
+              </Button>
+            )}
+          </h2>
+          <div className="priv-groups">
+            {groups.map((g) => (
+              <div key={g.id} className="priv-group">
+                <p className="settings-title">{g.label}</p>
+                <div className="priv-grid">
+                  {g.privileges.map((p) => (
+                    <Check
+                      key={p}
+                      label={p}
+                      hint={describe(p)}
+                      checked={dz.global.privileges.includes(p)}
+                      disabled={readOnly}
+                      onChange={(on) => set({ global: { ...dz.global, privileges: toggle(dz.global.privileges, p, on) } })}
+                    />
+                  ))}
+                </div>
+              </div>
+            ))}
+            <Check
+              label="Can grant its privileges to others (GRANT OPTION)"
+              checked={dz.global.grantOption}
+              disabled={readOnly}
+              onChange={(grantOption) => set({ global: { ...dz.global, grantOption } })}
+            />
+          </div>
+        </section>
+
+        <section className="struct-card dz-card">
+          <h2 className="struct-title">
+            Databases <span className="struct-count">{dz.databases.length}</span>
+            <span className="toolbar-spacer" />
+            {!readOnly && (
+              <span className="users-add">
+                <input
+                  className="dz-input dz-mono"
+                  list="atomiq-db-names"
+                  value={newDb}
+                  placeholder="database or pattern%"
+                  onChange={(e) => setNewDb(e.target.value)}
+                />
+                <datalist id="atomiq-db-names">
+                  {free.map((n) => (
+                    <option key={n} value={n} />
+                  ))}
+                </datalist>
+                <Button
+                  spacing="compact"
+                  appearance="subtle"
+                  iconBefore={Plus}
+                  disabled={!newDb.trim()}
+                  onClick={() => {
+                    const name = newDb.trim();
+                    // A known database name means exactly that database; anything else is a pattern as typed.
+                    const pattern = cat.databases.includes(name) ? patternFor(name) : name;
+                    set({ databases: [...dz.databases, { key: newKey(), pattern, privileges: ["SELECT"], grantOption: false, original: null }] });
+                    setNewDb("");
+                  }}
+                >
+                  Add
+                </Button>
+              </span>
+            )}
+          </h2>
+          {dz.databases.length === 0 ? (
+            <p className="struct-empty">No privileges on single databases.</p>
+          ) : (
+            dz.databases.map((g) => {
+              const { name, wildcard } = readPattern(g.pattern);
+              const setG = (patch: Partial<typeof g>) => set({ databases: dz.databases.map((x) => (x.key === g.key ? { ...x, ...patch } : x)) });
+              return (
+                <div key={g.key} className={cx("db-grant", !g.original && "is-new")}>
+                  <div className="db-grant-head">
+                    <b className="dz-mono">{name}</b>
+                    {wildcard && <Lozenge appearance="information" title="Matches every database whose name fits the pattern">pattern {g.pattern}</Lozenge>}
+                    <span className="toolbar-spacer" />
+                    {!readOnly &&
+                      DATABASE_PRESETS.map((p) => (
+                        <Button key={p.id} spacing="compact" appearance="subtle" onClick={() => setG({ privileges: p.privileges.filter((x) => cat.databaseLevel.includes(x)) })}>
+                          {p.label}
+                        </Button>
+                      ))}
+                    {!readOnly && (
+                      <IconButton icon={Trash2} label={`Remove privileges on ${name}`} spacing="compact" onClick={() => set({ databases: dz.databases.filter((x) => x.key !== g.key) })} />
+                    )}
+                  </div>
+                  <div className="priv-grid">
+                    {cat.databaseLevel.map((p) => (
+                      <Check key={p} label={p} hint={describe(p)} checked={g.privileges.includes(p)} disabled={readOnly} onChange={(on) => setG({ privileges: toggle(g.privileges, p, on) })} />
+                    ))}
+                    <Check label="GRANT OPTION" checked={g.grantOption} disabled={readOnly} onChange={(grantOption) => setG({ grantOption })} />
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </section>
+
+        {dz.objects.length > 0 && (
+          <section className="struct-card dz-card">
+            <h2 className="struct-title">
+              Tables, columns and routines <span className="struct-count">{dz.objects.length}</span>
+            </h2>
+            <table className="struct-table">
+              <tbody>
+                {dz.objects.map((o) => (
+                  <tr key={o.key} className={cx(o.removed && "is-removed")}>
+                    <td className="is-name">
+                      {o.database}.{o.name}
+                      <span className="is-muted"> · {o.kind === "routine" ? (o.routineType ?? "routine").toLowerCase() : o.kind}</span>
+                    </td>
+                    <td className="is-mono">
+                      {o.kind === "column" ? o.columns.map((c) => `${c.privilege} (${c.columns.join(", ")})`).join(", ") : o.privileges.join(", ")}
+                    </td>
+                    <td className="dz-actions">
+                      {!readOnly && (
+                        <Button
+                          spacing="compact"
+                          appearance="subtle"
+                          onClick={() => set({ objects: dz.objects.map((x) => (x.key === o.key ? { ...x, removed: !x.removed } : x)) })}
+                        >
+                          {o.removed ? "Keep" : "Revoke"}
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
+
+        {cat.roles.length > 0 && (
+          <section className="struct-card dz-card">
+            <h2 className="struct-title">
+              <Users size={14} aria-hidden="true" />
+              Roles
+            </h2>
+            <div className="priv-grid users-pad">
+              {cat.roles
+                .filter((r) => !(r.name === dz.name && (r.host ?? "") === dz.host))
+                .map((r) => {
+                  const on = dz.roles.some((x) => x.name === r.name && x.host === r.host);
+                  return (
+                    <Check
+                      key={`${r.name}@${r.host ?? ""}`}
+                      label={r.host ? `${r.name}@${r.host}` : r.name}
+                      checked={on}
+                      disabled={readOnly}
+                      onChange={(v) =>
+                        set({
+                          roles: v ? [...dz.roles, r] : dz.roles.filter((x) => !(x.name === r.name && x.host === r.host)),
+                          defaultRole: !v && dz.defaultRole?.name === r.name ? null : dz.defaultRole,
+                        })
+                      }
+                    />
+                  );
+                })}
+            </div>
+            {!isRole && dz.roles.length > 0 && (
+              <label className="users-inline users-pad">
+                Active at sign-in
+                <select
+                  className="dz-input"
+                  disabled={readOnly}
+                  value={dz.defaultRole ? `${dz.defaultRole.name}@${dz.defaultRole.host ?? ""}` : ""}
+                  onChange={(e) => set({ defaultRole: dz.roles.find((r) => `${r.name}@${r.host ?? ""}` === e.target.value) ?? null })}
+                >
+                  <option value="">None</option>
+                  {dz.roles.map((r) => (
+                    <option key={`${r.name}@${r.host ?? ""}`} value={`${r.name}@${r.host ?? ""}`}>
+                      {r.host ? `${r.name}@${r.host}` : r.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </section>
+        )}
+
+        {!isRole && (
+          <section className="struct-card dz-card">
+            <h2 className="struct-title">Limits per hour</h2>
+            <div className="dz-table-props">
+              {(
+                [
+                  ["queries", "Queries"],
+                  ["updates", "Updates"],
+                  ["connections", "Connections"],
+                  ["userConnections", "Open at once"],
+                ] as const
+              ).map(([k, label]) => (
+                <Field key={k} label={label}>
+                  <input
+                    className="dz-input dz-mono"
+                    inputMode="numeric"
+                    value={dz.limits[k] || ""}
+                    placeholder="No limit"
+                    disabled={readOnly}
+                    onChange={(e) => set({ limits: { ...dz.limits, [k]: Number(e.target.value.replace(/\D/g, "")) || 0 } })}
+                  />
+                </Field>
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+      {!readOnly && (
+        <EditorBar problems={problems} pending={plan?.statements.length ?? 0} onReview={() => plan && open(plan, dz.name)} />
+      )}
+      {dialog}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Postgres
+// ---------------------------------------------------------------------------
+
+function PgEditor({
+  session,
+  account,
+  asGroup,
+  readOnly,
+  onDelete,
+  onSaved,
+}: {
+  session: OpenSession;
+  account: AccountSummary | null;
+  asGroup: boolean;
+  readOnly: boolean;
+  onDelete?: () => void;
+  onSaved: (name: string) => void;
+}) {
+  const { client } = session;
+  const api = postgresAccountsFor();
+  const [cat, setCat] = useState<PgCatalog | null>(null);
+  const [initial, setInitial] = useState("");
+  const [dz, setDz] = useState<PgRoleDesign | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const { open, dialog } = useApply(session, onSaved);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const c = await api.catalog(client);
+      const details = account ? await api.details(client, account.name) : null;
+      const design = api.design(details, c, !asGroup);
+      if (!alive) return;
+      setCat(c);
+      setDz(design);
+      setInitial(JSON.stringify(design));
+    })().catch((e) => alive && setError(errorText(e)));
+    return () => {
+      alive = false;
+    };
+  }, [account, api, asGroup, client]);
+
+  if (error) return <p className="inline-error-body users-pad">{error}</p>;
+  if (!dz || !cat)
+    return (
+      <div className="view-loading">
+        <Spinner size={20} />
+      </div>
+    );
+
+  const set = (patch: Partial<PgRoleDesign>) => setDz({ ...dz, ...patch });
+  const problems = api.validate(dz);
+  const changed = JSON.stringify(dz) !== initial;
+  let plan: Plan | null = null;
+  if (!problems.length && changed) {
+    try {
+      plan = api.plan(dz, cat);
+    } catch {
+      plan = null;
+    }
+  }
+  const others = cat.roles.filter((r) => r.name !== dz.name);
+  const predefined = others.filter((r) => r.system && PREDEFINED_ROLES[r.name]);
+  const regular = others.filter((r) => !r.system);
+
+  return (
+    <div className="designer">
+      <div className="designer-scroll users-scroll">
+        <section className="struct-card dz-card">
+          <h2 className="struct-title">
+            {dz.canLogin ? <UserRound size={14} aria-hidden="true" /> : <Users size={14} aria-hidden="true" />}
+            {dz.original ? dz.original.name : dz.canLogin ? "New login role" : "New group role"}
+            <span className="toolbar-spacer" />
+            {dz.original && <SqlButton load={async () => api.script(dz.original!)} />}
+            {onDelete && !readOnly && (
+              <Button spacing="compact" appearance="subtle" iconBefore={Trash2} onClick={onDelete}>
+                Delete
+              </Button>
+            )}
+          </h2>
+          <div className="dz-table-props">
+            <Field label="Name" grow>
+              <input className="dz-input dz-mono" value={dz.name} disabled={readOnly} spellCheck={false} onChange={(e) => set({ name: e.target.value })} />
+            </Field>
+            <Field label={dz.original ? "New password" : "Password"} grow>
+              <PasswordField
+                value={dz.password}
+                existing={!!dz.original}
+                disabled={readOnly || dz.removePassword}
+                onChange={(password) => set({ password })}
+              />
+            </Field>
+          </div>
+          <div className="users-flags">
+            <Check label="Can sign in" checked={dz.canLogin} disabled={readOnly} onChange={(canLogin) => set({ canLogin })} />
+            {dz.original?.hasPassword && (
+              <Check label="Remove the password" checked={dz.removePassword} disabled={readOnly} onChange={(removePassword) => set({ removePassword, password: null })} />
+            )}
+            <label className="users-inline">
+              Connection limit
+              <input
+                className="dz-input dz-mono users-narrow"
+                inputMode="numeric"
+                value={dz.connectionLimit < 0 ? "" : String(dz.connectionLimit)}
+                placeholder="None"
+                disabled={readOnly}
+                onChange={(e) => set({ connectionLimit: e.target.value.trim() === "" ? -1 : Number(e.target.value.replace(/\D/g, "")) })}
+              />
+            </label>
+            <label className="users-inline">
+              Password expires
+              <input
+                className="dz-input dz-mono"
+                type="date"
+                value={dz.validUntil.slice(0, 10)}
+                disabled={readOnly}
+                onChange={(e) => set({ validUntil: e.target.value })}
+              />
+            </label>
+          </div>
+          <div className="dz-table-props">
+            <Field label="Comment" grow>
+              <input className="dz-input" value={dz.comment} disabled={readOnly} onChange={(e) => set({ comment: e.target.value })} />
+            </Field>
+          </div>
+        </section>
+
+        <section className="struct-card dz-card">
+          <h2 className="struct-title">
+            <ShieldCheck size={14} aria-hidden="true" />
+            Attributes
+          </h2>
+          <div className="priv-grid users-pad">
+            {ROLE_ATTRIBUTES.map((a) => (
+              <Check key={a.key} label={a.label} hint={a.description} checked={dz[a.key]} disabled={readOnly} onChange={(v) => set({ [a.key]: v })} />
+            ))}
+          </div>
+        </section>
+
+        <section className="struct-card dz-card">
+          <h2 className="struct-title">
+            Databases <span className="struct-count">{dz.databases.length}</span>
+          </h2>
+          <table className="struct-table">
+            <thead>
+              <tr>
+                <th>Database</th>
+                {DATABASE_PRIVILEGES.map((p) => (
+                  <th key={p} className="dz-check">
+                    {p}
+                  </th>
+                ))}
+                <th className="dz-check">Grant</th>
+                <th>Also for everyone</th>
+              </tr>
+            </thead>
+            <tbody>
+              {dz.databases.map((row) => {
+                const owner = dz.original?.owns.includes(row.name);
+                const everyone = cat.databases.find((x) => x.name === row.name)?.everyone ?? [];
+                const setRow = (patch: Partial<typeof row>) => set({ databases: dz.databases.map((x) => (x.name === row.name ? { ...x, ...patch } : x)) });
+                return (
+                  <tr key={row.name}>
+                    <td className="is-name">
+                      {row.name}
+                      {owner && <Lozenge appearance="information">owner</Lozenge>}
+                    </td>
+                    {DATABASE_PRIVILEGES.map((p) => (
+                      <td key={p} className="dz-check">
+                        <input
+                          type="checkbox"
+                          checked={owner || row.privileges.includes(p)}
+                          disabled={readOnly || owner}
+                          aria-label={`${p} on ${row.name}`}
+                          onChange={(e) => setRow({ privileges: toggle(row.privileges, p, e.target.checked) })}
+                        />
+                      </td>
+                    ))}
+                    <td className="dz-check">
+                      <input
+                        type="checkbox"
+                        checked={row.grantOption}
+                        disabled={readOnly || owner}
+                        aria-label={`Grant option on ${row.name}`}
+                        onChange={(e) => setRow({ grantOption: e.target.checked })}
+                      />
+                    </td>
+                    <td className="is-muted is-mono">{everyone.join(", ") || "—"}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <p className="dz-hint users-hint">Privileges on schemas, tables and sequences: grant them in SQL for now.</p>
+        </section>
+
+        {(regular.length > 0 || predefined.length > 0) && (
+          <section className="struct-card dz-card">
+            <h2 className="struct-title">
+              <Users size={14} aria-hidden="true" />
+              Member of
+            </h2>
+            {regular.length > 0 && (
+              <div className="priv-grid users-pad">
+                {regular.map((r) => (
+                  <Check
+                    key={r.name}
+                    label={r.name}
+                    hint={r.description ?? undefined}
+                    checked={dz.memberOf.includes(r.name)}
+                    disabled={readOnly}
+                    onChange={(v) => set({ memberOf: toggle(dz.memberOf, r.name, v) })}
+                  />
+                ))}
+              </div>
+            )}
+            {predefined.length > 0 && (
+              <>
+                <p className="settings-title users-pad">Built-in roles</p>
+                <div className="priv-grid users-pad">
+                  {predefined.map((r) => (
+                    <Check
+                      key={r.name}
+                      label={r.name}
+                      hint={PREDEFINED_ROLES[r.name]}
+                      checked={dz.memberOf.includes(r.name)}
+                      disabled={readOnly}
+                      onChange={(v) => set({ memberOf: toggle(dz.memberOf, r.name, v) })}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
+          </section>
+        )}
+      </div>
+      {!readOnly && <EditorBar problems={problems} pending={plan?.statements.length ?? 0} onReview={() => plan && open(plan, dz.name)} />}
+      {dialog}
+    </div>
+  );
+}

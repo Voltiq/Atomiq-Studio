@@ -11,7 +11,7 @@ export interface OpenSession {
 }
 
 export type TableSection = "data" | "structure" | "ddl";
-export type ServerSection = "databases" | "activity" | "settings";
+export type ServerSection = "databases" | "activity" | "users" | "settings";
 
 export type Tab =
   | {

@@ -204,7 +204,24 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
     session to stop its statement or disconnect it, after confirming
   - Settings: server variables / `pg_settings` / SQLite pragmas, with a filter
   - checked on SQLite (tables, sizes, settings); Activity and the database list need a server and aren't tried yet
-- [ ] Users and privileges (port DB Studio's MySQL and PostgreSQL account editors to Graphiq)
+- [x] Users and privileges (2026-11-05): a "Users" (MySQL / MariaDB) or "Roles" (Postgres) section in the
+      server tab. DB Studio's account logic came over unchanged (`src/lib/accounts`, with its 10 tests); the
+      editors are new, in Graphiq:
+  - account list with filter, built-in accounts hidden unless asked, badges for you, all privileges, locked,
+    expired and no password; New user / role (MySQL) or login / group role (Postgres); Copy (MySQL); Delete
+    after typing the name (Postgres offers to hand owned objects to you first)
+  - MySQL / MariaDB: name, host, new password (generate, show), locked, expire password, required encryption,
+    how it signs in; server-wide privileges grouped into data, structure and administration with the server's
+    own descriptions, Grant all, GRANT OPTION; per-database grants (exact name or pattern) with "Read only" /
+    "Read and write" presets; table, column and routine grants that can be revoked; roles and the role active
+    at sign-in; hourly limits
+  - Postgres: name, password (or remove it), can sign in, connection limit, password expiry, comment;
+    attributes (superuser, create databases, manage roles…); database privileges, owners marked, with what
+    everyone may do; membership in roles and built-in roles like `pg_read_all_data`
+  - every change is reviewed as SQL with passwords masked, then runs on its own connection; "SQL" shows the
+    account as the server writes it
+  - **not tried in the app yet**: needs a MySQL / MariaDB / Postgres sign-in. Schema, table and sequence
+    privileges on Postgres aren't in the editor yet (the logic for them is there)
 - [x] EXPLAIN / EXPLAIN ANALYZE viewer (2026-11-05): **Explain** (`Ctrl+Shift+E`) and **Analyze**
       (`Ctrl+Shift+Alt+E`, not on SQLite) in query tabs, for the statement at the cursor; the plan opens in a
       "Plan" results tab:
