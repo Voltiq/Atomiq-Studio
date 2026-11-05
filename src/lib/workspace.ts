@@ -34,6 +34,13 @@ export type Tab =
       path?: string | null;
       /** The text as last saved, to tell whether there are unsaved changes. */
       savedSql?: string;
+    }
+  | {
+      id: string;
+      kind: "new-table";
+      connId: string;
+      database: string;
+      schema: string | null;
     };
 
 /** A file-backed query with changes that aren't saved yet. */
@@ -47,6 +54,7 @@ export function fileName(path: string): string {
 
 export function tabTitle(tab: Tab): string {
   if (tab.kind === "query") return tab.title;
+  if (tab.kind === "new-table") return "New table";
   return tab.ref.schema && tab.ref.schema !== "public" ? `${tab.ref.schema}.${tab.ref.name}` : tab.ref.name;
 }
 

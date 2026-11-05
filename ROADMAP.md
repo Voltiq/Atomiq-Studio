@@ -163,8 +163,23 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
 - [ ] Live MariaDB / MySQL / PostgreSQL browsing still untested from this UI
 
 ## v0.3 — Structure and server
-- [ ] Visual table designer (create / alter tables, indexes, foreign keys) using the dialect plans already in
-      `src/lib/dialects` (SQLite rebuilds included), with SQL preview
+- [x] Visual table designer (2026-11-05), in a table's Structure section and as a "New table" tab (explorer
+      menu on a Tables group or database, or the command palette):
+  - table name, engine, collation and comment where the engine has them
+  - columns: name, type (suggestions per engine), NULL, default (none / NULL / value / expression), primary
+    key, auto increment, comment; reorder, add, remove (removed ones stay struck through until applied, with
+    undo); new rows are tinted
+  - indexes (kind, ordered columns) and foreign keys (columns, referenced table and its columns, on update /
+    on delete)
+  - problems are listed before anything runs; `Ctrl+S` / "Review and apply" shows the exact SQL, the engine's
+    warnings (e.g. SQLite rebuilds), and whether it runs in one transaction; Discard returns to the table as it is
+  - applying runs on a connection of its own; a failure shows the statement that failed and changes nothing;
+    renames retitle the tab, and the explorer and palette reload the table list
+  - making a column NOT NULL with a default now fills existing NULLs first on every engine (`UPDATE` before
+    the `ALTER` on MySQL and Postgres, `COALESCE` in the SQLite copy), where it used to fail
+  - checked in the desktop app on SQLite: add a column; a rebuild (NOT NULL + default + rename) that first failed
+    and rolled back cleanly, then went through with rows, foreign keys and integrity intact; a new table
+  - not yet tried against MySQL / Postgres servers (the plans are covered by unit tests)
 - [ ] Create / drop / rename databases, schemas, tables and views; truncate and copy tables
 - [ ] Maintenance actions (analyze, optimize, vacuum, reindex)
 - [ ] Explorer: routines, sequences, triggers and enums (from v0.2)

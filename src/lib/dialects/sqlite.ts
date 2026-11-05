@@ -14,6 +14,7 @@ import {
   valueSqlFor,
   whereKey,
   writeSql,
+  copyExpression,
 } from "./common";
 import { ROWID_ALIAS } from "./rowid";
 import type { ColumnDesign, DefaultValue, Dialect, IndexDesign, Plan, TableDesign } from "./types";
@@ -522,7 +523,7 @@ export function sqliteDialect(): Dialect {
         if (copied.length) {
           s.push(
             `INSERT INTO ${q(temp)} (${copied.map((c) => q(c.name.trim())).join(", ")})\n  SELECT ${copied
-              .map((c) => q(c.original!.name))
+              .map((c) => copyExpression(dialect, c))
               .join(", ")} FROM ${q(ref.name)}`,
           );
         }

@@ -9,6 +9,7 @@ import {
   SquareTerminal,
   Sun,
   Table2,
+  TableProperties as TablePlus,
   X,
 } from "lucide-react";
 import { IconButton } from "./ui/Button";
@@ -125,7 +126,7 @@ export function TabStrip({
   return (
     <div className="tabstrip" role="tablist" aria-label="Open tabs">
       {tabs.map((tab) => {
-        const Icon = tab.kind === "query" ? SquareTerminal : tab.objectType === "view" ? Eye : Table2;
+        const Icon = tab.kind === "query" ? SquareTerminal : tab.kind === "new-table" ? TablePlus : tab.objectType === "view" ? Eye : Table2;
         const active = tab.id === activeId;
         return (
           <div

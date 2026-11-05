@@ -22,6 +22,7 @@ import { Explorer, objectKey } from "./components/Explorer";
 import { ConnectionDialog } from "./components/ConnectionDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { TableView } from "./components/TableView";
+import { Designer } from "./components/Designer";
 import { Welcome } from "./components/Welcome";
 import { CommandPalette, type PaletteItem } from "./components/CommandPalette";
 import { EngineMark } from "./components/EngineMark";
@@ -239,6 +240,36 @@ function Workspace() {
     setActiveId(tab.id);
   }
 
+  /** Reloads the tables of the schema a table is in, so the explorer and palette see changes. */
+  function refreshObjects(connId: string, ref: ObjectRef) {
+    const s = sessions[connId];
+    if (!s) return;
+    void catalog.loadObjects(connId, ref.database, s.dialect.hasSchemas ? ref.schema : null);
+  }
+
+  function newTable(connId?: string | null, database?: string | null, schema?: string | null) {
+    const id = connId ?? currentConnId;
+    const s = id ? sessions[id] : null;
+    if (!id || !s) {
+      services.toast({ appearance: "info", title: "Connect to a database first" });
+      return;
+    }
+    const db = database ?? (s.dialect.hasDatabases ? s.info.database || s.connection.database : "main");
+    if (!db) {
+      services.toast({ appearance: "info", title: "Choose a database first", description: "Right-click a database in the explorer and choose New table." });
+      return;
+    }
+    const tab: Tab = {
+      id: newId(),
+      kind: "new-table",
+      connId: id,
+      database: db,
+      schema: s.dialect.hasSchemas ? (schema ?? s.dialect.defaultSchema ?? "public") : null,
+    };
+    setTabs((all) => [...all, tab]);
+    setActiveId(tab.id);
+  }
+
   function newQuery(connId?: string | null, database?: string | null, sql = "", file?: { path: string }) {
     const id = connId ?? currentConnId;
     if (!id || !sessions[id]) {
@@ -438,6 +469,7 @@ function Workspace() {
     if (currentSession) {
       items.push(cmd("query", "New query", <SquareTerminal size={14} />, () => newQuery(), "Ctrl+T"));
       items.push(cmd("open", "Open SQL file…", <FileCode2 size={14} />, () => void openSqlFile(), "Ctrl+O"));
+      items.push(cmd("table", "New table…", <Table2 size={14} />, () => newTable()));
     }
     items.push(cmd("conn", "New connection…", <Plus size={14} />, newConnection, "Ctrl+N"));
     items.push(
@@ -491,6 +523,7 @@ function Workspace() {
               onDeleteConnection={(c) => void deleteConnection(c)}
               onOpenObject={openObject}
               onNewQuery={(connId, database, sql) => newQuery(connId, database, sql)}
+              onNewTable={newTable}
             />
             <div className="resizer" role="separator" aria-orientation="vertical" onPointerDown={startResize} />
           </>
@@ -538,7 +571,40 @@ function Workspace() {
                       onSection={(section) => patchTab(tab.id, { section })}
                       onOpenQuery={(sql, database) => newQuery(tab.connId, s.dialect.hasDatabases ? database : null, sql)}
                       onFollow={(ref, where) => openObject(tab.connId, ref, "table", "data", where)}
+                      onStructureChanged={(ref) => {
+                        if (!sameRef(ref, tab.ref)) patchTab(tab.id, { ref });
+                        refreshObjects(tab.connId, ref);
+                      }}
                     />
+                  ) : tab.kind === "new-table" ? (
+                    <section className="table-view" aria-label="New table">
+                      <header className="view-header">
+                        <div className="view-title">
+                          <h1 className="view-name">New table</h1>
+                          <span className="view-where">
+                            {[s.dialect.hasDatabases ? tab.database : null, tab.schema].filter(Boolean).join(" · ")}
+                          </span>
+                        </div>
+                      </header>
+                      <Designer
+                        session={s}
+                        database={tab.database}
+                        schema={tab.schema}
+                        details={null}
+                        readOnly={s.connection.readOnly}
+                        onApplied={(name) => {
+                          const ref = { database: tab.database, schema: tab.schema, name };
+                          refreshObjects(tab.connId, ref);
+                          setTabs((all) =>
+                            all.map((t) =>
+                              t.id === tab.id
+                                ? { id: t.id, kind: "table", connId: tab.connId, ref, objectType: "table", section: "structure" }
+                                : t,
+                            ),
+                          );
+                        }}
+                      />
+                    </section>
                   ) : (
                     <Suspense
                       fallback={

@@ -3,6 +3,7 @@ import { Code2, Copy, KeyRound, Link2, ListTree, Rows3, SquareTerminal } from "l
 import { Button } from "./ui/Button";
 import { Lozenge, Spinner } from "./ui/Feedback";
 import { TableData } from "./TableData";
+import { Designer } from "./Designer";
 import { useServices } from "../app/services";
 import { errorText } from "../lib/api";
 import type { ObjectRef, TableDetails } from "../lib/types";
@@ -20,6 +21,8 @@ interface Props {
   onSection: (section: TableSection) => void;
   onOpenQuery: (sql: string, database: string | null) => void;
   onFollow: (ref: ObjectRef, where: string) => void;
+  /** The structure was changed here; `ref` is the table's new address if it was renamed. */
+  onStructureChanged: (ref: ObjectRef) => void;
 }
 
 const SECTIONS: { id: TableSection; label: string; icon: typeof Rows3 }[] = [
@@ -28,7 +31,7 @@ const SECTIONS: { id: TableSection; label: string; icon: typeof Rows3 }[] = [
   { id: "ddl", label: "DDL", icon: Code2 },
 ];
 
-export function TableView({ tab, session, pageSize, onSection, onOpenQuery, onFollow }: Props) {
+export function TableView({ tab, session, pageSize, onSection, onOpenQuery, onFollow, onStructureChanged }: Props) {
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const { client, dialect: d } = session;
   const [details, setDetails] = useState<TableDetails | null>(null);
@@ -111,7 +114,22 @@ export function TableView({ tab, session, pageSize, onSection, onOpenQuery, onFo
           onInspectorOpen={setInspectorOpen}
         />
       ) : tab.section === "structure" ? (
-        <StructureView details={details} />
+        details.type === "table" ? (
+          <Designer
+            session={session}
+            database={tab.ref.database}
+            schema={tab.ref.schema}
+            details={details}
+            readOnly={session.connection.readOnly}
+            onApplied={(name) => {
+              const next = { ...tab.ref, name };
+              onStructureChanged(next);
+              if (name === tab.ref.name) void loadDetails();
+            }}
+          />
+        ) : (
+          <StructureView details={details} />
+        )
       ) : (
         <DdlView session={session} details={details} />
       )}

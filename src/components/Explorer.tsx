@@ -15,6 +15,7 @@ import {
   Search,
   SquareTerminal,
   Table2,
+  TableProperties as TablePlus,
   Trash2,
   Unplug,
   X,
@@ -46,6 +47,7 @@ interface Props {
   onDeleteConnection: (c: Connection) => void;
   onOpenObject: (connId: string, ref: ObjectRef, type: ObjectType, section: TableSection) => void;
   onNewQuery: (connId: string, database: string | null, sql?: string) => void;
+  onNewTable: (connId: string, database: string, schema: string | null) => void;
 }
 
 interface Row {
@@ -262,6 +264,20 @@ export function Explorer(props: Props) {
           expanded: open,
           muted: true,
           onToggle: () => toggle(gKey),
+          onMenu:
+            type === "table"
+              ? (e) => {
+                  e.preventDefault();
+                  services.openMenu({
+                    x: e.clientX,
+                    y: e.clientY,
+                    items: [
+                      { label: "New table…", icon: TablePlus, onSelect: () => live.current.onNewTable(connId, db, schema) },
+                      { label: "Refresh", icon: RefreshCw, onSelect: () => void loadObjects(connId, db, schema) },
+                    ],
+                  });
+                }
+              : undefined,
         });
         if (!open) continue;
         for (const o of items) {
@@ -341,6 +357,9 @@ export function Explorer(props: Props) {
               y: e.clientY,
               items: [
                 { label: "New query here", icon: SquareTerminal, onSelect: () => live.current.onNewQuery(c.id, db.name) },
+                ...(s.dialect.hasSchemas
+                  ? []
+                  : [{ label: "New table…", icon: TablePlus, onSelect: () => live.current.onNewTable(c.id, db.name, null) }]),
                 {
                   label: "Refresh",
                   icon: RefreshCw,

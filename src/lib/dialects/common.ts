@@ -297,3 +297,26 @@ export function selectAllSql(d: Dialect, ref: ObjectRef, where: string, orderBy:
   const o = orderBy.length ? ` ORDER BY ${orderBy.map((s) => `${d.quote(s.column)} ${s.dir.toUpperCase()}`).join(", ")}` : "";
   return `SELECT * FROM ${d.qualify(ref)}${w}${o}`;
 }
+
+/**
+ * Existing columns that become NOT NULL and have a default: rows that are NULL
+ * there now get the default first, or the change would fail on them.
+ * Uses the columns' current names, so it runs before any rename.
+ */
+export function fillNullsFirst(d: Dialect, ref: ObjectRef, design: TableDesign): string[] {
+  return design.columns.flatMap((c) => {
+    if (!c.original || !c.original.nullable || c.nullable || c.generated) return [];
+    const value = d.defaultSql(c.default, c.type);
+    if (!value || value === "NULL") return [];
+    const col = d.quote(c.original.name);
+    return [`UPDATE ${d.qualify(ref)} SET ${col} = ${value} WHERE ${col} IS NULL`];
+  });
+}
+
+/** For copying rows into a rebuilt table: the old column, or its default where it was NULL and no longer may be. */
+export function copyExpression(d: Dialect, c: ColumnDesign): string {
+  const col = d.quote(c.original!.name);
+  if (!c.original!.nullable || c.nullable) return col;
+  const value = d.defaultSql(c.default, c.type);
+  return value && value !== "NULL" ? `COALESCE(${col}, ${value})` : col;
+}

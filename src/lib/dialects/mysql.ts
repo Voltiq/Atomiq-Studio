@@ -26,6 +26,7 @@ import {
   valueSqlFor,
   whereKey,
   writeSql,
+  fillNullsFirst,
 } from "./common";
 import type { ColumnDesign, DefaultValue, Dialect, ForeignKeyDesign, IndexDesign, Plan, TableDesign } from "./types";
 
@@ -477,7 +478,7 @@ export function mysqlDialect(engine: "mariadb" | "mysql"): Dialect {
       const plan = emptyPlan();
       const map = originalKeyMap(design);
       const table = qualify(ref);
-      const pre: string[] = [];
+      const pre: string[] = [...fillNullsFirst(dialect, ref, design)];
       const clauses: string[] = [];
       const post: string[] = [];
 

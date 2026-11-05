@@ -24,6 +24,7 @@ import {
   valueSqlFor,
   whereKey,
   writeSql,
+  fillNullsFirst,
 } from "./common";
 import { ROWID_ALIAS } from "./rowid";
 import type { ColumnDesign, DefaultValue, Dialect, ForeignKeyDesign, IndexDesign, Plan, TableDesign } from "./types";
@@ -458,6 +459,7 @@ export function postgresDialect(): Dialect {
       const plan = emptyPlan();
       plan.transactional = true;
       const s = plan.statements;
+      s.push(...fillNullsFirst(dialect, ref, design));
       const map = originalKeyMap(design);
       const table = qualify(ref);
       const alter = (clause: string) => s.push(`ALTER TABLE ${table} ${clause}`);
