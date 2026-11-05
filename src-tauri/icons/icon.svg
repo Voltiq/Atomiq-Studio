@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7b70ff"/>
+      <stop offset="1" stop-color="#4a3bd6"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="disk" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#dcd8ff"/>
+    </linearGradient>
+  </defs>
+  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#bg)"/>
+  <rect x="25.5" y="25.5" width="461" height="461" rx="110.5" fill="none" stroke="url(#shine)" stroke-width="3"/>
+  <!-- Database cylinder -->
+  <path d="M156 178v156c0 26 45 46 100 46s100-20 100-46V178" fill="url(#disk)"/>
+  <path d="M156 256c0 26 45 46 100 46s100-20 100-46" fill="none" stroke="#5b4de8" stroke-width="14" stroke-linecap="round"/>
+  <ellipse cx="256" cy="178" rx="100" ry="46" fill="#ffffff"/>
+  <ellipse cx="256" cy="178" rx="100" ry="46" fill="none" stroke="#5b4de8" stroke-opacity=".25" stroke-width="6"/>
+  <!-- Orbit and nucleus: the atomic commit -->
+  <ellipse cx="256" cy="262" rx="196" ry="74" fill="none" stroke="#ffffff" stroke-opacity=".9" stroke-width="14" transform="rotate(-24 256 262)"/>
+  <circle cx="420" cy="178" r="22" fill="#ffffff"/>
+</svg>

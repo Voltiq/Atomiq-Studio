@@ -1,0 +1,76 @@
+# Atomiq Studio
+
+**A fast, professional database client for Windows.** MariaDB, MySQL, PostgreSQL and SQLite in one app, built
+with **Tauri 2**, **Rust** and **React**.
+
+Every edit you make in a grid is staged, highlighted and committed **atomically** — in one transaction, all of it
+or none of it. That's the name.
+
+The look follows the Graphiq design language shared with Disq Studio and FTP Studio: a graphite neutral ramp
+with a porcelain light twin, one violet accent, Geist and Geist Mono, and depth from light (soft shadows and a
+1px edge shine) rather than lines.
+
+## Databases
+
+| Engine | Driver | Notes |
+| --- | --- | --- |
+| MariaDB 10.2+ | [`mysql`](https://crates.io/crates/mysql) | Text protocol, so values arrive exactly as the server formats them |
+| MySQL 5.7 / 8 (Percona, TiDB, Aurora MySQL) | `mysql` | |
+| PostgreSQL 12+ (CockroachDB, Supabase, Aurora PostgreSQL) | [`tokio-postgres`](https://crates.io/crates/tokio-postgres) | Databases and schemas |
+| SQLite | [`rusqlite`](https://crates.io/crates/rusqlite), compiled in | Open or create a file; nothing to install |
+
+## Features
+
+- Connection manager with colour tags, `postgres://…` address pasting, TLS modes, read-only connections, and
+  passwords in Windows Credential Manager
+- Explorer tree of databases, schemas, tables and views with filter and keyboard control
+- Virtualised data grid with sorting, `WHERE` filters, paging, resizable columns and copy as TSV
+- Staged editing — edit, add, delete and set NULL — then **Commit atomically** (`Ctrl+S`) or review the SQL first
+- Structure (columns, indexes, foreign keys) and DDL views
+- SQL editor with dialect highlighting, autocomplete, run-at-cursor, formatting, result tabs, a message log,
+  cancel, and open-transaction Commit / Roll back
+- Confirmation before destructive statements
+
+See [ROADMAP.md](ROADMAP.md) for what's done and what's next.
+
+## Development
+
+```bash
+npm install
+npm run tauri dev      # the desktop app
+npm run dev            # UI only, at http://localhost:1420, against a SQLite (WASM) demo database
+npm test               # TypeScript unit tests
+cd src-tauri && cargo test
+```
+
+The app icon's source is `src-tauri/icons/icon.svg`; regenerate the sizes with `npx tauri icon src-tauri/icons/icon.svg`.
+
+## Project layout
+
+```
+src/
+  App.tsx                 Workspace: connections, sessions, tabs, shortcuts
+  app/services.tsx        Toasts, confirm / prompt dialogs, menus
+  components/
+    Explorer.tsx          Connection / database / schema / table tree
+    DataGrid.tsx          Virtualised, keyboard-driven grid
+    TableData.tsx         Paging, filtering, staged edits, atomic commit
+    TableView.tsx         Data / Structure / DDL
+    QueryView.tsx         SQL editor, results, transactions
+    ConnectionDialog.tsx, SettingsDialog.tsx, Chrome.tsx (top bar, tabs), Welcome.tsx
+    ui/                   Graphiq buttons, fields, menus, modal, tooltip, feedback
+  lib/
+    dialects/             Per-engine SQL: introspection, quoting, paging, row edits, DDL plans
+    api.ts, client.ts     Tauri command bindings
+    mock.ts               Browser preview backend (dev only)
+  styles/                 tokens.css (Graphiq), components.css, forms.css, app.css
+src-tauri/src/
+  session.rs              Pooled and pinned connections, run / cancel / export commands
+  mysql_db.rs, pg_db.rs, sqlite_db.rs
+  secrets.rs              Windows Credential Manager
+  export.rs, files.rs, model.rs
+```
+
+## License
+
+MIT © 2026 Voltiq

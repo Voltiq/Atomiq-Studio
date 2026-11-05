@@ -1,0 +1,527 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Eraser,
+  Filter,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Trash2,
+  Undo2,
+  X,
+} from "lucide-react";
+import { Button, IconButton } from "./ui/Button";
+import { Spinner } from "./ui/Feedback";
+import { DataGrid, type GridColumn } from "./DataGrid";
+import { useServices } from "../app/services";
+import { cellText } from "../lib/client";
+import { errorText } from "../lib/api";
+import { ROWID_ALIAS } from "../lib/dialects/rowid";
+import type { RowKey, SortSpec } from "../lib/dialects/types";
+import type { CellValue, ResultColumn, TableDetails } from "../lib/types";
+import type { OpenSession } from "../lib/workspace";
+import { formatCount, formatDuration, plural } from "../lib/format";
+import { cx } from "../lib/utils";
+
+interface Page {
+  columns: ResultColumn[];
+  rows: CellValue[][];
+  rowIdIndex: number;
+  hasMore: boolean;
+  durationMs: number;
+}
+
+type KeyPlan = { kind: "columns"; columns: string[] } | { kind: "rowid"; expr: string } | { kind: "all" } | null;
+
+interface Change {
+  edits: Map<number, CellValue>;
+  deleted: boolean;
+}
+
+/** Floating point values can't be matched exactly, so they never identify a row. */
+const INEXACT = /float|double|real/i;
+
+interface Props {
+  session: OpenSession;
+  details: TableDetails;
+  pageSize: number;
+  onOpenQuery: (sql: string) => void;
+}
+
+export function TableData({ session, details, pageSize, onOpenQuery }: Props) {
+  const { client, dialect: d, connection } = session;
+  const ref = details.ref;
+  const services = useServices();
+
+  const [page, setPage] = useState<Page | null>(null);
+  const [offset, setOffset] = useState(0);
+  const [where, setWhere] = useState("");
+  const [whereDraft, setWhereDraft] = useState("");
+  const [sort, setSort] = useState<SortSpec[]>([]);
+  const [total, setTotal] = useState<{ value: number | null; exact: boolean }>({ value: null, exact: false });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [changes, setChanges] = useState<Map<number, Change>>(new Map());
+  const [inserts, setInserts] = useState<Map<number, CellValue>[]>([]);
+  const [committing, setCommitting] = useState(false);
+  const generation = useRef(0);
+
+  // ----- How rows are identified for UPDATE and DELETE -----
+  const keyPlan: KeyPlan = useMemo(() => {
+    if (details.type !== "table") return null;
+    const pk = details.indexes.find((i) => i.primary)?.columns;
+    if (pk?.length) return { kind: "columns", columns: pk };
+    const notNull = new Set(details.columns.filter((c) => !c.nullable).map((c) => c.name));
+    const unique = details.indexes.find((i) => i.kind === "unique" && i.columns.every((c) => notNull.has(c)));
+    if (unique) return { kind: "columns", columns: unique.columns };
+    const rowid = d.rowIdColumn(details);
+    if (rowid) return { kind: "rowid", expr: rowid };
+    if (d.family === "mysql") return { kind: "all" };
+    return null;
+  }, [d, details]);
+
+  const editable = !connection.readOnly && keyPlan !== null;
+  const rowIdExpr = keyPlan?.kind === "rowid" ? keyPlan.expr : null;
+  const columnInfo = useMemo(() => new Map(details.columns.map((c) => [c.name, c])), [details]);
+
+  // ----- Loading -----
+  const load = useCallback(
+    async (opts: { offset: number; where: string; sort: SortSpec[] }) => {
+      const gen = ++generation.current;
+      setLoading(true);
+      setError(null);
+      try {
+        const sql = d.selectPage(ref, {
+          where: opts.where,
+          orderBy: opts.sort,
+          offset: opts.offset,
+          limit: pageSize + 1,
+          rowId: rowIdExpr,
+        });
+        const res = await client.run([sql], { database: ref.database }, { maxRows: pageSize + 1 });
+        if (gen !== generation.current) return;
+        const r = res.results[0];
+        if (r?.error) throw new Error([r.error.message, r.error.detail, r.error.hint].filter(Boolean).join(" "));
+        setPage({
+          columns: r.columns,
+          rows: r.rows.slice(0, pageSize),
+          rowIdIndex: r.columns.findIndex((c) => c.name === ROWID_ALIAS),
+          hasMore: r.rows.length > pageSize,
+          durationMs: r.durationMs,
+        });
+        setChanges(new Map());
+        setInserts([]);
+        if (opts.offset === 0 && r.rows.length <= pageSize) {
+          setTotal({ value: r.rows.length, exact: true });
+        } else {
+          setTotal({ value: null, exact: false });
+          client
+            .value(d.count(ref, opts.where), ref.database)
+            .then((n) => gen === generation.current && setTotal({ value: n === null ? null : Number(n), exact: true }))
+            .catch(() => {});
+        }
+      } catch (e) {
+        if (gen === generation.current) setError(errorText(e));
+      } finally {
+        if (gen === generation.current) setLoading(false);
+      }
+    },
+    [client, d, pageSize, ref, rowIdExpr],
+  );
+
+  useEffect(() => {
+    void load({ offset, where, sort });
+  }, [load, offset, where, sort]);
+
+  // ----- Columns shown in the grid (the hidden row id is left out) -----
+  const dataColumns = useMemo(
+    () => (page ? page.columns.map((c, i) => ({ c, i })).filter(({ i }) => i !== page.rowIdIndex) : []),
+    [page],
+  );
+  const pk = useMemo(() => new Set(details.indexes.find((i) => i.primary)?.columns ?? []), [details]);
+  const gridColumns: GridColumn[] = useMemo(
+    () =>
+      dataColumns.map(({ c }) => ({
+        name: c.name,
+        typeName: columnInfo.get(c.name)?.type ?? c.typeName,
+        kind: c.kind,
+        primary: pk.has(c.name),
+      })),
+    [columnInfo, dataColumns, pk],
+  );
+  const pageRows = page?.rows.length ?? 0;
+  const gridRows = useMemo(() => {
+    if (!page) return [];
+    const base = page.rows.map((row) => dataColumns.map(({ i }) => row[i]));
+    const blank = dataColumns.map(() => null);
+    return [...base, ...inserts.map(() => blank)];
+  }, [dataColumns, inserts, page]);
+
+  const pending = useMemo(() => {
+    let edits = 0;
+    let deletes = 0;
+    for (const ch of changes.values()) {
+      if (ch.deleted) deletes++;
+      else if (ch.edits.size) edits++;
+    }
+    return { edits, deletes, inserts: inserts.length, total: edits + deletes + inserts.length };
+  }, [changes, inserts]);
+
+  // ----- Editing -----
+  function onEdit(row: number, col: number, value: CellValue) {
+    if (row >= pageRows) {
+      const i = row - pageRows;
+      setInserts((all) => all.map((m, j) => (j === i ? new Map(m).set(col, value) : m)));
+      return;
+    }
+    setChanges((all) => {
+      const next = new Map(all);
+      const ch = next.get(row) ?? { edits: new Map(), deleted: false };
+      const edits = new Map(ch.edits);
+      const original = page?.rows[row][dataColumns[col].i];
+      if (original === value) edits.delete(col);
+      else edits.set(col, value);
+      next.set(row, { ...ch, edits });
+      return next;
+    });
+  }
+
+  function deleteRows(rows: number[]) {
+    const insertIdx = new Set(rows.filter((r) => r >= pageRows).map((r) => r - pageRows));
+    if (insertIdx.size) setInserts((all) => all.filter((_, i) => !insertIdx.has(i)));
+    setChanges((all) => {
+      const next = new Map(all);
+      for (const r of rows) {
+        if (r >= pageRows) continue;
+        const ch = next.get(r) ?? { edits: new Map(), deleted: false };
+        next.set(r, { ...ch, deleted: !ch.deleted });
+      }
+      return next;
+    });
+  }
+
+  function revertRows(rows: number[]) {
+    setChanges((all) => {
+      const next = new Map(all);
+      for (const r of rows) next.delete(r);
+      return next;
+    });
+  }
+
+  function discard() {
+    setChanges(new Map());
+    setInserts([]);
+  }
+
+  // ----- Saving: every change in one transaction -----
+  function rowKey(r: number): RowKey | null {
+    if (!page || !keyPlan) return null;
+    const row = page.rows[r];
+    const typeOf = (name: string) => columnInfo.get(name)?.type ?? "";
+    if (keyPlan.kind === "rowid") {
+      return {
+        values: [{ column: keyPlan.expr, value: row[page.rowIdIndex], type: keyPlan.expr === "rowid" ? "INTEGER" : "tid" }],
+        limitOne: false,
+      };
+    }
+    if (keyPlan.kind === "columns") {
+      const values = keyPlan.columns.map((name) => {
+        const i = page.columns.findIndex((c) => c.name === name);
+        return { column: name, value: i >= 0 ? row[i] : null, type: typeOf(name) };
+      });
+      return { values, limitOne: false };
+    }
+    const values = dataColumns
+      .filter(({ c, i }) => {
+        const v = row[i];
+        const cut = v !== null && typeof v === "object" && v.truncated;
+        return !cut && !INEXACT.test(typeOf(c.name) || c.typeName);
+      })
+      .map(({ c, i }) => ({ column: c.name, value: row[i], type: typeOf(c.name) || c.typeName }));
+    return { values, limitOne: true };
+  }
+
+  function buildStatements(): string[] {
+    const out: string[] = [];
+    const typeOf = (c: number) => gridColumns[c].typeName;
+    for (const [r, ch] of changes) {
+      const key = rowKey(r);
+      if (key && ch.deleted) out.push(d.deleteRow(ref, key));
+    }
+    for (const [r, ch] of changes) {
+      const key = rowKey(r);
+      if (!key || ch.deleted || ch.edits.size === 0) continue;
+      out.push(
+        d.updateRow(
+          ref,
+          [...ch.edits].map(([c, value]) => ({ column: gridColumns[c].name, value: { kind: "value", value, type: typeOf(c) } })),
+          key,
+        ),
+      );
+    }
+    for (const values of inserts) {
+      out.push(
+        d.insertRow(
+          ref,
+          [...values].map(([c, value]) => ({ column: gridColumns[c].name, value: { kind: "value", value, type: typeOf(c) } })),
+        ),
+      );
+    }
+    return out;
+  }
+
+  async function commit() {
+    const statements = buildStatements();
+    if (!statements.length) return;
+    setCommitting(true);
+    try {
+      const res = await client.run(statements, { database: ref.database }, { transaction: true, maxRows: 0 });
+      const failed = res.results.find((r) => r.error);
+      if (failed?.error) {
+        services.toast({
+          appearance: "error",
+          title: "Nothing was changed",
+          description: `Statement ${failed.index + 1} failed, so the whole commit was rolled back: ${failed.error.message}`,
+        });
+        return;
+      }
+      services.toast({
+        appearance: "success",
+        title: `Committed ${plural(statements.length, "change")}`,
+        description: "Applied together in one transaction.",
+      });
+      await load({ offset, where, sort });
+    } catch (e) {
+      services.toast({ appearance: "error", title: "The changes couldn't be saved", description: errorText(e) });
+    } finally {
+      setCommitting(false);
+    }
+  }
+
+  function reviewSql() {
+    onOpenQuery(buildStatements().map((s) => `${s};`).join("\n"));
+  }
+
+  // ----- Grid callbacks -----
+  const editedValue = (row: number, col: number): CellValue | undefined => {
+    if (row >= pageRows) return inserts[row - pageRows]?.get(col);
+    return changes.get(row)?.edits.get(col);
+  };
+  const rowState = (row: number) => (row >= pageRows ? "inserted" : changes.get(row)?.deleted ? "deleted" : null);
+
+  function onCellMenu(e: React.MouseEvent, cell: { row: number; col: number }, rows: number[]) {
+    e.preventDefault();
+    const col = gridColumns[cell.col];
+    const value = editedValue(cell.row, cell.col) ?? gridRows[cell.row]?.[cell.col] ?? null;
+    const text = cellText(value);
+    const changed = rows.some((r) => changes.has(r));
+    services.openMenu({
+      x: e.clientX,
+      y: e.clientY,
+      items: [
+        { label: "Copy value", icon: Copy, shortcut: "Ctrl+C", onSelect: () => void navigator.clipboard.writeText(text ?? "") },
+        { label: "Copy column name", onSelect: () => void navigator.clipboard.writeText(col.name) },
+        { type: "separator" },
+        {
+          label: value === null ? `Show rows where ${col.name} is NULL` : `Show rows where ${col.name} = this`,
+          icon: Filter,
+          disabled: value !== null && typeof value === "object",
+          onSelect: () => {
+            const cond =
+              value === null ? `${d.quote(col.name)} IS NULL` : `${d.quote(col.name)} = ${d.valueSql(value, col.typeName)}`;
+            setWhereDraft(cond);
+            setOffset(0);
+            setWhere(cond);
+          },
+        },
+        { type: "separator" },
+        {
+          label: "Set to NULL",
+          icon: Eraser,
+          disabled: !editable || (columnInfo.get(col.name)?.nullable === false),
+          onSelect: () => onEdit(cell.row, cell.col, null),
+        },
+        {
+          label: rows.length > 1 ? `Delete ${rows.length} rows` : "Delete row",
+          icon: Trash2,
+          danger: true,
+          shortcut: "Del",
+          disabled: !editable,
+          onSelect: () => deleteRows(rows),
+        },
+        { label: "Revert changes", icon: Undo2, disabled: !changed, onSelect: () => revertRows(rows) },
+      ],
+    });
+  }
+
+  function onSort(column: string, additive: boolean) {
+    setSort((all) => {
+      const current = all.find((s) => s.column === column);
+      const others = additive ? all.filter((s) => s.column !== column) : [];
+      if (!current) return [...others, { column, dir: "asc" }];
+      if (current.dir === "asc") return additive ? all.map((s) => (s.column === column ? { column, dir: "desc" } : s)) : [{ column, dir: "desc" }];
+      return others;
+    });
+    setOffset(0);
+  }
+
+  const shownFrom = pageRows ? offset + 1 : 0;
+  const shownTo = offset + pageRows;
+  const reason = connection.readOnly
+    ? "Read-only connection"
+    : details.type === "view"
+      ? "Views are read-only"
+      : keyPlan === null
+        ? "No key to identify rows"
+        : null;
+
+  return (
+    <div
+      className="data-view"
+      onKeyDown={(e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+          e.preventDefault();
+          if (pending.total > 0 && !committing) void commit();
+        } else if (e.key === "F5") {
+          e.preventDefault();
+          void load({ offset, where, sort });
+        }
+      }}
+    >
+      <div className="data-toolbar">
+        <form
+          className={cx("where-box", where && "is-active")}
+          onSubmit={(e) => {
+            e.preventDefault();
+            setOffset(0);
+            setWhere(whereDraft.trim());
+          }}
+        >
+          <span className="where-label">WHERE</span>
+          <input
+            className="where-input"
+            value={whereDraft}
+            spellCheck={false}
+            placeholder="id > 100 AND status = 'active'"
+            onChange={(e) => setWhereDraft(e.target.value)}
+            aria-label="Filter rows with a WHERE condition"
+          />
+          {where && (
+            <IconButton
+              icon={X}
+              label="Clear filter"
+              spacing="compact"
+              onClick={() => {
+                setWhereDraft("");
+                setWhere("");
+                setOffset(0);
+              }}
+            />
+          )}
+        </form>
+        <div className="toolbar-group">
+          <IconButton icon={RefreshCw} label="Reload" shortcut="F5" onClick={() => void load({ offset, where, sort })} />
+          <IconButton
+            icon={Plus}
+            label={reason ?? "Add row"}
+            disabled={!editable}
+            onClick={() => setInserts((all) => [...all, new Map()])}
+          />
+          {sort.length > 0 && (
+            <Button appearance="subtle" spacing="compact" iconBefore={RotateCcw} onClick={() => setSort([])}>
+              Clear sort
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <div className="data-body">
+        {error ? (
+          <div className="inline-error" role="alert">
+            <p className="inline-error-title">The rows couldn't be loaded</p>
+            <p className="inline-error-body">{error}</p>
+            <Button spacing="compact" onClick={() => void load({ offset, where, sort })}>
+              Try again
+            </Button>
+          </div>
+        ) : (
+          <DataGrid
+            columns={gridColumns}
+            rows={gridRows}
+            firstRowNumber={offset + 1}
+            sort={sort}
+            onSort={onSort}
+            editable={editable}
+            editedValue={editedValue}
+            rowState={rowState}
+            onEdit={onEdit}
+            onDeleteRows={deleteRows}
+            onCellMenu={onCellMenu}
+            empty={!loading && <span>{where ? "No rows match this filter" : "This table is empty"}</span>}
+          />
+        )}
+        {loading && (
+          <div className="data-loading">
+            <Spinner size={20} label="Loading rows" />
+          </div>
+        )}
+      </div>
+
+      {pending.total > 0 ? (
+        <div className="commit-bar" role="region" aria-label="Pending changes">
+          <span className="commit-dot" aria-hidden="true" />
+          <span className="commit-summary">
+            <b>{plural(pending.total, "pending change")}</b>
+            <span className="commit-detail">
+              {[
+                pending.edits && `${pending.edits} edited`,
+                pending.inserts && `${pending.inserts} new`,
+                pending.deletes && `${pending.deletes} deleted`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          </span>
+          <div className="commit-actions">
+            <Button appearance="subtle" spacing="compact" onClick={reviewSql}>
+              Review SQL
+            </Button>
+            <Button appearance="subtle" spacing="compact" onClick={discard}>
+              Discard
+            </Button>
+            <Button appearance="primary" spacing="compact" loading={committing} onClick={() => void commit()} shortcut="Ctrl+S">
+              Commit atomically
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="statusbar">
+          <span className="status-item">
+            {loading ? "Loading…" : `Rows ${formatCount(shownFrom)}–${formatCount(shownTo)}`}
+            {total.value !== null && ` of ${formatCount(total.value)}`}
+          </span>
+          {page && <span className="status-item is-mono">{formatDuration(page.durationMs)}</span>}
+          {reason && <span className="status-item is-muted">{reason}</span>}
+          <span className="status-spacer" />
+          <IconButton
+            icon={ChevronLeft}
+            label="Previous page"
+            spacing="compact"
+            disabled={offset === 0 || loading}
+            onClick={() => setOffset(Math.max(0, offset - pageSize))}
+          />
+          <span className="status-item is-mono">Page {Math.floor(offset / pageSize) + 1}</span>
+          <IconButton
+            icon={ChevronRight}
+            label="Next page"
+            spacing="compact"
+            disabled={!page?.hasMore || loading}
+            onClick={() => setOffset(offset + pageSize)}
+          />
+        </div>
+      )}
+    </div>
+  );
+}

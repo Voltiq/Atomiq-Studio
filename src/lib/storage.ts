@@ -1,0 +1,115 @@
+import { ENGINES } from "./engines";
+import type { Connection, HistoryEntry, Prefs, Settings } from "./types";
+
+const CONNECTIONS_KEY = "atomiq-studio.connections.v1";
+const SETTINGS_KEY = "atomiq-studio.settings.v1";
+const PREFS_KEY = "atomiq-studio.prefs.v1";
+const HISTORY_KEY = "atomiq-studio.history.v1";
+
+function read<T>(key: string): T | null {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function write(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Storage full or unavailable: settings just won't persist.
+  }
+}
+
+export function newId(): string {
+  return crypto.randomUUID();
+}
+
+export function emptyConnection(): Connection {
+  return {
+    id: newId(),
+    name: "",
+    engine: "mariadb",
+    host: "localhost",
+    port: 3306,
+    user: "root",
+    savePassword: true,
+    database: "",
+    ssl: "prefer",
+    file: "",
+    readOnly: false,
+    color: "none",
+  };
+}
+
+export function normaliseConnection(raw: Partial<Connection>): Connection {
+  const c = { ...emptyConnection(), ...raw, id: raw.id || newId() };
+  if (!(c.engine in ENGINES)) c.engine = "mariadb";
+  return c;
+}
+
+export function loadConnections(): Connection[] {
+  const list = read<Partial<Connection>[]>(CONNECTIONS_KEY);
+  return Array.isArray(list) ? list.map(normaliseConnection) : [];
+}
+
+export function saveConnections(list: Connection[]) {
+  write(CONNECTIONS_KEY, list);
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  theme: "system",
+  pageSize: 100,
+  maxResultRows: 1000,
+  confirmDataChanges: false,
+  showSystemObjects: true,
+  uppercaseKeywords: true,
+  editorFontSize: 13,
+};
+
+export function loadSettings(): Settings {
+  const settings = { ...DEFAULT_SETTINGS, ...(read<Partial<Settings>>(SETTINGS_KEY) ?? {}) };
+  if (!["system", "light", "dark"].includes(settings.theme)) settings.theme = "system";
+  return settings;
+}
+
+export function saveSettings(settings: Settings) {
+  write(SETTINGS_KEY, settings);
+}
+
+export const DEFAULT_PREFS: Prefs = {
+  sidebarOpen: true,
+  sidebarWidth: 272,
+  resultsHeight: 320,
+};
+
+export function loadPrefs(): Prefs {
+  return { ...DEFAULT_PREFS, ...(read<Partial<Prefs>>(PREFS_KEY) ?? {}) };
+}
+
+export function savePrefs(prefs: Prefs) {
+  write(PREFS_KEY, prefs);
+}
+
+// ----- Query history, per connection -----
+
+const HISTORY_LIMIT = 200;
+
+export function loadHistory(connectionId: string): HistoryEntry[] {
+  return read<Record<string, HistoryEntry[]>>(HISTORY_KEY)?.[connectionId] ?? [];
+}
+
+export function addHistory(connectionId: string, entry: HistoryEntry) {
+  const all = read<Record<string, HistoryEntry[]>>(HISTORY_KEY) ?? {};
+  const list = (all[connectionId] ?? []).filter((e) => e.sql !== entry.sql);
+  all[connectionId] = [entry, ...list].slice(0, HISTORY_LIMIT);
+  write(HISTORY_KEY, all);
+}
+
+export function clearHistory(connectionId: string) {
+  const all = read<Record<string, HistoryEntry[]>>(HISTORY_KEY) ?? {};
+  delete all[connectionId];
+  write(HISTORY_KEY, all);
+}

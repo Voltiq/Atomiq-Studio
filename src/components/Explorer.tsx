@@ -1,0 +1,520 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  ChevronRight,
+  Code2,
+  Copy,
+  Database,
+  Eye,
+  FolderTree,
+  ListTree,
+  Pencil,
+  Plug,
+  Plus,
+  RefreshCw,
+  Rows3,
+  Search,
+  SquareTerminal,
+  Table2,
+  Trash2,
+  Unplug,
+  X,
+  CopyPlus,
+} from "lucide-react";
+import { IconButton } from "./ui/Button";
+import { Spinner } from "./ui/Feedback";
+import { EngineMark } from "./EngineMark";
+import { useServices } from "../app/services";
+import { errorText } from "../lib/api";
+import type { Connection, DatabaseInfo, ObjectRef, ObjectType, SchemaInfo, TableSummary } from "../lib/types";
+import { connectionLabel, SQLITE_MAIN, type OpenSession, type TableSection } from "../lib/workspace";
+import { formatCount } from "../lib/format";
+import { compareNames, cx } from "../lib/utils";
+
+type Load<T> = { status: "loading" } | { status: "ok"; items: T } | { status: "error"; message: string };
+
+interface Props {
+  connections: Connection[];
+  sessions: Record<string, OpenSession>;
+  connecting: Set<string>;
+  showSystemObjects: boolean;
+  activeKey: string | null;
+  onConnect: (c: Connection) => void;
+  onDisconnect: (connId: string) => void;
+  onNewConnection: () => void;
+  onEditConnection: (c: Connection) => void;
+  onDuplicateConnection: (c: Connection) => void;
+  onDeleteConnection: (c: Connection) => void;
+  onOpenObject: (connId: string, ref: ObjectRef, type: ObjectType, section: TableSection) => void;
+  onNewQuery: (connId: string, database: string | null, sql?: string) => void;
+}
+
+interface Row {
+  key: string;
+  depth: number;
+  label: string;
+  icon: ReactNode;
+  meta?: ReactNode;
+  expandable: boolean;
+  expanded: boolean;
+  loading?: boolean;
+  error?: string;
+  muted?: boolean;
+  onToggle?: () => void;
+  onOpen?: () => void;
+  onMenu?: (e: React.MouseEvent) => void;
+}
+
+const SEP = "\u0001";
+
+/** Key of the object row, shared with the tab strip to highlight the open table. */
+export function objectKey(connId: string, ref: ObjectRef): string {
+  return ["o", connId, ref.database, ref.schema ?? "", ref.name].join(SEP);
+}
+
+export function Explorer(props: Props) {
+  const { connections, sessions, connecting, showSystemObjects, activeKey } = props;
+  const services = useServices();
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [databases, setDatabases] = useState<Record<string, Load<DatabaseInfo[]>>>({});
+  const [schemas, setSchemas] = useState<Record<string, Load<SchemaInfo[]>>>({});
+  const [objects, setObjects] = useState<Record<string, Load<TableSummary[]>>>({});
+  const [filter, setFilter] = useState("");
+  const [focus, setFocus] = useState(0);
+  const listRef = useRef<HTMLDivElement>(null);
+  const filterRef = useRef<HTMLInputElement>(null);
+
+  // ----- Loading children -----
+  const loadDatabases = useCallback(
+    async (connId: string) => {
+      const s = sessions[connId];
+      if (!s) return;
+      setDatabases((all) => ({ ...all, [connId]: { status: "loading" } }));
+      try {
+        const items = await s.dialect.listDatabases(s.client, false);
+        items.sort((a, b) => Number(a.isSystem) - Number(b.isSystem) || compareNames(a.name, b.name));
+        setDatabases((all) => ({ ...all, [connId]: { status: "ok", items } }));
+      } catch (e) {
+        setDatabases((all) => ({ ...all, [connId]: { status: "error", message: errorText(e) } }));
+      }
+    },
+    [sessions],
+  );
+
+  const loadSchemas = useCallback(
+    async (connId: string, db: string) => {
+      const s = sessions[connId];
+      if (!s) return;
+      const key = connId + SEP + db;
+      setSchemas((all) => ({ ...all, [key]: { status: "loading" } }));
+      try {
+        const items = await s.dialect.listSchemas(s.client, db);
+        items.sort((a, b) => Number(a.isSystem) - Number(b.isSystem) || compareNames(a.name, b.name));
+        setSchemas((all) => ({ ...all, [key]: { status: "ok", items } }));
+      } catch (e) {
+        setSchemas((all) => ({ ...all, [key]: { status: "error", message: errorText(e) } }));
+      }
+    },
+    [sessions],
+  );
+
+  const loadObjects = useCallback(
+    async (connId: string, db: string, schema: string | null) => {
+      const s = sessions[connId];
+      if (!s) return;
+      const key = [connId, db, schema ?? ""].join(SEP);
+      setObjects((all) => ({ ...all, [key]: { status: "loading" } }));
+      try {
+        const items = await s.dialect.listObjects(s.client, db, schema, false);
+        items.sort((a, b) => compareNames(a.name, b.name));
+        setObjects((all) => ({ ...all, [key]: { status: "ok", items } }));
+      } catch (e) {
+        setObjects((all) => ({ ...all, [key]: { status: "error", message: errorText(e) } }));
+      }
+    },
+    [sessions],
+  );
+
+  // A new session opens its connection, its default database and schema.
+  const seen = useRef(new Set<string>());
+  useEffect(() => {
+    for (const [connId, s] of Object.entries(sessions)) {
+      if (seen.current.has(connId)) continue;
+      seen.current.add(connId);
+      const open = new Set<string>(["c" + SEP + connId]);
+      if (!s.dialect.hasDatabases) {
+        void loadObjects(connId, SQLITE_MAIN, null);
+        open.add(["g", connId, SQLITE_MAIN, "", "table"].join(SEP));
+      } else {
+        void loadDatabases(connId);
+        const db = s.info.database || s.connection.database;
+        if (db) {
+          open.add(["d", connId, db].join(SEP));
+          if (s.dialect.hasSchemas) {
+            void loadSchemas(connId, db);
+            const schema = s.dialect.defaultSchema ?? "public";
+            open.add(["s", connId, db, schema].join(SEP));
+            void loadObjects(connId, db, schema);
+            open.add(["g", connId, db, schema, "table"].join(SEP));
+          } else {
+            void loadObjects(connId, db, null);
+            open.add(["g", connId, db, "", "table"].join(SEP));
+          }
+        }
+      }
+      setExpanded((all) => new Set([...all, ...open]));
+    }
+    // Forget closed sessions so they load fresh next time.
+    for (const connId of [...seen.current]) {
+      if (sessions[connId]) continue;
+      seen.current.delete(connId);
+      const drop = <T,>(rec: Record<string, T>) =>
+        Object.fromEntries(Object.entries(rec).filter(([k]) => k !== connId && !k.startsWith(connId + SEP)));
+      setDatabases(drop);
+      setSchemas(drop);
+      setObjects(drop);
+      setExpanded((all) => new Set([...all].filter((k) => !k.split(SEP).includes(connId) || k === "c" + SEP + connId)));
+    }
+  }, [sessions, loadDatabases, loadObjects, loadSchemas]);
+
+  function toggle(key: string, load?: () => void) {
+    setExpanded((all) => {
+      const next = new Set(all);
+      if (next.has(key)) next.delete(key);
+      else {
+        next.add(key);
+        load?.();
+      }
+      return next;
+    });
+  }
+
+  // ----- Menus -----
+  function objectMenu(e: React.MouseEvent, connId: string, ref: ObjectRef, type: ObjectType) {
+    e.preventDefault();
+    const s = sessions[connId];
+    if (!s) return;
+    const q = s.dialect.qualify(ref);
+    services.openMenu({
+      x: e.clientX,
+      y: e.clientY,
+      items: [
+        { label: "Open data", icon: Rows3, onSelect: () => props.onOpenObject(connId, ref, type, "data") },
+        { label: "Structure", icon: ListTree, onSelect: () => props.onOpenObject(connId, ref, type, "structure") },
+        { label: "DDL", icon: Code2, onSelect: () => props.onOpenObject(connId, ref, type, "ddl") },
+        { type: "separator" },
+        {
+          label: "New query on this " + type,
+          icon: SquareTerminal,
+          onSelect: () => props.onNewQuery(connId, s.dialect.hasDatabases ? ref.database : null, `SELECT * FROM ${q} LIMIT 100;`),
+        },
+        { label: "Copy name", icon: Copy, onSelect: () => void navigator.clipboard.writeText(ref.name) },
+        { label: "Copy qualified name", onSelect: () => void navigator.clipboard.writeText(q) },
+      ],
+    });
+  }
+
+  function connectionMenu(e: React.MouseEvent, c: Connection) {
+    e.preventDefault();
+    const open = !!sessions[c.id];
+    services.openMenu({
+      x: e.clientX,
+      y: e.clientY,
+      items: [
+        open
+          ? { label: "Disconnect", icon: Unplug, onSelect: () => props.onDisconnect(c.id) }
+          : { label: "Connect", icon: Plug, onSelect: () => props.onConnect(c) },
+        {
+          label: "New query",
+          icon: SquareTerminal,
+          shortcut: "Ctrl+T",
+          disabled: !open,
+          onSelect: () => props.onNewQuery(c.id, null),
+        },
+        {
+          label: "Refresh",
+          icon: RefreshCw,
+          disabled: !open,
+          onSelect: () => {
+            const s = sessions[c.id];
+            if (!s) return;
+            if (s.dialect.hasDatabases) void loadDatabases(c.id);
+            else void loadObjects(c.id, SQLITE_MAIN, null);
+          },
+        },
+        { type: "separator" },
+        { label: "Edit connection…", icon: Pencil, onSelect: () => props.onEditConnection(c) },
+        { label: "Duplicate", icon: CopyPlus, onSelect: () => props.onDuplicateConnection(c) },
+        { label: "Delete", icon: Trash2, danger: true, onSelect: () => props.onDeleteConnection(c) },
+      ],
+    });
+  }
+
+  // ----- Flattening the tree into rows -----
+  const needle = filter.trim().toLowerCase();
+  const rows = useMemo(() => {
+    const out: Row[] = [];
+    const statusRow = (key: string, depth: number, load: Load<unknown> | undefined, retry: () => void) => {
+      if (!load || load.status === "loading") {
+        out.push({ key: key + SEP + "loading", depth, label: "Loading…", icon: <Spinner size={14} />, expandable: false, expanded: false, muted: true });
+        return true;
+      }
+      if (load.status === "error") {
+        out.push({
+          key: key + SEP + "error",
+          depth,
+          label: "Couldn't load. Retry",
+          error: load.message,
+          icon: <RefreshCw size={14} aria-hidden="true" />,
+          expandable: false,
+          expanded: false,
+          onOpen: retry,
+        });
+        return true;
+      }
+      return false;
+    };
+
+    const pushObjects = (connId: string, db: string, schema: string | null, depth: number) => {
+      const key = [connId, db, schema ?? ""].join(SEP);
+      const load = objects[key];
+      if (statusRow(key, depth, load, () => void loadObjects(connId, db, schema))) return;
+      if (load?.status !== "ok") return;
+      for (const type of ["table", "view"] as const) {
+        const items = load.items.filter((o) => o.type === type && (!needle || o.name.toLowerCase().includes(needle)));
+        if (items.length === 0 && (needle || type === "view")) continue;
+        const gKey = ["g", connId, db, schema ?? "", type].join(SEP);
+        const open = expanded.has(gKey) || !!needle;
+        out.push({
+          key: gKey,
+          depth,
+          label: type === "table" ? "Tables" : "Views",
+          icon: <FolderTree size={14} aria-hidden="true" />,
+          meta: <span className="tree-count">{items.length}</span>,
+          expandable: true,
+          expanded: open,
+          muted: true,
+          onToggle: () => toggle(gKey),
+        });
+        if (!open) continue;
+        for (const o of items) {
+          const ref: ObjectRef = { database: db, schema, name: o.name };
+          const oKey = objectKey(connId, ref);
+          out.push({
+            key: oKey,
+            depth: depth + 1,
+            label: o.name,
+            icon: type === "table" ? <Table2 size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />,
+            meta: o.rows != null ? <span className="tree-count">{formatCount(o.rows)}</span> : undefined,
+            expandable: false,
+            expanded: false,
+            onOpen: () => props.onOpenObject(connId, ref, type, "data"),
+            onMenu: (e) => objectMenu(e, connId, ref, type),
+          });
+        }
+      }
+    };
+
+    for (const c of connections) {
+      const s = sessions[c.id];
+      const cKey = "c" + SEP + c.id;
+      const open = !!s && expanded.has(cKey);
+      const busy = connecting.has(c.id);
+      out.push({
+        key: cKey,
+        depth: 0,
+        label: connectionLabel(c),
+        icon: <EngineMark engine={c.engine} color={c.color} />,
+        meta: busy ? (
+          <Spinner size={12} label="Connecting" />
+        ) : s ? (
+          <span className="tree-online" aria-label="Connected" />
+        ) : null,
+        expandable: true,
+        expanded: open,
+        onToggle: () => (s ? toggle(cKey) : props.onConnect(c)),
+        onOpen: () => (s ? toggle(cKey) : props.onConnect(c)),
+        onMenu: (e) => connectionMenu(e, c),
+      });
+      if (!s || !open) continue;
+
+      if (!s.dialect.hasDatabases) {
+        pushObjects(c.id, SQLITE_MAIN, null, 1);
+        continue;
+      }
+      const dbLoad = databases[c.id];
+      if (statusRow(cKey, 1, dbLoad, () => void loadDatabases(c.id))) continue;
+      if (dbLoad?.status !== "ok") continue;
+      for (const db of dbLoad.items) {
+        if (db.isSystem && !showSystemObjects) continue;
+        const dKey = ["d", c.id, db.name].join(SEP);
+        const dOpen = expanded.has(dKey);
+        out.push({
+          key: dKey,
+          depth: 1,
+          label: db.name,
+          icon: <Database size={14} aria-hidden="true" />,
+          expandable: true,
+          expanded: dOpen,
+          muted: db.isSystem,
+          onToggle: () =>
+            toggle(dKey, () => (s.dialect.hasSchemas ? void loadSchemas(c.id, db.name) : void loadObjects(c.id, db.name, null))),
+          onMenu: (e) => {
+            e.preventDefault();
+            services.openMenu({
+              x: e.clientX,
+              y: e.clientY,
+              items: [
+                { label: "New query here", icon: SquareTerminal, onSelect: () => props.onNewQuery(c.id, db.name) },
+                {
+                  label: "Refresh",
+                  icon: RefreshCw,
+                  onSelect: () => (s.dialect.hasSchemas ? void loadSchemas(c.id, db.name) : void loadObjects(c.id, db.name, null)),
+                },
+                { label: "Copy name", icon: Copy, onSelect: () => void navigator.clipboard.writeText(db.name) },
+              ],
+            });
+          },
+        });
+        if (!dOpen) continue;
+        if (!s.dialect.hasSchemas) {
+          pushObjects(c.id, db.name, null, 2);
+          continue;
+        }
+        const sKey0 = c.id + SEP + db.name;
+        const schemaLoad = schemas[sKey0];
+        if (statusRow(dKey, 2, schemaLoad, () => void loadSchemas(c.id, db.name))) continue;
+        if (schemaLoad?.status !== "ok") continue;
+        for (const sc of schemaLoad.items) {
+          if (sc.isSystem && !showSystemObjects) continue;
+          const sKey = ["s", c.id, db.name, sc.name].join(SEP);
+          const sOpen = expanded.has(sKey);
+          out.push({
+            key: sKey,
+            depth: 2,
+            label: sc.name,
+            icon: <FolderTree size={14} aria-hidden="true" />,
+            expandable: true,
+            expanded: sOpen,
+            muted: sc.isSystem,
+            onToggle: () => toggle(sKey, () => void loadObjects(c.id, db.name, sc.name)),
+          });
+          if (sOpen) pushObjects(c.id, db.name, sc.name, 3);
+        }
+      }
+    }
+    return out;
+    // Menus and handlers read the latest props; rows only need to follow the data.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connections, sessions, connecting, expanded, databases, schemas, objects, needle, showSystemObjects]);
+
+  const focusIndex = Math.min(focus, Math.max(0, rows.length - 1));
+
+  function onKeyDown(e: React.KeyboardEvent) {
+    const row = rows[focusIndex];
+    const go = (i: number) => {
+      e.preventDefault();
+      const next = Math.max(0, Math.min(rows.length - 1, i));
+      setFocus(next);
+      listRef.current?.querySelector<HTMLElement>(`[data-index="${next}"]`)?.scrollIntoView({ block: "nearest" });
+    };
+    switch (e.key) {
+      case "ArrowDown":
+        return go(focusIndex + 1);
+      case "ArrowUp":
+        return go(focusIndex - 1);
+      case "Home":
+        return go(0);
+      case "End":
+        return go(rows.length - 1);
+      case "ArrowRight":
+        e.preventDefault();
+        if (row?.expandable && !row.expanded) row.onToggle?.();
+        else if (row?.expanded) go(focusIndex + 1);
+        return;
+      case "ArrowLeft": {
+        e.preventDefault();
+        if (row?.expandable && row.expanded) return row.onToggle?.();
+        for (let i = focusIndex - 1; i >= 0; i--) if (rows[i].depth < (row?.depth ?? 0)) return go(i);
+        return;
+      }
+      case "Enter":
+        e.preventDefault();
+        return (row?.onOpen ?? row?.onToggle)?.();
+    }
+  }
+
+  return (
+    <aside className="explorer panel" aria-label="Explorer">
+      <div className="explorer-head">
+        <h2 className="explorer-title">Explorer</h2>
+        <IconButton icon={Plus} label="New connection" shortcut="Ctrl+N" spacing="compact" onClick={props.onNewConnection} />
+      </div>
+      <div className="explorer-filter">
+        <Search size={14} aria-hidden="true" />
+        <input
+          ref={filterRef}
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          placeholder="Filter tables"
+          aria-label="Filter tables"
+          spellCheck={false}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setFilter("");
+            if (e.key === "ArrowDown") {
+              e.preventDefault();
+              listRef.current?.focus();
+            }
+          }}
+        />
+        {filter && <IconButton icon={X} label="Clear filter" spacing="compact" onClick={() => setFilter("")} />}
+      </div>
+      <div ref={listRef} className="tree" role="tree" tabIndex={0} onKeyDown={onKeyDown} aria-label="Connections">
+        {connections.length === 0 && (
+          <div className="tree-empty">
+            <p>No connections yet.</p>
+            <button type="button" className="link-button" onClick={props.onNewConnection}>
+              Add your first connection
+            </button>
+          </div>
+        )}
+        {rows.map((row, i) => (
+          <div
+            key={row.key}
+            data-index={i}
+            role="treeitem"
+            aria-level={row.depth + 1}
+            aria-expanded={row.expandable ? row.expanded : undefined}
+            aria-selected={row.key === activeKey}
+            className={cx(
+              "tree-row",
+              row.depth === 0 && "is-root",
+              row.muted && "is-muted",
+              row.key === activeKey && "is-active",
+              i === focusIndex && "is-focused",
+            )}
+            style={{ paddingLeft: 8 + row.depth * 14 }}
+            onClick={() => {
+              setFocus(i);
+              if (row.expandable) row.onToggle?.();
+              else row.onOpen?.();
+            }}
+            onContextMenu={(e) => {
+              setFocus(i);
+              row.onMenu?.(e);
+            }}
+            data-tooltip={row.error}
+          >
+            <span className={cx("tree-chevron", row.expanded && "is-open", !row.expandable && "is-leaf")} aria-hidden="true">
+              <ChevronRight size={12} />
+            </span>
+            <span className="tree-icon">{row.icon}</span>
+            <span className="tree-label" data-tooltip={row.label} data-tooltip-overflow="">
+              {row.label}
+            </span>
+            {row.meta}
+          </div>
+        ))}
+      </div>
+    </aside>
+  );
+}
