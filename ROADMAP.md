@@ -196,7 +196,14 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
       vacuum / vacuum full / analyze / reindex; SQLite analyze / reindex / vacuum / integrity check); the toast
       shows what the server answered
 - [ ] Explorer: routines, sequences, triggers and enums (from v0.2)
-- [ ] Server overview: databases with sizes, live sessions (kill query / connection), variables
+- [x] Server overview (2026-11-05), a "Server" tab from the connection menu or the palette, restored on start:
+  - header: version, uptime, session count (MySQL / Postgres), file size (SQLite), encryption, read-only
+  - Databases: size with a share bar, tables (MySQL), owner (Postgres), character set and collation, total,
+    "New query" per database; SQLite shows its tables and views with exact row counts and sizes instead
+  - Activity (MySQL / Postgres): live session list refreshed every 2 seconds (pause / resume); right-click a
+    session to stop its statement or disconnect it, after confirming
+  - Settings: server variables / `pg_settings` / SQLite pragmas, with a filter
+  - checked on SQLite (tables, sizes, settings); Activity and the database list need a server and aren't tried yet
 - [ ] Users and privileges (port DB Studio's MySQL and PostgreSQL account editors to Graphiq)
 - [ ] EXPLAIN / EXPLAIN ANALYZE viewer with a visual plan tree and cost hot spots
 

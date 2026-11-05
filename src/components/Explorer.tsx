@@ -15,6 +15,7 @@ import {
   Search,
   SquareTerminal,
   Table2,
+  Server as ServerIcon,
   Eraser,
   FolderPlus,
   PencilLine,
@@ -55,6 +56,7 @@ interface Props {
   onOpenObject: (connId: string, ref: ObjectRef, type: ObjectType, section: TableSection) => void;
   onNewQuery: (connId: string, database: string | null, sql?: string) => void;
   onNewTable: (connId: string, database: string, schema: string | null) => void;
+  onServerOverview: (connId: string) => void;
   /** A table or view was renamed here, so open tabs can follow it. */
   onRenamed: (connId: string, from: ObjectRef, to: ObjectRef) => void;
   /** Something was deleted; tabs on anything inside `scope` should close. */
@@ -271,6 +273,7 @@ export function Explorer(props: Props) {
           disabled: !open,
           onSelect: () => live.current.onNewQuery(c.id, null),
         },
+        { label: "Server overview", icon: ServerIcon, disabled: !open, onSelect: () => live.current.onServerOverview(c.id) },
         {
           label: "Refresh",
           icon: RefreshCw,

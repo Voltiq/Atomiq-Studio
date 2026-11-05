@@ -128,7 +128,7 @@ export function loadTabs(connectionIds: Set<string>): SavedTabs {
   if (!saved || !Array.isArray(saved.tabs)) return { tabs: [], activeId: null };
   const seen = new Set<string>();
   const tabs = saved.tabs.filter((t) => {
-    if (!t || (t.kind !== "table" && t.kind !== "query") || !connectionIds.has(t.connId)) return false;
+    if (!t || (t.kind !== "table" && t.kind !== "query" && t.kind !== "server") || !connectionIds.has(t.connId)) return false;
     if (t.kind !== "table") return true;
     // One tab per table, even if an older version saved two.
     const key = [t.connId, t.ref.database, t.ref.schema ?? "", t.ref.name].join("\u0001");

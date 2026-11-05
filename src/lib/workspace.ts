@@ -11,6 +11,7 @@ export interface OpenSession {
 }
 
 export type TableSection = "data" | "structure" | "ddl";
+export type ServerSection = "databases" | "activity" | "settings";
 
 export type Tab =
   | {
@@ -41,6 +42,12 @@ export type Tab =
       connId: string;
       database: string;
       schema: string | null;
+    }
+  | {
+      id: string;
+      kind: "server";
+      connId: string;
+      section: ServerSection;
     };
 
 /** A file-backed query with changes that aren't saved yet. */
@@ -55,6 +62,7 @@ export function fileName(path: string): string {
 export function tabTitle(tab: Tab): string {
   if (tab.kind === "query") return tab.title;
   if (tab.kind === "new-table") return "New table";
+  if (tab.kind === "server") return "Server";
   return tab.ref.schema && tab.ref.schema !== "public" ? `${tab.ref.schema}.${tab.ref.name}` : tab.ref.name;
 }
 

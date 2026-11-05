@@ -11,6 +11,7 @@ import {
   Settings as SettingsIcon,
   SquareTerminal,
   Table2,
+  Server as ServerIcon,
   Unplug,
 } from "lucide-react";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
@@ -23,6 +24,7 @@ import { ConnectionDialog } from "./components/ConnectionDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { TableView } from "./components/TableView";
 import { Designer } from "./components/Designer";
+import { ServerView } from "./components/ServerView";
 import { Welcome } from "./components/Welcome";
 import { CommandPalette, type PaletteItem } from "./components/CommandPalette";
 import { EngineMark } from "./components/EngineMark";
@@ -245,6 +247,22 @@ function Workspace() {
     const s = sessions[connId];
     if (!s) return;
     void catalog.loadObjects(connId, ref.database, s.dialect.hasSchemas ? ref.schema : null);
+  }
+
+  function openServer(connId?: string | null) {
+    const id = connId ?? currentConnId;
+    if (!id || !sessions[id]) {
+      services.toast({ appearance: "info", title: "Connect to a database first" });
+      return;
+    }
+    const existing = tabsRef.current.find((t) => t.kind === "server" && t.connId === id);
+    if (existing) {
+      setActiveId(existing.id);
+      return;
+    }
+    const tab: Tab = { id: newId(), kind: "server", connId: id, section: "databases" };
+    setTabs((all) => [...all, tab]);
+    setActiveId(tab.id);
   }
 
   function newTable(connId?: string | null, database?: string | null, schema?: string | null) {
@@ -470,6 +488,7 @@ function Workspace() {
       items.push(cmd("query", "New query", <SquareTerminal size={14} />, () => newQuery(), "Ctrl+T"));
       items.push(cmd("open", "Open SQL file…", <FileCode2 size={14} />, () => void openSqlFile(), "Ctrl+O"));
       items.push(cmd("table", "New table…", <Table2 size={14} />, () => newTable()));
+      items.push(cmd("server", "Server overview", <ServerIcon size={14} />, () => openServer()));
     }
     items.push(cmd("conn", "New connection…", <Plus size={14} />, newConnection, "Ctrl+N"));
     items.push(
@@ -524,6 +543,7 @@ function Workspace() {
               onOpenObject={openObject}
               onNewQuery={(connId, database, sql) => newQuery(connId, database, sql)}
               onNewTable={newTable}
+              onServerOverview={openServer}
               onRenamed={(connId, from, to) =>
                 setTabs((all) => all.map((t) => (t.kind === "table" && t.connId === connId && sameRef(t.ref, from) ? { ...t, ref: to } : t)))
               }
@@ -594,6 +614,14 @@ function Workspace() {
                         if (!sameRef(ref, tab.ref)) patchTab(tab.id, { ref });
                         refreshObjects(tab.connId, ref);
                       }}
+                    />
+                  ) : tab.kind === "server" ? (
+                    <ServerView
+                      tab={tab}
+                      session={s}
+                      showSystemObjects={settings.showSystemObjects}
+                      onSection={(section) => patchTab(tab.id, { section })}
+                      onNewQuery={(database) => newQuery(tab.connId, s.dialect.hasDatabases ? database : null)}
                     />
                   ) : tab.kind === "new-table" ? (
                     <section className="table-view" aria-label="New table">
