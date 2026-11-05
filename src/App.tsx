@@ -55,7 +55,7 @@ import {
   type Tab,
   type TableSection,
 } from "./lib/workspace";
-import { clamp, isEditableTarget } from "./lib/utils";
+import { clamp } from "./lib/utils";
 
 // The SQL editor and formatter are big; load them when the first query tab opens.
 const QueryView = lazy(() => import("./components/QueryView").then((m) => ({ default: m.QueryView })));
@@ -76,6 +76,8 @@ function Workspace() {
   const [tabs, setTabs] = useState<Tab[]>(restored.tabs);
   const [activeId, setActiveId] = useState<string | null>(restored.activeId);
   const [palette, setPalette] = useState<{ commands: boolean } | null>(null);
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
   const [focusConn, setFocusConn] = useState<string | null>(null);
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const [prefs, setPrefs] = useState(loadPrefs);
@@ -220,7 +222,8 @@ function Workspace() {
 
   function openObject(connId: string, ref: ObjectRef, objectType: ObjectType, section: TableSection, where?: string) {
     const filter = where !== undefined ? { where, nonce: Date.now() } : undefined;
-    const existing = tabs.find((t) => t.kind === "table" && t.connId === connId && sameRef(t.ref, ref));
+    // Read through the ref: palette and explorer callbacks can outlive the render they came from.
+    const existing = tabsRef.current.find((t) => t.kind === "table" && t.connId === connId && sameRef(t.ref, ref));
     if (existing) {
       setTabs((all) =>
         all.map((t) => (t.id === existing.id && t.kind === "table" ? { ...t, section, ...(filter ? { filter } : {}) } : t)),
@@ -315,7 +318,7 @@ function Workspace() {
     else if (key === "o") void openSqlFile();
     else if (key === "w" && activeId) void closeTab(activeId);
     else if (key === "b") setPrefs((p) => ({ ...p, sidebarOpen: !p.sidebarOpen }));
-    else if (key === "n" && !isEditableTarget(e.target)) setDialog({ kind: "connection", conn: emptyConnection(), isNew: true });
+    else if (key === "n") setDialog({ kind: "connection", conn: emptyConnection(), isNew: true });
     else if (key === ",") setDialog({ kind: "settings" });
     else if (key === "tab" && tabs.length > 1) {
       const i = tabs.findIndex((t) => t.id === activeId);

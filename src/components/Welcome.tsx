@@ -1,5 +1,4 @@
 import { Plus, Plug } from "lucide-react";
-import { Button } from "./ui/Button";
 import { Kbd, Spinner } from "./ui/Feedback";
 import { EngineMark } from "./EngineMark";
 import { ENGINES } from "../lib/engines";
@@ -66,12 +65,6 @@ export function Welcome({ connections, sessions, connecting, onConnect, onNewCon
           </span>
         </button>
       </div>
-
-      {connections.length === 0 && (
-        <Button appearance="primary" iconBefore={Plus} onClick={onNewConnection}>
-          Add your first connection
-        </Button>
-      )}
 
       <dl className="shortcuts">
         <div>

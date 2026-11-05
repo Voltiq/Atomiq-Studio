@@ -42,6 +42,7 @@ npm install
 npm run tauri dev      # the desktop app
 npm run dev            # UI only, at http://localhost:1420, against a SQLite (WASM) demo database
 npm test               # TypeScript unit tests
+python scripts/make-demo-db.py test-data/demo-shop.db   # a SQLite database to try things on
 cd src-tauri && cargo test
 ```
 

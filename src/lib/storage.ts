@@ -126,7 +126,16 @@ export interface SavedTabs {
 export function loadTabs(connectionIds: Set<string>): SavedTabs {
   const saved = read<SavedTabs>(TABS_KEY);
   if (!saved || !Array.isArray(saved.tabs)) return { tabs: [], activeId: null };
-  const tabs = saved.tabs.filter((t) => t && (t.kind === "table" || t.kind === "query") && connectionIds.has(t.connId));
+  const seen = new Set<string>();
+  const tabs = saved.tabs.filter((t) => {
+    if (!t || (t.kind !== "table" && t.kind !== "query") || !connectionIds.has(t.connId)) return false;
+    if (t.kind !== "table") return true;
+    // One tab per table, even if an older version saved two.
+    const key = [t.connId, t.ref.database, t.ref.schema ?? "", t.ref.name].join("\u0001");
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   // A filter from last time was already applied; don't apply it again.
   const clean = tabs.map((t) => (t.kind === "table" ? { ...t, filter: undefined } : t));
   return { tabs: clean, activeId: clean.some((t) => t.id === saved.activeId) ? saved.activeId : (clean[0]?.id ?? null) };

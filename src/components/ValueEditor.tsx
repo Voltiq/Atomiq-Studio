@@ -46,14 +46,14 @@ function utf8Hex(text: string): string {
   return Array.from(new TextEncoder().encode(text), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** Classic hex dump: offset, 16 bytes, and the printable characters. */
+/** Hex dump: offset, 8 bytes (to fit the panel), and the printable characters. */
 function hexDump(hex: string, maxBytes = 4096): string {
   const lines: string[] = [];
   const bytes = Math.min(hex.length / 2, maxBytes);
-  for (let off = 0; off < bytes; off += 16) {
+  for (let off = 0; off < bytes; off += 8) {
     const chunk: number[] = [];
-    for (let i = off; i < Math.min(off + 16, bytes); i++) chunk.push(parseInt(hex.slice(i * 2, i * 2 + 2), 16));
-    const hexPart = chunk.map((b) => b.toString(16).padStart(2, "0")).join(" ").padEnd(47, " ");
+    for (let i = off; i < Math.min(off + 8, bytes); i++) chunk.push(parseInt(hex.slice(i * 2, i * 2 + 2), 16));
+    const hexPart = chunk.map((b) => b.toString(16).padStart(2, "0")).join(" ").padEnd(23, " ");
     const ascii = chunk.map((b) => (b >= 32 && b < 127 ? String.fromCharCode(b) : "·")).join("");
     lines.push(`${off.toString(16).padStart(8, "0")}  ${hexPart}  ${ascii}`);
   }

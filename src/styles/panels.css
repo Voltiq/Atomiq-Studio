@@ -442,3 +442,8 @@
 .history-dialog .modal-footer-start {
   flex: 1;
 }
+
+/* A failed connection test, in full above the form */
+.conn-error {
+  margin: 0;
+}

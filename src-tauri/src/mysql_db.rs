@@ -36,7 +36,23 @@ fn describe(e: &Error) -> String {
             "The server doesn't support encrypted connections. Set Encryption to “Prefer” or “Off”.".into()
         }
         Error::IoError(err) => friendly_io(err),
+        Error::DriverError(DriverError::UnknownAuthPlugin(plugin)) => unsupported_auth(plugin),
         other => other.to_string(),
+    }
+}
+
+/// The account signs in some other way than with a password, e.g. MariaDB's
+/// Windows authentication, which the driver can't speak.
+fn unsupported_auth(plugin: &str) -> String {
+    match plugin {
+        "auth_gssapi_client" => "This account signs in with Windows authentication (GSSAPI), which Atomiq Studio \
+            doesn't support yet. Use an account with a password, or give this one a password as well: \
+            ALTER USER … IDENTIFIED VIA gssapi OR mysql_native_password USING PASSWORD('…')"
+            .into(),
+        "dialog" | "auth_pam" => "This account signs in through PAM, which Atomiq Studio doesn't support yet. \
+            Use an account with a password."
+            .into(),
+        other => format!("This account signs in with “{other}”, which Atomiq Studio doesn't support yet. Use an account with a password."),
     }
 }
 

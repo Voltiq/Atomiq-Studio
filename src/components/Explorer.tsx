@@ -69,6 +69,9 @@ export function objectKey(connId: string, ref: ObjectRef): string {
 }
 
 export function Explorer(props: Props) {
+  // Rows are memoised, so their handlers call through this to reach the latest callbacks.
+  const live = useRef(props);
+  live.current = props;
   const { connections, sessions, connecting, showSystemObjects, activeKey } = props;
   const services = useServices();
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -138,14 +141,14 @@ export function Explorer(props: Props) {
       x: e.clientX,
       y: e.clientY,
       items: [
-        { label: "Open data", icon: Rows3, onSelect: () => props.onOpenObject(connId, ref, type, "data") },
-        { label: "Structure", icon: ListTree, onSelect: () => props.onOpenObject(connId, ref, type, "structure") },
-        { label: "DDL", icon: Code2, onSelect: () => props.onOpenObject(connId, ref, type, "ddl") },
+        { label: "Open data", icon: Rows3, onSelect: () => live.current.onOpenObject(connId, ref, type, "data") },
+        { label: "Structure", icon: ListTree, onSelect: () => live.current.onOpenObject(connId, ref, type, "structure") },
+        { label: "DDL", icon: Code2, onSelect: () => live.current.onOpenObject(connId, ref, type, "ddl") },
         { type: "separator" },
         {
           label: "New query on this " + type,
           icon: SquareTerminal,
-          onSelect: () => props.onNewQuery(connId, s.dialect.hasDatabases ? ref.database : null, `SELECT * FROM ${q} LIMIT 100;`),
+          onSelect: () => live.current.onNewQuery(connId, s.dialect.hasDatabases ? ref.database : null, `SELECT * FROM ${q} LIMIT 100;`),
         },
         { label: "Copy name", icon: Copy, onSelect: () => void navigator.clipboard.writeText(ref.name) },
         { label: "Copy qualified name", onSelect: () => void navigator.clipboard.writeText(q) },
@@ -161,14 +164,14 @@ export function Explorer(props: Props) {
       y: e.clientY,
       items: [
         open
-          ? { label: "Disconnect", icon: Unplug, onSelect: () => props.onDisconnect(c.id) }
-          : { label: "Connect", icon: Plug, onSelect: () => props.onConnect(c) },
+          ? { label: "Disconnect", icon: Unplug, onSelect: () => live.current.onDisconnect(c.id) }
+          : { label: "Connect", icon: Plug, onSelect: () => live.current.onConnect(c) },
         {
           label: "New query",
           icon: SquareTerminal,
           shortcut: "Ctrl+T",
           disabled: !open,
-          onSelect: () => props.onNewQuery(c.id, null),
+          onSelect: () => live.current.onNewQuery(c.id, null),
         },
         {
           label: "Refresh",
@@ -182,9 +185,9 @@ export function Explorer(props: Props) {
           },
         },
         { type: "separator" },
-        { label: "Edit connection…", icon: Pencil, onSelect: () => props.onEditConnection(c) },
-        { label: "Duplicate", icon: CopyPlus, onSelect: () => props.onDuplicateConnection(c) },
-        { label: "Delete", icon: Trash2, danger: true, onSelect: () => props.onDeleteConnection(c) },
+        { label: "Edit connection…", icon: Pencil, onSelect: () => live.current.onEditConnection(c) },
+        { label: "Duplicate", icon: CopyPlus, onSelect: () => live.current.onDuplicateConnection(c) },
+        { label: "Delete", icon: Trash2, danger: true, onSelect: () => live.current.onDeleteConnection(c) },
       ],
     });
   }
@@ -247,7 +250,7 @@ export function Explorer(props: Props) {
             meta: o.rows != null ? <span className="tree-count">{formatCount(o.rows)}</span> : undefined,
             expandable: false,
             expanded: false,
-            onOpen: () => props.onOpenObject(connId, ref, type, "data"),
+            onOpen: () => live.current.onOpenObject(connId, ref, type, "data"),
             onMenu: (e) => objectMenu(e, connId, ref, type),
           });
         }
@@ -271,8 +274,8 @@ export function Explorer(props: Props) {
         ) : null,
         expandable: true,
         expanded: open,
-        onToggle: () => (s ? toggle(cKey) : props.onConnect(c)),
-        onOpen: () => (s ? toggle(cKey) : props.onConnect(c)),
+        onToggle: () => (s ? toggle(cKey) : live.current.onConnect(c)),
+        onOpen: () => (s ? toggle(cKey) : live.current.onConnect(c)),
         onMenu: (e) => connectionMenu(e, c),
       });
       if (!s || !open) continue;
@@ -304,7 +307,7 @@ export function Explorer(props: Props) {
               x: e.clientX,
               y: e.clientY,
               items: [
-                { label: "New query here", icon: SquareTerminal, onSelect: () => props.onNewQuery(c.id, db.name) },
+                { label: "New query here", icon: SquareTerminal, onSelect: () => live.current.onNewQuery(c.id, db.name) },
                 {
                   label: "Refresh",
                   icon: RefreshCw,
@@ -387,7 +390,7 @@ export function Explorer(props: Props) {
     <aside className="explorer panel" aria-label="Explorer">
       <div className="explorer-head">
         <h2 className="explorer-title">Explorer</h2>
-        <IconButton icon={Plus} label="New connection" shortcut="Ctrl+N" spacing="compact" onClick={props.onNewConnection} />
+        <IconButton icon={Plus} label="New connection" shortcut="Ctrl+N" spacing="compact" onClick={live.current.onNewConnection} />
       </div>
       <div className="explorer-filter">
         <Search size={14} aria-hidden="true" />
@@ -412,7 +415,7 @@ export function Explorer(props: Props) {
         {connections.length === 0 && (
           <div className="tree-empty">
             <p>No connections yet.</p>
-            <button type="button" className="link-button" onClick={props.onNewConnection}>
+            <button type="button" className="link-button" onClick={live.current.onNewConnection}>
               Add your first connection
             </button>
           </div>

@@ -130,7 +130,7 @@ export function ConnectionDialog({ initial, isNew, onCancel, onSave }: Props) {
             {test && (
               <span className={cx("test-result", test.ok ? "is-ok" : "is-error")} role="status">
                 {test.ok ? <CircleCheck size={14} aria-hidden="true" /> : <CircleAlert size={14} aria-hidden="true" />}
-                <span>{test.text}</span>
+                <span>{test.ok ? test.text : "Couldn't connect"}</span>
               </span>
             )}
           </div>
@@ -186,7 +186,7 @@ export function ConnectionDialog({ initial, isNew, onCancel, onSave }: Props) {
                   aria-checked={c.color === col.value}
                   aria-label={col.label}
                   data-tooltip={col.label}
-                  className={cx("swatch", `swatch-${col.value}`, c.color === col.value && "is-selected")}
+                  className={cx("swatch", `swatch-${col.value}`, `tag-${col.value}`, c.color === col.value && "is-selected")}
                   onClick={() => set({ color: col.value })}
                 />
               ))}
@@ -273,7 +273,7 @@ export function ConnectionDialog({ initial, isNew, onCancel, onSave }: Props) {
               label="Database file"
               value={c.file}
               mono
-              placeholder="C:\\path\\to\\database.db"
+              placeholder={"C:\\path\\to\\database.db"}
               containerClassName="grow"
               onChange={(e) => {
                 set({ file: e.target.value });
@@ -294,6 +294,12 @@ export function ConnectionDialog({ initial, isNew, onCancel, onSave }: Props) {
           label="Read-only"
           description="The database refuses every write. Safe for production."
         />
+        {test && !test.ok && (
+          <div className="inline-error conn-error" role="alert">
+            <p className="inline-error-title">The connection test failed</p>
+            <p className="inline-error-body">{test.text}</p>
+          </div>
+        )}
       </div>
     </Modal>
   );

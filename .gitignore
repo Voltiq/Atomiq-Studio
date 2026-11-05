@@ -25,3 +25,6 @@ release/
 
 # Local tool settings
 .claude/
+
+# Local test databases (scripts/make-demo-db.py)
+test-data/

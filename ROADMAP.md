@@ -102,7 +102,33 @@ of it, or none of it.
 - [ ] Restore the expanded explorer tree on start
 - [ ] Explorer: show row estimates and sizes, routines / sequences / triggers / enums
 - [ ] Column filter chips (per-column operators) as an alternative to the raw `WHERE` box
-- [ ] Export from the desktop app hasn't been tried yet (the browser preview has no file system)
+- [x] Export from the desktop app hasn't been tried yet → tested, see below
+
+### Desktop test pass (2026-11-05, `npm run tauri dev`, Windows 11)
+Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignored):
+- [x] Window starts hidden and appears themed; native Open / Save As dialogs work
+- [x] SQLite connection: Open… picker, Test ("Connected to SQLite 3.53.2"), Save and connect
+- [x] Grid through the Rust backend, binary previews, value panel "Load all" on a 600-byte blob
+- [x] Edit + `Ctrl+S` commit, checked in the file afterwards
+- [x] Export 240 rows to CSV (binary written as hex), checked in the file
+- [x] Query run, Save as `plans.sql`, unsaved dot appears on edit and clears on `Ctrl+S`
+- [x] Tabs restored after the app restarted
+- Fixed during the pass:
+  - [x] Enter in the explorer opened a second tab for a table that was already open (stale callbacks in
+        memoised tree rows); restored tabs are now de-duplicated too
+  - [x] Colour swatches in the connection dialog were empty
+  - [x] SQLite path placeholder showed doubled backslashes
+  - [x] `Ctrl+N` didn't work while the SQL editor had focus
+  - [x] Hex dump rows were wider than the value panel (now 8 bytes per row)
+  - [x] Raw `DriverError { Unknown authentication protocol … }` → a plain explanation, shown in full in the
+        dialog
+  - [x] Welcome screen showed two "new connection" buttons
+
+### Found: MariaDB Windows authentication
+- [ ] The local MariaDB's `root` signs in with Windows authentication (`auth_gssapi_client`), which the
+      `mysql` crate can't do, so it can't connect yet. Options: implement the GSSAPI plugin over Windows SSPI
+      (Negotiate/Kerberos, like libmariadb), or connect with an account that has a password
+- [ ] Live MariaDB / MySQL / PostgreSQL still untested from this UI
 
 ## v0.3 — Structure and server
 - [ ] Visual table designer (create / alter tables, indexes, foreign keys) using the dialect plans already in
