@@ -559,6 +559,18 @@ export function sqliteDialect(): Dialect {
       );
       const out = [create];
       if (withData) out.push(`INSERT INTO ${q(newName)} SELECT * FROM ${qualify(ref)}`);
+      // Indexes made with CREATE INDEX live outside the table's SQL; recreate them under new names.
+      const indexes = await r.rows(
+        `SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = ${lit(ref.name)} AND sql IS NOT NULL`,
+      );
+      for (const ix of indexes) {
+        const old = ix.name ?? "";
+        const name = old.startsWith(ref.name) ? newName + old.slice(ref.name.length) : `${newName}_${old}`;
+        const m = /^\s*CREATE\s+(UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"(?:[^"]|"")+"|`[^`]+`|\[[^\]]+\]|[\w$]+)\s+ON\s+(?:"(?:[^"]|"")+"|`[^`]+`|\[[^\]]+\]|[\w$]+)\s*(\([\s\S]*)$/i.exec(
+          ix.sql ?? "",
+        );
+        if (m) out.push(`CREATE ${m[1] ?? ""}INDEX ${q(name)} ON ${q(newName)} ${m[2]}`);
+      }
       return out;
     },
 

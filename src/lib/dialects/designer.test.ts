@@ -52,3 +52,23 @@ describe("making a column NOT NULL with a default", () => {
     expect(s.slice(1).some((x) => x.includes("MODIFY COLUMN `weight` int"))).toBe(true);
   });
 });
+
+describe("copying a SQLite table", () => {
+  it("recreates its separately created indexes under the new name", async () => {
+    const d = dialectFor("sqlite");
+    const fake = {
+      value: async () => 'CREATE TABLE "products" ("id" INTEGER PRIMARY KEY, "sku" TEXT)',
+      rows: async () => [
+        { name: "products_sku_key", sql: 'CREATE UNIQUE INDEX "products_sku_key" ON "products" ("sku")' },
+        { name: "by_sku", sql: "CREATE INDEX by_sku ON products (sku DESC)" },
+      ],
+    };
+    const out = await d.copyTable(fake as never, { database: "main", schema: null, name: "products" }, "items", true);
+    expect(out).toEqual([
+      'CREATE TABLE "items" ("id" INTEGER PRIMARY KEY, "sku" TEXT)',
+      'INSERT INTO "items" SELECT * FROM "products"',
+      'CREATE UNIQUE INDEX "items_sku_key" ON "items" ("sku")',
+      'CREATE INDEX "items_by_sku" ON "items" (sku DESC)',
+    ]);
+  });
+});

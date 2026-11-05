@@ -15,6 +15,11 @@ import {
   Search,
   SquareTerminal,
   Table2,
+  Eraser,
+  FolderPlus,
+  PencilLine,
+  Wrench,
+  DatabaseZap,
   TableProperties as TablePlus,
   Trash2,
   Unplug,
@@ -26,6 +31,8 @@ import { Spinner } from "./ui/Feedback";
 import { EngineMark } from "./EngineMark";
 import { useServices } from "../app/services";
 import { objectsKey, schemasKey, SEP, type Catalog, type Load } from "../app/catalog";
+import * as actions from "../app/objectActions";
+import type { MenuItem } from "./ui/Menu";
 import type { Connection, ObjectRef, ObjectType } from "../lib/types";
 import { connectionLabel, SQLITE_MAIN, type OpenSession, type TableSection } from "../lib/workspace";
 import { formatBytes, formatCompact, formatCount } from "../lib/format";
@@ -48,6 +55,10 @@ interface Props {
   onOpenObject: (connId: string, ref: ObjectRef, type: ObjectType, section: TableSection) => void;
   onNewQuery: (connId: string, database: string | null, sql?: string) => void;
   onNewTable: (connId: string, database: string, schema: string | null) => void;
+  /** A table or view was renamed here, so open tabs can follow it. */
+  onRenamed: (connId: string, from: ObjectRef, to: ObjectRef) => void;
+  /** Something was deleted; tabs on anything inside `scope` should close. */
+  onDropped: (connId: string, scope: { database: string; schema?: string | null; name?: string }) => void;
 }
 
 interface Row {
@@ -179,8 +190,68 @@ export function Explorer(props: Props) {
         },
         { label: "Copy name", icon: Copy, onSelect: () => void navigator.clipboard.writeText(ref.name) },
         { label: "Copy qualified name", onSelect: () => void navigator.clipboard.writeText(q) },
+        ...changeItems(connId, ref, type),
       ],
     });
+  }
+
+  /** Rename, copy, empty, delete and maintenance; hidden on read-only connections. */
+  function changeItems(connId: string, ref: ObjectRef, type: ObjectType): MenuItem[] {
+    const s = sessions[connId];
+    if (!s || s.connection.readOnly) return [];
+    const ctx = { session: s, services };
+    const reload = () => void loadObjects(connId, ref.database, s.dialect.hasSchemas ? ref.schema : null);
+    const items: MenuItem[] = [
+      { type: "separator" },
+      {
+        label: "Rename…",
+        icon: PencilLine,
+        onSelect: async () => {
+          const to = await actions.renameObject(ctx, ref, type);
+          if (!to) return;
+          reload();
+          live.current.onRenamed(connId, ref, to);
+        },
+      },
+    ];
+    if (type === "table") {
+      items.push(
+        {
+          label: "Duplicate…",
+          icon: CopyPlus,
+          onSelect: async () => (await actions.duplicateTable(ctx, ref, true)) && reload(),
+        },
+        {
+          label: "Copy structure only…",
+          onSelect: async () => (await actions.duplicateTable(ctx, ref, false)) && reload(),
+        },
+        {
+          label: "Empty table…",
+          icon: Eraser,
+          danger: true,
+          onSelect: async () => {
+            if (await actions.emptyTable(ctx, ref)) reload();
+          },
+        },
+      );
+    }
+    items.push({
+      label: `Delete ${type}…`,
+      icon: Trash2,
+      danger: true,
+      onSelect: async () => {
+        if (!(await actions.dropObject(ctx, ref, type))) return;
+        reload();
+        live.current.onDropped(connId, { database: ref.database, schema: ref.schema, name: ref.name });
+      },
+    });
+    if (type === "table" && s.dialect.maintenance.length) {
+      items.push({ type: "heading", label: "Maintenance" });
+      for (const job of s.dialect.maintenance) {
+        items.push({ label: job.label, icon: Wrench, onSelect: () => void actions.runMaintenance(ctx, ref, job) });
+      }
+    }
+    return items;
   }
 
   function connectionMenu(e: React.MouseEvent, c: Connection) {
@@ -211,6 +282,18 @@ export function Explorer(props: Props) {
             else void loadObjects(c.id, SQLITE_MAIN, null);
           },
         },
+        ...(open && sessions[c.id]?.dialect.hasDatabases && !c.readOnly
+          ? ([
+              {
+                label: "New database…",
+                icon: DatabaseZap,
+                onSelect: async () => {
+                  const s = sessions[c.id];
+                  if (s && (await actions.createDatabase({ session: s, services }))) void loadDatabases(c.id);
+                },
+              },
+            ] as MenuItem[])
+          : []),
         { type: "separator" },
         { label: "Edit connection…", icon: Pencil, onSelect: () => live.current.onEditConnection(c) },
         { label: "Duplicate", icon: CopyPlus, onSelect: () => live.current.onDuplicateConnection(c) },
@@ -366,6 +449,40 @@ export function Explorer(props: Props) {
                   onSelect: () => (s.dialect.hasSchemas ? void loadSchemas(c.id, db.name) : void loadObjects(c.id, db.name, null)),
                 },
                 { label: "Copy name", icon: Copy, onSelect: () => void navigator.clipboard.writeText(db.name) },
+                ...(c.readOnly
+                  ? []
+                  : ([
+                      { type: "separator" },
+                      ...(s.dialect.hasSchemas
+                        ? [
+                            {
+                              label: "New schema…",
+                              icon: FolderPlus,
+                              onSelect: async () => {
+                                if (await actions.createSchema({ session: s, services }, db.name)) void loadSchemas(c.id, db.name);
+                              },
+                            },
+                          ]
+                        : []),
+                      {
+                        label: "New database…",
+                        icon: DatabaseZap,
+                        onSelect: async () => {
+                          if (await actions.createDatabase({ session: s, services })) void loadDatabases(c.id);
+                        },
+                      },
+                      {
+                        label: "Delete database…",
+                        icon: Trash2,
+                        danger: true,
+                        disabled: db.isSystem,
+                        onSelect: async () => {
+                          if (!(await actions.dropDatabase({ session: s, services }, db.name))) return;
+                          void loadDatabases(c.id);
+                          live.current.onDropped(c.id, { database: db.name });
+                        },
+                      },
+                    ] as MenuItem[])),
               ],
             });
           },
@@ -392,6 +509,32 @@ export function Explorer(props: Props) {
             expanded: sOpen,
             muted: sc.isSystem,
             onToggle: () => toggle(sKey, () => void loadObjects(c.id, db.name, sc.name)),
+            onMenu: (e) => {
+              e.preventDefault();
+              const load = objects[objectsKey(c.id, db.name, sc.name)];
+              const count = load?.status === "ok" ? load.items.length : 0;
+              services.openMenu({
+                x: e.clientX,
+                y: e.clientY,
+                items: [
+                  { label: "New table…", icon: TablePlus, disabled: c.readOnly, onSelect: () => live.current.onNewTable(c.id, db.name, sc.name) },
+                  { label: "Refresh", icon: RefreshCw, onSelect: () => void loadObjects(c.id, db.name, sc.name) },
+                  { label: "Copy name", icon: Copy, onSelect: () => void navigator.clipboard.writeText(sc.name) },
+                  { type: "separator" },
+                  {
+                    label: "Delete schema…",
+                    icon: Trash2,
+                    danger: true,
+                    disabled: c.readOnly || sc.isSystem,
+                    onSelect: async () => {
+                      if (!(await actions.dropSchema({ session: s, services }, db.name, sc.name, count))) return;
+                      void loadSchemas(c.id, db.name);
+                      live.current.onDropped(c.id, { database: db.name, schema: sc.name });
+                    },
+                  },
+                ],
+              });
+            },
           });
           if (sOpen) pushObjects(c.id, db.name, sc.name, 3);
         }

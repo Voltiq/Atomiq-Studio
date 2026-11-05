@@ -58,6 +58,8 @@ export interface PromptOptions {
   /** Pre-select the name without its extension. */
   selectStem?: boolean;
   validate?: (value: string) => string | null;
+  /** "danger" for prompts that delete something. */
+  appearance?: "primary" | "danger";
 }
 
 type DialogRequest =
@@ -213,7 +215,7 @@ function PromptDialog({
           <Button appearance="subtle" onClick={() => onDone(null)}>
             Cancel
           </Button>
-          <Button appearance="primary" onClick={submit}>
+          <Button appearance={options.appearance ?? "primary"} onClick={submit}>
             {options.confirmLabel}
           </Button>
         </>

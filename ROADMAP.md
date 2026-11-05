@@ -180,8 +180,21 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
   - checked in the desktop app on SQLite: add a column; a rebuild (NOT NULL + default + rename) that first failed
     and rolled back cleanly, then went through with rows, foreign keys and integrity intact; a new table
   - not yet tried against MySQL / Postgres servers (the plans are covered by unit tests)
-- [ ] Create / drop / rename databases, schemas, tables and views; truncate and copy tables
-- [ ] Maintenance actions (analyze, optimize, vacuum, reindex)
+- [x] Create / drop / rename databases, schemas, tables and views; truncate and copy tables (2026-11-05), from
+      the explorer's right-click menus (hidden on read-only connections):
+  - tables and views: Rename…, Duplicate… (with rows), Copy structure only…, Empty table…, Delete…; open tabs
+    follow a rename and close when their table is deleted
+  - databases: New database… (connection and database menus), Delete database…; Postgres schemas: New schema…,
+    Delete schema… (says how many tables and views go with it)
+  - emptying and deleting ask for the exact name to be typed, with a red confirm button
+  - a failure shows the server's message and the statement
+  - checked on SQLite: rename (tab and explorer followed), duplicate (rows and indexes), empty, delete, and the
+    wrong-name refusal. Database and schema actions need MySQL / Postgres and aren't tried yet
+  - fixed: SQLite copies lost indexes created with `CREATE INDEX` (only the table's own SQL was copied); they
+    are now recreated under the copy's name
+- [x] Maintenance actions in the table menu, per engine (MySQL optimize / analyze / check / repair; Postgres
+      vacuum / vacuum full / analyze / reindex; SQLite analyze / reindex / vacuum / integrity check); the toast
+      shows what the server answered
 - [ ] Explorer: routines, sequences, triggers and enums (from v0.2)
 - [ ] Server overview: databases with sizes, live sessions (kill query / connection), variables
 - [ ] Users and privileges (port DB Studio's MySQL and PostgreSQL account editors to Graphiq)

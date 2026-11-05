@@ -524,6 +524,25 @@ function Workspace() {
               onOpenObject={openObject}
               onNewQuery={(connId, database, sql) => newQuery(connId, database, sql)}
               onNewTable={newTable}
+              onRenamed={(connId, from, to) =>
+                setTabs((all) => all.map((t) => (t.kind === "table" && t.connId === connId && sameRef(t.ref, from) ? { ...t, ref: to } : t)))
+              }
+              onDropped={(connId, scope) => {
+                const inside = (database: string, schema: string | null, name?: string) =>
+                  database === scope.database &&
+                  (scope.schema === undefined || schema === scope.schema) &&
+                  (scope.name === undefined || name === scope.name);
+                const gone = tabs.filter(
+                  (t) =>
+                    t.connId === connId &&
+                    ((t.kind === "table" && inside(t.ref.database, t.ref.schema, t.ref.name)) ||
+                      (t.kind === "new-table" && scope.name === undefined && inside(t.database, t.schema))),
+                );
+                if (!gone.length) return;
+                const ids = new Set(gone.map((t) => t.id));
+                setTabs((all) => all.filter((t) => !ids.has(t.id)));
+                if (activeId && ids.has(activeId)) setActiveId(tabs.find((t) => !ids.has(t.id))?.id ?? null);
+              }}
             />
             <div className="resizer" role="separator" aria-orientation="vertical" onPointerDown={startResize} />
           </>
