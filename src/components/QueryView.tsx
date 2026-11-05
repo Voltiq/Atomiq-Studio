@@ -12,6 +12,8 @@ import {
   PanelRight,
   Save,
   ListChecks,
+  Gauge,
+  Network,
   Play,
   PlayCircle,
   Square,
@@ -26,9 +28,11 @@ import { DataGrid, type Cell } from "./DataGrid";
 import { ValueEditor } from "./ValueEditor";
 import { ExportDialog } from "./ExportDialog";
 import { HistoryDialog } from "./HistoryDialog";
+import { PlanView } from "./PlanView";
+import { canAnalyze, explainSql, parseMysqlJson, parseMysqlTree, parsePostgres, parseSqlite, type Plan } from "../lib/explain";
 import { useServices } from "../app/services";
 import { api, errorText } from "../lib/api";
-import { isDestructive, splitStatements, statementAt, summarize, type StatementSpan } from "../lib/sql";
+import { isDestructive, isWriteStatement, splitStatements, statementAt, summarize, type StatementSpan } from "../lib/sql";
 import { addHistory, newId } from "../lib/storage";
 import type { Settings, StatementResult } from "../lib/types";
 import type { OpenSession, Tab } from "../lib/workspace";
@@ -65,7 +69,8 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
   const editor = useRef<EditorApi | null>(null);
   const spansRef = useRef<StatementSpan[]>([]);
   const [results, setResults] = useState<StatementResult[]>([]);
-  const [active, setActive] = useState<number | "log">("log");
+  const [active, setActive] = useState<number | "log" | "plan">("log");
+  const [plan, setPlan] = useState<{ plan: Plan; raw: string; sql: string } | null>(null);
   const [log, setLog] = useState<LogEntry[]>([]);
   const [running, setRunning] = useState<string | null>(null);
   const [inTx, setInTx] = useState(false);
@@ -102,24 +107,98 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
     setLog((all) => [...all.slice(-300), { id: logId++, ok, text, sql, at: Date.now() }]);
   }
 
-  async function run(mode: "current" | "all") {
-    if (running) return;
+  /** The selection's statements, else the one at the cursor (or every one, for "all"). */
+  function pickStatements(mode: "current" | "all"): StatementSpan[] {
     const api_ = editor.current;
-    if (!api_) return;
-    const text = api_.getText();
+    if (!api_) return [];
     const sel = api_.getSelection();
     let spans: StatementSpan[];
     if (sel.text.trim()) {
       spans = splitStatements(sel.text, d.family).map((s) => ({ ...s, start: s.start + sel.from, end: s.end + sel.from }));
     } else {
-      const all = splitStatements(text, d.family);
+      const all = splitStatements(api_.getText(), d.family);
       if (mode === "all") spans = all;
       else {
         const one = statementAt(all, api_.getCursor());
         spans = one ? [one] : [];
       }
     }
-    spans = spans.filter((s) => s.text.trim());
+    return spans.filter((s) => s.text.trim());
+  }
+
+  /**
+   * Shows how the engine runs the statement at the cursor. With `analyze` it is
+   * actually run, to measure it; statements that change data are run inside a
+   * transaction that's rolled back afterwards.
+   */
+  async function explain(analyze: boolean) {
+    if (running) return;
+    const [span] = pickStatements("current");
+    if (!span) return;
+    const write = isWriteStatement(span.text);
+    if (analyze && write) {
+      const ok = await services.confirm({
+        title: "Run this statement to measure it?",
+        body: (
+          <>
+            <p>
+              Explain analyze runs the statement for real. Atomiq Studio runs it inside a transaction and rolls it back, so data
+              changes are undone{d.family === "mysql" ? ", but MySQL can't undo structure changes (CREATE, ALTER, DROP)" : ""}.
+            </p>
+            <pre className="confirm-sql">{summarize(span.text, 140)}</pre>
+          </>
+        ),
+        confirmLabel: "Run and roll back",
+        appearance: "warning",
+      });
+      if (!ok) return;
+    }
+    const sql = explainSql(connection.engine, span.text, analyze);
+    const queryId = newId();
+    // A write is measured on a connection of its own, so the rollback can't touch this tab's transaction.
+    const pin = analyze && write ? `explain-${queryId}` : tab.id;
+    const statements = analyze && write ? [d.family === "mysql" ? "START TRANSACTION" : "BEGIN", sql, "ROLLBACK"] : [sql];
+    setRunning(queryId);
+    try {
+      const res = await client.run(statements, { database, pin }, { maxRows: 10_000, textLimit: 64 * 1024 * 1024 }, queryId);
+      const out = res.results[analyze && write ? 1 : 0];
+      const failed = res.results.find((r) => r.error);
+      if (failed?.error) throw new Error(failed.error.message);
+      if (!out) throw new Error("The server returned no plan.");
+      let parsed: Plan;
+      let raw: string;
+      if (d.family === "sqlite") {
+        const col = (name: string) => out.columns.findIndex((c) => c.name === name);
+        const [id, parent, detail] = [col("id"), col("parent"), col("detail")];
+        const rows = out.rows.map((r) => ({ id: Number(r[id]), parent: Number(r[parent]), detail: String(r[detail] ?? "") }));
+        parsed = parseSqlite(rows);
+        raw = rows.map((r) => `${r.id}\t${r.parent}\t${r.detail}`).join("\n");
+      } else {
+        raw = out.rows.map((r) => (typeof r[0] === "string" ? r[0] : r[0] && "text" in r[0] ? r[0].text : "")).join("\n");
+        parsed =
+          d.family === "postgres"
+            ? parsePostgres(raw)
+            : raw.trim().startsWith("{")
+              ? parseMysqlJson(raw)
+              : parseMysqlTree(raw);
+        if (d.family === "postgres") raw = JSON.stringify(JSON.parse(raw), null, 2);
+        else if (raw.trim().startsWith("{")) raw = JSON.stringify(JSON.parse(raw), null, 2);
+      }
+      setPlan({ plan: parsed, raw, sql: span.text });
+      setActive("plan");
+      addLog(true, analyze ? "Measured the plan" : "Explained the plan", span.text);
+    } catch (e) {
+      addLog(false, errorText(e), sql);
+      setActive("log");
+    } finally {
+      if (pin !== tab.id) void api.release(client.sessionId, pin).catch(() => {});
+      setRunning(null);
+    }
+  }
+
+  async function run(mode: "current" | "all") {
+    if (running) return;
+    const spans = pickStatements(mode);
     if (spans.length === 0) return;
 
     const risky = spans.filter((s) => isDestructive(s.text));
@@ -263,6 +342,9 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
         if (mod && e.shiftKey && e.key.toLowerCase() === "s") {
           e.preventDefault();
           void save(true);
+        } else if (mod && e.shiftKey && e.key.toLowerCase() === "e") {
+          e.preventDefault();
+          void explain(e.altKey && canAnalyze(connection.engine));
         } else if (mod && !e.shiftKey && e.key.toLowerCase() === "h") {
           e.preventDefault();
           setShowHistory(true);
@@ -291,6 +373,30 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
         >
           Run all
         </Button>
+        <Button
+          spacing="compact"
+          appearance="subtle"
+          iconBefore={Network}
+          disabled={!!running}
+          onClick={() => void explain(false)}
+          tooltip="Show how the statement at the cursor would run"
+          shortcut={`${MOD}+Shift+E`}
+        >
+          Explain
+        </Button>
+        {canAnalyze(connection.engine) && (
+          <Button
+            spacing="compact"
+            appearance="subtle"
+            iconBefore={Gauge}
+            disabled={!!running}
+            onClick={() => void explain(true)}
+            tooltip="Run the statement and measure each step"
+            shortcut={`${MOD}+Shift+Alt+E`}
+          >
+            Analyze
+          </Button>
+        )}
         {running && (
           <Button
             appearance="danger"
@@ -382,6 +488,18 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
                 <span className="results-tab-count">{formatCount(r.rowCount)}</span>
               </button>
             ))}
+            {plan && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={active === "plan"}
+                className={cx("results-tab", active === "plan" && "is-selected")}
+                onClick={() => setActive("plan")}
+              >
+                <Network size={14} aria-hidden="true" />
+                Plan
+              </button>
+            )}
             <button
               type="button"
               role="tab"
@@ -426,7 +544,9 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
               </span>
             )}
           </div>
-          {current ? (
+          {active === "plan" && plan ? (
+            <PlanView plan={plan.plan} raw={plan.raw} sql={plan.sql} />
+          ) : current ? (
             <div className="results-body">
               <DataGrid
                 key={active}

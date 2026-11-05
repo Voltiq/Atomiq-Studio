@@ -1,0 +1,355 @@
+import type { Engine } from "./types";
+
+/**
+ * Query plans from every engine, read into one tree the plan view can draw:
+ * Postgres `EXPLAIN (FORMAT JSON)`, MySQL / MariaDB `EXPLAIN FORMAT=JSON`
+ * (and MariaDB's `ANALYZE FORMAT=JSON`), MySQL's `EXPLAIN ANALYZE` tree
+ * text, and SQLite's `EXPLAIN QUERY PLAN` rows.
+ */
+
+export interface PlanNode {
+  /** What the step does: "Seq Scan", "Index lookup", "Sort"… */
+  label: string;
+  /** On what: table, index, condition. */
+  details: string[];
+  /** Estimated rows and cost, where the engine gives them. */
+  rows: number | null;
+  cost: number | null;
+  /** Measured, when the statement was actually run (ANALYZE). */
+  actualRows: number | null;
+  /** Total time of this step including its children, in ms. */
+  timeMs: number | null;
+  loops: number | null;
+  /** Reads every row of a table. */
+  fullScan: boolean;
+  children: PlanNode[];
+}
+
+export interface Plan {
+  root: PlanNode;
+  analyzed: boolean;
+  /** Planning + execution time where reported. */
+  totalMs: number | null;
+}
+
+function node(label: string, partial: Partial<PlanNode> = {}): PlanNode {
+  return {
+    label,
+    details: [],
+    rows: null,
+    cost: null,
+    actualRows: null,
+    timeMs: null,
+    loops: null,
+    fullScan: false,
+    children: [],
+    ...partial,
+  };
+}
+
+const num = (v: unknown): number | null => {
+  if (v == null || v === "") return null;
+  const n = typeof v === "number" ? v : Number(String(v).replace(/[^\d.eE+-]/g, ""));
+  return Number.isFinite(n) ? n : null;
+};
+
+// ---------------------------------------------------------------------------
+// The statement to run
+// ---------------------------------------------------------------------------
+
+export function explainSql(engine: Engine, statement: string, analyze: boolean): string {
+  const stmt = statement.trim().replace(/;\s*$/, "");
+  switch (engine) {
+    case "postgres":
+      return `EXPLAIN (FORMAT JSON${analyze ? ", ANALYZE, BUFFERS" : ""}) ${stmt}`;
+    case "mariadb":
+      return analyze ? `ANALYZE FORMAT=JSON ${stmt}` : `EXPLAIN FORMAT=JSON ${stmt}`;
+    case "mysql":
+      return analyze ? `EXPLAIN ANALYZE ${stmt}` : `EXPLAIN FORMAT=JSON ${stmt}`;
+    case "sqlite":
+      return `EXPLAIN QUERY PLAN ${stmt}`;
+  }
+}
+
+export function canAnalyze(engine: Engine): boolean {
+  return engine !== "sqlite";
+}
+
+// ---------------------------------------------------------------------------
+// Postgres
+// ---------------------------------------------------------------------------
+
+interface PgPlan {
+  "Node Type": string;
+  "Relation Name"?: string;
+  Alias?: string;
+  "Index Name"?: string;
+  "Join Type"?: string;
+  Strategy?: string;
+  "Sort Key"?: string[];
+  "Group Key"?: string[];
+  "Index Cond"?: string;
+  "Hash Cond"?: string;
+  "Merge Cond"?: string;
+  "Join Filter"?: string;
+  Filter?: string;
+  "Rows Removed by Filter"?: number;
+  "CTE Name"?: string;
+  "Subplan Name"?: string;
+  "Total Cost"?: number;
+  "Plan Rows"?: number;
+  "Actual Rows"?: number;
+  "Actual Total Time"?: number;
+  "Actual Loops"?: number;
+  Plans?: PgPlan[];
+}
+
+function pgNode(p: PgPlan): PlanNode {
+  const label = [p["Join Type"] && /Join|Nested Loop/.test(p["Node Type"]) ? p["Join Type"] : null, p.Strategy && p.Strategy !== "Plain" ? p.Strategy : null, p["Node Type"]]
+    .filter(Boolean)
+    .join(" ");
+  const details: string[] = [];
+  if (p["Relation Name"]) details.push(`on ${p["Relation Name"]}${p.Alias && p.Alias !== p["Relation Name"] ? ` ${p.Alias}` : ""}`);
+  if (p["Index Name"]) details.push(`using ${p["Index Name"]}`);
+  if (p["CTE Name"]) details.push(`CTE ${p["CTE Name"]}`);
+  if (p["Subplan Name"]) details.push(p["Subplan Name"]);
+  for (const k of ["Index Cond", "Hash Cond", "Merge Cond", "Join Filter", "Filter"] as const) if (p[k]) details.push(`${k.toLowerCase()}: ${p[k]}`);
+  if (p["Sort Key"]?.length) details.push(`sort: ${p["Sort Key"].join(", ")}`);
+  if (p["Group Key"]?.length) details.push(`group: ${p["Group Key"].join(", ")}`);
+  if (p["Rows Removed by Filter"]) details.push(`${p["Rows Removed by Filter"].toLocaleString()} rows removed by filter`);
+  const loops = p["Actual Loops"] ?? null;
+  return node(label, {
+    details,
+    rows: num(p["Plan Rows"]),
+    cost: num(p["Total Cost"]),
+    // Postgres reports rows and time per loop; show the totals.
+    actualRows: p["Actual Rows"] != null ? p["Actual Rows"] * (loops ?? 1) : null,
+    timeMs: p["Actual Total Time"] != null ? p["Actual Total Time"] * (loops ?? 1) : null,
+    loops,
+    fullScan: p["Node Type"] === "Seq Scan",
+    children: (p.Plans ?? []).map(pgNode),
+  });
+}
+
+export function parsePostgres(text: string): Plan {
+  const doc = JSON.parse(text) as { Plan: PgPlan; "Planning Time"?: number; "Execution Time"?: number }[];
+  const top = doc[0];
+  const analyzed = top["Execution Time"] != null;
+  return {
+    root: pgNode(top.Plan),
+    analyzed,
+    totalMs: analyzed ? (top["Planning Time"] ?? 0) + (top["Execution Time"] ?? 0) : null,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// MySQL / MariaDB JSON
+// ---------------------------------------------------------------------------
+
+type Json = Record<string, unknown>;
+
+const WRAPPERS: Record<string, string> = {
+  ordering_operation: "Sort",
+  grouping_operation: "Group",
+  duplicates_removal: "Distinct",
+  filesort: "Sort",
+  temporary_table: "Temporary table",
+  window_functions_computation: "Window functions",
+  materialized_from_subquery: "Materialized subquery",
+  union_result: "Union",
+  read_sorted_file: "Read sorted file",
+};
+
+const ACCESS: Record<string, string> = {
+  ALL: "Full table scan",
+  index: "Full index scan",
+  range: "Index range scan",
+  ref: "Index lookup",
+  eq_ref: "Unique index lookup",
+  const: "Single row (constant)",
+  system: "Single row (system)",
+  ref_or_null: "Index lookup (or NULL)",
+  index_merge: "Index merge",
+  fulltext: "Full-text search",
+  hash_ALL: "Hash join scan",
+};
+
+function mysqlTable(t: Json): PlanNode {
+  const access = String(t.access_type ?? "");
+  const details: string[] = [];
+  if (t.table_name) details.push(`on ${t.table_name}`);
+  if (t.key) details.push(`using ${t.key}`);
+  else if (Array.isArray(t.possible_keys) && t.possible_keys.length) details.push(`could use ${(t.possible_keys as string[]).join(", ")}`);
+  if (t.attached_condition) details.push(`filter: ${t.attached_condition}`);
+  if (t.using_index) details.push("index only");
+  const cost = t.cost_info as Json | undefined;
+  const children: PlanNode[] = [];
+  for (const [k, v] of Object.entries(t)) {
+    if ((k === "materialized_from_subquery" || k === "attached_subqueries") && v) children.push(...mysqlAny(v));
+  }
+  return node(ACCESS[access] ?? (access ? `${access} access` : "Table"), {
+    details,
+    rows: num(t.rows_examined_per_scan ?? t.rows),
+    cost: num(cost?.prefix_cost ?? cost?.read_cost ?? t.cost),
+    // MariaDB ANALYZE: r_rows per loop, r_total_time_ms in total.
+    actualRows: t.r_rows != null ? (num(t.r_rows) ?? 0) * (num(t.r_loops) ?? 1) : null,
+    timeMs: num(t.r_total_time_ms),
+    loops: num(t.r_loops),
+    fullScan: access === "ALL",
+    children,
+  });
+}
+
+/** Any part of a MySQL / MariaDB plan, as zero or more nodes. */
+function mysqlAny(v: unknown): PlanNode[] {
+  if (Array.isArray(v)) return v.flatMap(mysqlAny);
+  if (!v || typeof v !== "object") return [];
+  const o = v as Json;
+  const parts: PlanNode[] = [];
+  let known = false;
+  for (const [k, val] of Object.entries(o)) {
+    if (!val || typeof val !== "object") continue;
+    const inner = val as Json;
+    if (k === "table") {
+      known = true;
+      parts.push(mysqlTable(inner));
+    } else if (WRAPPERS[k]) {
+      known = true;
+      const details = inner.using_filesort ? ["using filesort"] : inner.using_temporary_table ? ["using a temporary table"] : [];
+      if (typeof inner.sort_key === "string") details.push(`sort: ${inner.sort_key}`);
+      parts.push(node(WRAPPERS[k], { details, timeMs: num(inner.r_total_time_ms), children: mysqlAny(val) }));
+    } else if (k === "nested_loop") {
+      known = true;
+      const joined = mysqlAny(val);
+      if (joined.length > 1) parts.push(node("Nested loop join", { children: joined }));
+      else parts.push(...joined);
+    } else if (
+      k === "query_block" ||
+      k === "query_specifications" ||
+      k === "subqueries" ||
+      k === "select_list_subqueries" ||
+      k === "having_subqueries" ||
+      k === "attached_subqueries"
+    ) {
+      known = true;
+      parts.push(...mysqlAny(val));
+    }
+  }
+  if (o.select_id != null) {
+    const cost = o.cost_info as Json | undefined;
+    return [node(`Query block #${o.select_id}`, { cost: num(cost?.query_cost), timeMs: num(o.r_total_time_ms), children: parts })];
+  }
+  // Something we don't model: look inside for the parts we do.
+  return known ? parts : Object.values(o).flatMap(mysqlAny);
+}
+
+export function parseMysqlJson(text: string): Plan {
+  const doc = JSON.parse(text) as Json;
+  const nodes = mysqlAny(doc);
+  const root = nodes.length === 1 ? nodes[0] : node("Query", { children: nodes });
+  const block = doc.query_block as Json | undefined;
+  const analyzed = block?.r_total_time_ms != null || /"r_rows"/.test(text);
+  return { root, analyzed, totalMs: num(block?.r_total_time_ms) };
+}
+
+// ---------------------------------------------------------------------------
+// MySQL EXPLAIN ANALYZE / FORMAT=TREE text
+// ---------------------------------------------------------------------------
+
+/** "-> Filter: (t.a > 1)  (cost=10.2 rows=33) (actual time=0.05..0.3 rows=12 loops=1)" with indentation. */
+export function parseMysqlTree(text: string): Plan {
+  const lines = text.split(/\r?\n/).filter((l) => l.trim().startsWith("->"));
+  const root = node("Query");
+  const stack: { depth: number; n: PlanNode }[] = [{ depth: -1, n: root }];
+  let analyzed = false;
+  for (const line of lines) {
+    const depth = line.indexOf("->");
+    const body = line.slice(depth + 2).trim();
+    const est = /\(cost=([\d.e+]+)(?:\.\.[\d.e+]+)? rows=([\d.e+]+)\)/.exec(body);
+    const act = /\(actual time=([\d.]+)\.\.([\d.]+) rows=([\d.e+]+) loops=(\d+)\)/.exec(body);
+    if (act) analyzed = true;
+    const head = body.replace(/\s*\((cost|actual time)=[^)]*\)/g, "").trim();
+    const [label, ...rest] = head.split(/:\s(.+)/s);
+    const loops = act ? Number(act[4]) : null;
+    const n = node(label.trim(), {
+      details: rest[0] ? [rest[0].trim()] : [],
+      cost: est ? Number(est[1]) : null,
+      rows: est ? Number(est[2]) : null,
+      actualRows: act ? Number(act[3]) * (loops ?? 1) : null,
+      timeMs: act ? Number(act[2]) * (loops ?? 1) : null,
+      loops,
+      fullScan: /^Table scan/i.test(label),
+    });
+    while (stack.length > 1 && stack[stack.length - 1].depth >= depth) stack.pop();
+    stack[stack.length - 1].n.children.push(n);
+    stack.push({ depth, n });
+  }
+  const top = root.children.length === 1 ? root.children[0] : root;
+  return { root: top, analyzed, totalMs: analyzed ? top.timeMs : null };
+}
+
+// ---------------------------------------------------------------------------
+// SQLite EXPLAIN QUERY PLAN
+// ---------------------------------------------------------------------------
+
+export function parseSqlite(rows: { id: number; parent: number; detail: string }[]): Plan {
+  const root = node("Query");
+  const byId = new Map<number, PlanNode>([[0, root]]);
+  for (const r of rows) {
+    const d = r.detail.trim();
+    const scan = /^SCAN (\S+)(.*)$/i.exec(d);
+    const search = /^SEARCH (\S+)(.*)$/i.exec(d);
+    let n: PlanNode;
+    if (search) {
+      n = node("Index search", { details: [`on ${search[1]}`, ...(search[2].trim() ? [search[2].trim().replace(/^USING /i, "using ")] : [])] });
+    } else if (scan) {
+      const viaIndex = /USING (COVERING )?INDEX/i.test(scan[2]);
+      n = node(viaIndex ? "Full index scan" : "Full table scan", {
+        details: [`on ${scan[1]}`, ...(scan[2].trim() ? [scan[2].trim().replace(/^USING /i, "using ")] : [])],
+        fullScan: !viaIndex && !/^CONSTANT ROW$/i.test(scan[1]),
+      });
+    } else if (/^USE TEMP B-TREE FOR (.*)$/i.test(d)) {
+      n = node("Temporary sort", { details: [d.replace(/^USE TEMP B-TREE FOR /i, "for ")] });
+    } else {
+      n = node(d.charAt(0) + d.slice(1).toLowerCase());
+    }
+    (byId.get(r.parent) ?? root).children.push(n);
+    byId.set(r.id, n);
+  }
+  return { root: root.children.length === 1 ? root.children[0] : root, analyzed: false, totalMs: null };
+}
+
+// ---------------------------------------------------------------------------
+// Reading a plan
+// ---------------------------------------------------------------------------
+
+/** Time spent in this step alone, without its children. */
+export function selfTime(n: PlanNode): number | null {
+  if (n.timeMs == null) return null;
+  const kids = n.children.reduce((sum, c) => sum + (c.timeMs ?? 0), 0);
+  return Math.max(0, n.timeMs - kids);
+}
+
+/** Estimates off by 10x or more: the planner is working from bad statistics. */
+export function misestimated(n: PlanNode): boolean {
+  if (n.rows == null || n.actualRows == null) return false;
+  const a = Math.max(1, n.actualRows);
+  const e = Math.max(1, n.rows * (n.loops ?? 1));
+  return a / e >= 10 || e / a >= 10;
+}
+
+/** The step that costs the most on its own: by measured time, else by estimated cost. */
+export function hottest(root: PlanNode): PlanNode | null {
+  let best: PlanNode | null = null;
+  let bestScore = 0;
+  const visit = (n: PlanNode) => {
+    const score = selfTime(n) ?? (n.cost != null ? n.cost - n.children.reduce((s, c) => s + (c.cost ?? 0), 0) : 0);
+    if (score > bestScore) {
+      best = n;
+      bestScore = score;
+    }
+    n.children.forEach(visit);
+  };
+  visit(root);
+  return best;
+}

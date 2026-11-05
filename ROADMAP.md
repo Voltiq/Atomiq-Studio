@@ -205,7 +205,18 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
   - Settings: server variables / `pg_settings` / SQLite pragmas, with a filter
   - checked on SQLite (tables, sizes, settings); Activity and the database list need a server and aren't tried yet
 - [ ] Users and privileges (port DB Studio's MySQL and PostgreSQL account editors to Graphiq)
-- [ ] EXPLAIN / EXPLAIN ANALYZE viewer with a visual plan tree and cost hot spots
+- [x] EXPLAIN / EXPLAIN ANALYZE viewer (2026-11-05): **Explain** (`Ctrl+Shift+E`) and **Analyze**
+      (`Ctrl+Shift+Alt+E`, not on SQLite) in query tabs, for the statement at the cursor; the plan opens in a
+      "Plan" results tab:
+  - one tree for every engine, read from Postgres `EXPLAIN (FORMAT JSON)`, MySQL / MariaDB `EXPLAIN FORMAT=JSON`,
+    MariaDB `ANALYZE FORMAT=JSON`, MySQL `EXPLAIN ANALYZE` text, and SQLite `EXPLAIN QUERY PLAN`
+  - each step: what it does, on which table / index, conditions, sort and group keys, estimated vs. actual rows,
+    loops, time or cost, and a bar for its own share; collapsible; a Raw view of the server's output
+  - flags: the slowest (or most expensive) step, full table scans, and row estimates off by 10× or more
+  - Analyze runs the statement; statements that change data are run in a transaction on a separate connection
+    and rolled back (after a warning; MySQL can't roll back structure changes)
+  - checked on SQLite in the desktop app; the Postgres, MySQL and MariaDB readers are covered by unit tests with
+    real plan output, not yet by a live server
 
 ## v0.4 — Connections everywhere
 - [ ] SSH tunnels (password and key, with known-hosts checking)
