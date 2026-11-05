@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { CircleAlert, CircleCheck, FilePlus2, FolderOpen, Plug } from "lucide-react";
 import { Modal } from "./ui/Modal";
@@ -60,6 +60,12 @@ export function ConnectionDialog({ initial, isNew, onCancel, onSave }: Props) {
   const [testing, setTesting] = useState(false);
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
   const info = ENGINES[c.engine];
+  const [windowsAccount, setWindowsAccount] = useState<string | null>(null);
+  const windowsSignIn = c.engine === "mariadb" && !!c.windowsAuth;
+
+  useEffect(() => {
+    api.windowsUser().then(setWindowsAccount).catch(() => {});
+  }, []);
 
   const set = (patch: Partial<Connection>) => {
     setC((prev) => ({ ...prev, ...patch }));
@@ -77,6 +83,7 @@ export function ConnectionDialog({ initial, isNew, onCancel, onSave }: Props) {
   }
 
   async function effectivePassword(): Promise<string> {
+    if (windowsSignIn) return "";
     if (password !== null) return password;
     if (!c.savePassword) return "";
     return (await api.secretGet(secretKey(c.id)).catch(() => null)) ?? "";
@@ -229,6 +236,14 @@ export function ConnectionDialog({ initial, isNew, onCancel, onSave }: Props) {
                 containerClassName="grow"
                 onChange={(e) => set({ user: e.target.value })}
               />
+              {windowsSignIn ? (
+                <div className="grow field">
+                  <span className="field-label">Password</span>
+                  <p className="winauth-note">
+                    None needed: signs in as <b>{windowsAccount ?? "your Windows account"}</b>
+                  </p>
+                </div>
+              ) : (
               <TextField
                 label="Password"
                 type="password"
@@ -241,6 +256,7 @@ export function ConnectionDialog({ initial, isNew, onCancel, onSave }: Props) {
                   setTest(null);
                 }}
               />
+              )}
             </div>
             <div className="conn-row">
               <TextField
@@ -260,12 +276,22 @@ export function ConnectionDialog({ initial, isNew, onCancel, onSave }: Props) {
                 />
               </div>
             </div>
-            <Toggle
-              checked={c.savePassword}
-              onChange={(savePassword) => set({ savePassword })}
-              label="Remember password"
-              description="Kept in Windows Credential Manager, never in the app's settings."
-            />
+            {c.engine === "mariadb" && windowsAccount && (
+              <Toggle
+                checked={windowsSignIn}
+                onChange={(windowsAuth) => set({ windowsAuth })}
+                label="Sign in with Windows"
+                description={`Uses your Windows account (${windowsAccount}) through MariaDB's GSSAPI plugin, so no password is stored or sent.`}
+              />
+            )}
+            {!windowsSignIn && (
+              <Toggle
+                checked={c.savePassword}
+                onChange={(savePassword) => set({ savePassword })}
+                label="Remember password"
+                description="Kept in Windows Credential Manager, never in the app's settings."
+              />
+            )}
           </>
         ) : (
           <div className="conn-row is-end">

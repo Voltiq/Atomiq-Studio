@@ -447,3 +447,17 @@
 .conn-error {
   margin: 0;
 }
+
+/* Password slot when the connection signs in with Windows */
+.winauth-note {
+  height: 2.25rem;
+  line-height: calc(2.25rem - 2px);
+  padding: 0 var(--space-150);
+  border: 1px dashed var(--line-2);
+  border-radius: var(--r-md);
+  color: var(--text-subtle);
+  font-size: var(--font-size-small);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

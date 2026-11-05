@@ -34,9 +34,14 @@ rusqlite = { version = "0.40", features = ["bundled", "column_decltype"] }
 
 [target.'cfg(windows)'.dependencies]
 # Saved passwords go to Windows Credential Manager.
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Credentials"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Credentials", "Win32_Security_Authentication_Identity"] }
 
 [profile.release]
 lto = true
 codegen-units = 1
 strip = true
+
+# The mysql driver, vendored to add MariaDB's Windows sign-in (auth_gssapi_client over SSPI).
+# Upstream 28.0.4 plus vendor/mysql/src/conn/sspi.rs; see vendor/mysql/ATOMIQ.md.
+[patch.crates-io]
+mysql = { path = "vendor/mysql" }

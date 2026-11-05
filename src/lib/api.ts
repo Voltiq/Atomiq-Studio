@@ -46,6 +46,9 @@ export const api = {
   writeTextFile: (path: string, contents: string, append = false) =>
     invoke<void>("write_text_file", { path, contents, append }),
   fileInfo: (path: string) => invoke<{ exists: boolean; size: number }>("file_info", { path }),
+
+  /** The Windows account Windows sign-in presents, e.g. "AzureAD\\Name". */
+  windowsUser: () => invoke<string | null>("windows_user"),
 };
 
 /** Tauri rejects with plain strings; normalise anything else. */

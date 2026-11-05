@@ -27,6 +27,8 @@ export interface Connection {
   /** SQLite database file. */
   file: string;
   readOnly: boolean;
+  /** MariaDB: sign in with the Windows account (GSSAPI over SSPI) instead of a password. */
+  windowsAuth?: boolean;
   color: ConnectionColor;
   lastUsed?: number;
 }

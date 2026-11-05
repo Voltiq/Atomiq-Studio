@@ -124,11 +124,21 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
         dialog
   - [x] Welcome screen showed two "new connection" buttons
 
-### Found: MariaDB Windows authentication
-- [ ] The local MariaDB's `root` signs in with Windows authentication (`auth_gssapi_client`), which the
-      `mysql` crate can't do, so it can't connect yet. Options: implement the GSSAPI plugin over Windows SSPI
-      (Negotiate/Kerberos, like libmariadb), or connect with an account that has a password
-- [ ] Live MariaDB / MySQL / PostgreSQL still untested from this UI
+### MariaDB Windows sign-in (2026-11-05)
+- [x] `mysql` 28.0.4 vendored in `src-tauri/vendor/mysql` (patched in through `[patch.crates-io]`, changes
+      listed in its `ATOMIQ.md`) with a client for MariaDB's `auth_gssapi_client` plugin over Windows SSPI:
+      reads the server's principal and package (Negotiate / Kerberos), trades tokens until the context is
+      complete (stripping the server's `0x01` "more data" marker), then reads OK, error, or a switch to the
+      next sign-in method
+- [x] "Sign in with Windows" option for MariaDB connections: shows the Windows account it will use, hides
+      the password, never prompts for or stores one
+- [x] When the server refuses a password-less sign-in, the message names the Windows account that was
+      presented and the `CREATE USER … IDENTIFIED VIA gssapi AS '…'` that allows it
+- [x] Checked against the local MariaDB 13.0.2: the SSPI exchange completes, the server rejects the identity
+      because its `root` isn't tied to `AzureAD\NicolasBehan`, exactly as MariaDB's own `mariadb.exe` client
+      does with the same login
+- [ ] A successful Windows sign-in still needs an account tied to the Windows identity on the server
+- [ ] Live MariaDB / MySQL / PostgreSQL browsing still untested from this UI
 
 ## v0.3 — Structure and server
 - [ ] Visual table designer (create / alter tables, indexes, foreign keys) using the dialect plans already in

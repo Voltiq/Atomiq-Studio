@@ -14,7 +14,7 @@ with a porcelain light twin, one violet accent, Geist and Geist Mono, and depth 
 
 | Engine | Driver | Notes |
 | --- | --- | --- |
-| MariaDB 10.2+ | [`mysql`](https://crates.io/crates/mysql) | Text protocol, so values arrive exactly as the server formats them |
+| MariaDB 10.2+ | [`mysql`](https://crates.io/crates/mysql), vendored | Text protocol, so values arrive exactly as the server formats them; Windows sign-in (GSSAPI over SSPI) |
 | MySQL 5.7 / 8 (Percona, TiDB, Aurora MySQL) | `mysql` | |
 | PostgreSQL 12+ (CockroachDB, Supabase, Aurora PostgreSQL) | [`tokio-postgres`](https://crates.io/crates/tokio-postgres) | Databases and schemas |
 | SQLite | [`rusqlite`](https://crates.io/crates/rusqlite), compiled in | Open or create a file; nothing to install |

@@ -125,7 +125,8 @@ function Workspace() {
         return;
       }
       let password = opts.password ?? "";
-      if (ENGINES[c.engine].network && opts.password == null) {
+      // Windows sign-in sends no password, so there's nothing to look up or ask for.
+      if (ENGINES[c.engine].network && opts.password == null && !(c.engine === "mariadb" && c.windowsAuth)) {
         if (c.savePassword) {
           password = (await api.secretGet(secretKey(c.id)).catch(() => null)) ?? "";
         } else {

@@ -31,6 +31,9 @@ impl MyConn {
 
 fn describe(e: &Error) -> String {
     match e {
+        Error::MySqlError(err) if err.code == 1045 && err.message.contains("using password: NO") => {
+            no_password_hint(&err.message)
+        }
         Error::MySqlError(err) => format!("{} (error {})", err.message, err.code),
         Error::DriverError(DriverError::TlsNotSupported) => {
             "The server doesn't support encrypted connections. Set Encryption to “Prefer” or “Off”.".into()
@@ -41,13 +44,30 @@ fn describe(e: &Error) -> String {
     }
 }
 
-/// The account signs in some other way than with a password, e.g. MariaDB's
-/// Windows authentication, which the driver can't speak.
+/// Signed in without a password and refused. With Windows sign-in that usually
+/// means no MariaDB account is tied to this Windows account yet, so say which
+/// account Windows presented and how to allow it.
+fn no_password_hint(message: &str) -> String {
+    match crate::winauth::windows_account() {
+        Some(account) => {
+            let user = account.rsplit('\\').next().unwrap_or(&account).to_string();
+            format!(
+                "{message} (error 1045). If you sign in with Windows: Windows presented the account {account}, and no \
+                 MariaDB account accepts it. An administrator can allow it with \
+                 CREATE USER '{user}'@'localhost' IDENTIFIED VIA gssapi AS '{account}'; then connect as {user}. \
+                 Otherwise, enter this account's password."
+            )
+        }
+        None => format!("{message} (error 1045). Enter this account's password."),
+    }
+}
+
+/// The account signs in some other way than with a password, which the driver
+/// can't speak (Windows sign-in is handled by the vendored driver on Windows).
 fn unsupported_auth(plugin: &str) -> String {
     match plugin {
-        "auth_gssapi_client" => "This account signs in with Windows authentication (GSSAPI), which Atomiq Studio \
-            doesn't support yet. Use an account with a password, or give this one a password as well: \
-            ALTER USER … IDENTIFIED VIA gssapi OR mysql_native_password USING PASSWORD('…')"
+        "auth_gssapi_client" => "This account signs in with GSSAPI (Kerberos), which Atomiq Studio supports on Windows \
+            only. Use an account with a password."
             .into(),
         "dialog" | "auth_pam" => "This account signs in through PAM, which Atomiq Studio doesn't support yet. \
             Use an account with a password."

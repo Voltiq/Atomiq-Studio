@@ -8,6 +8,7 @@ mod pg_db;
 mod secrets;
 mod session;
 mod sqlite_db;
+mod winauth;
 #[cfg(test)]
 mod tests;
 
@@ -57,6 +58,7 @@ pub fn run() {
             files::read_text_file,
             files::write_text_file,
             files::file_info,
+            winauth::windows_user,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
