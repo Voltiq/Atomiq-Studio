@@ -144,3 +144,36 @@ export function loadTabs(connectionIds: Set<string>): SavedTabs {
 export function saveTabs(saved: SavedTabs) {
   write(TABS_KEY, saved);
 }
+
+// ----- Snippets: saved statements, shared by every connection -----
+
+export interface Snippet {
+  id: string;
+  name: string;
+  sql: string;
+  createdAt: number;
+}
+
+const SNIPPETS_KEY = "atomiq-studio.snippets.v1";
+
+export function loadSnippets(): Snippet[] {
+  const list = read<Snippet[]>(SNIPPETS_KEY);
+  return Array.isArray(list) ? list.filter((s) => s && typeof s.sql === "string") : [];
+}
+
+export function saveSnippets(list: Snippet[]) {
+  write(SNIPPETS_KEY, list);
+}
+
+// ----- Expanded explorer nodes, restored when a connection opens again -----
+
+const TREE_KEY = "atomiq-studio.tree.v1";
+
+export function loadTree(): string[] {
+  const list = read<string[]>(TREE_KEY);
+  return Array.isArray(list) ? list.filter((k) => typeof k === "string") : [];
+}
+
+export function saveTree(keys: string[]) {
+  write(TREE_KEY, keys.slice(0, 2000));
+}

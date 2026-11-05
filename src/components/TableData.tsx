@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
+  ArrowDownLeft,
   ArrowUpRight,
   ClipboardCopy,
   Copy,
@@ -10,6 +11,7 @@ import {
   Filter,
   PanelRight,
   Plus,
+  Upload,
   RefreshCw,
   RotateCcw,
   Trash2,
@@ -21,8 +23,13 @@ import { Spinner } from "./ui/Feedback";
 import { DataGrid, type Cell, type GridColumn } from "./DataGrid";
 import { ValueEditor } from "./ValueEditor";
 import { ExportDialog } from "./ExportDialog";
+import { ImportDialog } from "./ImportDialog";
+import { FilterChips } from "./FilterChips";
+import { combineWhere, type ColumnFilter } from "../lib/filters";
+import { incomingKeys, type IncomingKey } from "../lib/references";
 import { useServices } from "../app/services";
 import { cellText } from "../lib/client";
+import { newId } from "../lib/storage";
 import { errorText } from "../lib/api";
 import { ROWID_ALIAS } from "../lib/dialects/rowid";
 import type { RowKey, SortSpec } from "../lib/dialects/types";
@@ -76,6 +83,13 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
   const [whereDraft, setWhereDraft] = useState(filter?.where ?? "");
   const [active, setActive] = useState<Cell | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [filters, setFiltersState] = useState<ColumnFilter[]>([]);
+  const [incoming, setIncoming] = useState<IncomingKey[]>([]);
+  const setFilters = (next: ColumnFilter[]) => {
+    setFiltersState(next);
+    setOffset(0);
+  };
   const [sort, setSort] = useState<SortSpec[]>([]);
   const [total, setTotal] = useState<{ value: number | null; exact: boolean }>({ value: null, exact: false });
   const [loading, setLoading] = useState(true);
@@ -112,6 +126,11 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
   const editable = !connection.readOnly && keyPlan !== null;
   const rowIdExpr = keyPlan?.kind === "rowid" ? keyPlan.expr : null;
   const columnInfo = useMemo(() => new Map(details.columns.map((c) => [c.name, c])), [details]);
+  // The WHERE box and the column filters together: what the rows are actually filtered by.
+  const applied = useMemo(
+    () => combineWhere(d, where, filters, (c) => columnInfo.get(c)?.type ?? ""),
+    [d, where, filters, columnInfo],
+  );
 
   // ----- Loading -----
   const load = useCallback(
@@ -159,8 +178,8 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
   );
 
   useEffect(() => {
-    void load({ offset, where, sort });
-  }, [load, offset, where, sort]);
+    void load({ offset, where: applied, sort });
+  }, [load, offset, applied, sort]);
 
   // ----- Columns shown in the grid (the hidden row id is left out) -----
   const dataColumns = useMemo(
@@ -319,7 +338,7 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
         title: `Committed ${plural(statements.length, "change")}`,
         description: "Applied together in one transaction.",
       });
-      await load({ offset, where, sort });
+      await load({ offset, where: applied, sort });
     } catch (e) {
       services.toast({ appearance: "error", title: "The changes couldn't be saved", description: errorText(e) });
     } finally {
@@ -337,6 +356,44 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
     return changes.get(row)?.edits.get(col);
   };
   const rowState = (row: number) => (row >= pageRows ? "inserted" : changes.get(row)?.deleted ? "deleted" : null);
+
+  // Keys in other tables that point here, for "rows that reference this row".
+  useEffect(() => {
+    if (details.type !== "table") return;
+    let alive = true;
+    const pk = details.indexes.find((i) => i.primary)?.columns ?? [];
+    incomingKeys(d, client, ref, pk)
+      .then((keys) => alive && setIncoming(keys))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [client, d, details, ref]);
+
+  /** Opens the referencing table filtered to the rows that point at this row. */
+  function referencingItems(row: number): MenuItem[] {
+    if (!page || row >= pageRows || incoming.length === 0) return [];
+    return incoming.map((k) => {
+      const values = k.refColumns.map((c) => {
+        const i = page.columns.findIndex((x) => x.name === c);
+        return i >= 0 ? page.rows[row][i] : undefined;
+      });
+      const usable = values.every((v) => v !== undefined && v !== null && typeof v !== "object");
+      const label = `Rows in ${k.ref.name} that point here${k.columns.length === 1 ? ` (${k.columns[0]})` : ""}`;
+      return {
+        label,
+        icon: ArrowDownLeft,
+        disabled: !usable,
+        onSelect: () =>
+          onFollow(
+            k.ref,
+            k.columns
+              .map((c, i) => `${d.quote(c)} = ${d.valueSql(values[i] ?? null, columnInfo.get(k.refColumns[i])?.type ?? "")}`)
+              .join(" AND "),
+          ),
+      };
+    });
+  }
 
   // ----- Foreign keys: single-column keys get a link to the row they point to -----
   const fkByColumn = useMemo(() => {
@@ -415,6 +472,7 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
               },
             ] as MenuItem[])
           : []),
+        ...referencingItems(cell.row),
         {
           label: "Show whole value",
           icon: PanelRight,
@@ -426,11 +484,12 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
           icon: Filter,
           disabled: value !== null && typeof value === "object",
           onSelect: () => {
-            const cond =
-              value === null ? `${d.quote(col.name)} IS NULL` : `${d.quote(col.name)} = ${d.valueSql(value, col.typeName)}`;
-            setWhereDraft(cond);
-            setOffset(0);
-            setWhere(cond);
+            setFilters([
+              ...filters.filter((f) => f.column !== col.name),
+              value === null
+                ? { id: newId(), column: col.name, op: "null", value: "" }
+                : { id: newId(), column: col.name, op: "=", value: cellText(value) ?? "" },
+            ]);
           },
         },
         { type: "separator" },
@@ -483,7 +542,7 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
           if (pending.total > 0 && !committing) void commit();
         } else if (e.key === "F5") {
           e.preventDefault();
-          void load({ offset, where, sort });
+          void load({ offset, where: applied, sort });
         }
       }}
     >
@@ -519,8 +578,14 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
           )}
         </form>
         <div className="toolbar-group">
-          <IconButton icon={RefreshCw} label="Reload" shortcut="F5" onClick={() => void load({ offset, where, sort })} />
+          <IconButton icon={RefreshCw} label="Reload" shortcut="F5" onClick={() => void load({ offset, where: applied, sort })} />
           <IconButton icon={Download} label="Export…" onClick={() => setExporting(true)} />
+          <IconButton
+            icon={Upload}
+            label={reason ?? "Import CSV…"}
+            disabled={!editable || details.type !== "table"}
+            onClick={() => setImporting(true)}
+          />
           <IconButton
             icon={PanelRight}
             label={inspectorOpen ? "Hide value panel" : "Show value panel"}
@@ -540,6 +605,7 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
           )}
         </div>
       </div>
+      <FilterChips columns={gridColumns} filters={filters} onChange={setFilters} />
 
       <div className="data-body">
         <div className="data-main">
@@ -547,7 +613,7 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
           <div className="inline-error" role="alert">
             <p className="inline-error-title">The rows couldn't be loaded</p>
             <p className="inline-error-body">{error}</p>
-            <Button spacing="compact" onClick={() => void load({ offset, where, sort })}>
+            <Button spacing="compact" onClick={() => void load({ offset, where: applied, sort })}>
               Try again
             </Button>
           </div>
@@ -568,7 +634,7 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
             onInspect={() => onInspectorOpen(true)}
             linkColumns={linkColumns}
             onFollow={follow}
-            empty={!loading && <span>{where ? "No rows match this filter" : "This table is empty"}</span>}
+            empty={!loading && <span>{applied ? "No rows match this filter" : "This table is empty"}</span>}
           />
         )}
         {loading && (
@@ -592,6 +658,14 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
           />
         )}
       </div>
+      {importing && (
+        <ImportDialog
+          session={session}
+          details={details}
+          onClose={() => setImporting(false)}
+          onImported={() => void load({ offset, where: applied, sort })}
+        />
+      )}
       {exporting && (
         <ExportDialog
           session={session}
@@ -602,8 +676,8 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
             database: ref.database,
             table: d.qualify(ref),
             choices: [
-              ...(where || sort.length
-                ? [{ id: "filtered", label: `Rows matching the current filter and sort`, sql: selectAllSql(d, ref, where, sort) }]
+              ...(applied || sort.length
+                ? [{ id: "filtered", label: `Rows matching the current filter and sort`, sql: selectAllSql(d, ref, applied, sort) }]
                 : []),
               { id: "all", label: "The whole table", sql: selectAllSql(d, ref, "", []) },
             ],

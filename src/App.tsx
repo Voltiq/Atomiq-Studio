@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import {
+  Bookmark,
   Eye,
   FileCode2,
   Moon,
@@ -35,6 +36,7 @@ import {
   loadConnections,
   loadPrefs,
   loadSettings,
+  loadSnippets,
   loadTabs,
   newId,
   saveConnections,
@@ -402,6 +404,18 @@ function Workspace() {
         icon: type === "view" ? <Eye size={14} /> : <Table2 size={14} />,
         run: () => openObject(o.connId, o.ref, type, "data"),
       });
+    }
+    if (currentSession) {
+      for (const sn of loadSnippets()) {
+        items.push({
+          id: `s:${sn.id}`,
+          label: sn.name,
+          detail: sn.sql.replace(/\s+/g, " ").slice(0, 80),
+          group: "Snippets",
+          icon: <Bookmark size={14} />,
+          run: () => newQuery(currentSession.connection.id, undefined, sn.sql),
+        });
+      }
     }
     for (const c of connections) {
       const open = !!sessions[c.id];

@@ -84,7 +84,8 @@ export function useCatalog(sessions: Record<string, OpenSession>): Catalog {
     const key = objectsKey(connId, db, schema);
     setObjects((all) => ({ ...all, [key]: { status: "loading" } }));
     try {
-      const items = await s.dialect.listObjects(s.client, db, schema, false);
+      // MySQL and Postgres estimate rows from their statistics; SQLite would have to count every table.
+      const items = await s.dialect.listObjects(s.client, db, schema, s.dialect.family !== "sqlite");
       items.sort((a, b) => compareNames(a.name, b.name));
       setObjects((all) => ({ ...all, [key]: { status: "ok", items } }));
     } catch (e) {

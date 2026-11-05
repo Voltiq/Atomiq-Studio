@@ -10,7 +10,7 @@ export interface PaletteItem {
   /** Where it lives, shown after the label and searched too. */
   detail?: string;
   icon: ReactNode;
-  group: "Tables" | "Commands" | "Connections";
+  group: "Tables" | "Commands" | "Connections" | "Snippets";
   shortcut?: string;
   run: () => void;
 }
@@ -102,7 +102,7 @@ export function CommandPalette({ items, onClose, commands = false }: Props) {
       .filter((r) => r.score >= 0);
     if (needle) scored.sort((a, b) => b.score - a.score);
     else {
-      const order = { Commands: 0, Connections: 1, Tables: 2 };
+      const order = { Commands: 0, Snippets: 1, Connections: 2, Tables: 3 };
       scored.sort((a, b) => order[a.item.group] - order[b.item.group]);
     }
     return scored.slice(0, LIMIT).map((r) => r.item);

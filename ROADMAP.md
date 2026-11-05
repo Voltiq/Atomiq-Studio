@@ -94,14 +94,36 @@ of it, or none of it.
       connection is open
 - [x] `vitest`: 19 tests (copy formats, fuzzy matching)
 
+### Finished later the same day (checked in the desktop app against `demo-shop.db`)
+- [x] Column filter chips: "+ Filter" picks a column, a condition (equals, is not, contains, starts / ends
+      with, <, ≤, >, ≥, is one of, is / is not NULL) and a value; chips combine with AND and with the WHERE
+      box; click a chip to change it. "Show rows where … = this" from a cell now adds a chip.
+      `LIKE` escapes `%` and `_` the same way on every engine, and Postgres compares numbers and dates as text
+- [x] Rows that reference this row: the cell menu lists every foreign key elsewhere that points at the
+      table ("Rows in orders that point here (customer_id)"), multi-column keys included, and opens that
+      table filtered to them. Read from `information_schema` (MySQL), `pg_constraint` (Postgres),
+      `pragma_foreign_key_list` (SQLite)
+- [x] CSV import (toolbar button): pick a file; separator detected (comma, semicolon, tab, pipe) and
+      changeable; quoted fields, embedded separators, line breaks and doubled quotes; first line as names;
+      empty cells as NULL; columns mapped by name automatically, any of them can be changed or skipped
+      (skipped ones get their default); preview. Inserts 200 rows per statement on a connection of its own,
+      all in one transaction; a **dry run** does the whole import and rolls it back. Failures name the
+      line of the file and import nothing. Tested: a dry run stopped at a NOT NULL column, then 3 rows imported
+- [x] Snippets: "Save as snippet" in the history dialog, a Snippets list there (replace, insert, open in
+      a new tab, delete), and snippets in the command palette. Shared by every connection
+- [x] The explorer remembers expanded nodes per connection and reopens them, loading what they show, when
+      the connection opens again
+- [x] Explorer row estimates (e.g. "1.2k") with exact count and size in the tooltip, from server statistics
+      on MySQL and Postgres (SQLite would have to count every table, so it doesn't)
+- [x] Date / time picker in the value panel for `date`, `time`, `datetime` and `timestamp` columns, with
+      "Now"; a time zone on the old value is kept. Not tried in the app yet: the demo database stores dates as text
+- [x] `vitest`: 25 tests (filters, CSV parsing, separator detection added)
+- Fixed during the check: the explorer forgot expanded nodes when the connection opened (save ran before
+  restore); a failed import message ran two sentences together; Import stayed enabled after a successful
+  import, inviting a double import
+
 ### Still to do
-- [ ] Date / time pickers in the value panel
-- [ ] Foreign key navigation back: "rows that reference this row"
-- [ ] Import CSV into a table with column mapping and a dry run
-- [ ] Pin history entries as snippets
-- [ ] Restore the expanded explorer tree on start
-- [ ] Explorer: show row estimates and sizes, routines / sequences / triggers / enums
-- [ ] Column filter chips (per-column operators) as an alternative to the raw `WHERE` box
+- [ ] Explorer: routines, sequences, triggers and enums (moved to v0.3 with the other structure work)
 - [x] Export from the desktop app hasn't been tried yet → tested, see below
 
 ### Desktop test pass (2026-11-05, `npm run tauri dev`, Windows 11)
@@ -145,6 +167,7 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
       `src/lib/dialects` (SQLite rebuilds included), with SQL preview
 - [ ] Create / drop / rename databases, schemas, tables and views; truncate and copy tables
 - [ ] Maintenance actions (analyze, optimize, vacuum, reindex)
+- [ ] Explorer: routines, sequences, triggers and enums (from v0.2)
 - [ ] Server overview: databases with sizes, live sessions (kill query / connection), variables
 - [ ] Users and privileges (port DB Studio's MySQL and PostgreSQL account editors to Graphiq)
 - [ ] EXPLAIN / EXPLAIN ANALYZE viewer with a visual plan tree and cost hot spots

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Braces, Binary, Check, Eraser, Text, WrapText, X } from "lucide-react";
+import { Braces, Binary, CalendarClock, Check, Eraser, Text, WrapText, X } from "lucide-react";
 import { Button, IconButton } from "./ui/Button";
 import { Spinner } from "./ui/Feedback";
 import type { CellValue, ValueKind } from "../lib/types";
@@ -40,6 +40,46 @@ function looksLikeJson(text: string): boolean {
   } catch {
     return false;
   }
+}
+
+type DateKind = "date" | "time" | "datetime-local";
+
+/** Which picker suits a column type, if any. */
+function dateKind(type: string): DateKind | null {
+  const t = type.toLowerCase();
+  if (/^(timestamp|datetime)/.test(t)) return "datetime-local";
+  if (/^date(\s|\(|$)/.test(t)) return "date";
+  if (/^time(\s|\(|$)/.test(t)) return "time";
+  return null;
+}
+
+const ZONE = /(\s*(?:[+-]\d{2}(?::?\d{2})?|Z|UTC))$/i;
+
+/** The picker's value for a stored text such as "2025-09-19 11:40:36+02". */
+function toPicker(kind: DateKind, text: string): string {
+  const t = text.trim().replace(ZONE, "");
+  if (kind === "date") return /^\d{4}-\d{2}-\d{2}/.test(t) ? t.slice(0, 10) : "";
+  if (kind === "time") return /^\d{2}:\d{2}/.test(t) ? t.slice(0, 8) : "";
+  const m = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)/.exec(t);
+  return m ? `${m[1]}T${m[2]}` : "";
+}
+
+/** Back to the database's text, keeping a time zone the old value had. */
+function fromPicker(kind: DateKind, value: string, previous: string): string {
+  const zone = ZONE.exec(previous.trim())?.[1] ?? "";
+  const withSeconds = (v: string) => (/^\d{2}:\d{2}$/.test(v) ? `${v}:00` : v);
+  if (kind === "date") return value;
+  if (kind === "time") return withSeconds(value) + zone;
+  const [d, t = "00:00"] = value.split("T");
+  return `${d} ${withSeconds(t)}${zone}`;
+}
+
+function nowFor(kind: DateKind): string {
+  const n = new Date();
+  const p = (x: number) => String(x).padStart(2, "0");
+  const date = `${n.getFullYear()}-${p(n.getMonth() + 1)}-${p(n.getDate())}`;
+  const time = `${p(n.getHours())}:${p(n.getMinutes())}:${p(n.getSeconds())}`;
+  return kind === "date" ? date : kind === "time" ? time : `${date} ${time}`;
 }
 
 function utf8Hex(text: string): string {
@@ -167,6 +207,26 @@ export function ValueEditor({ column, value, editable, onApply, loadFull, onClos
           <IconButton icon={WrapText} label={wrap ? "Don't wrap lines" : "Wrap lines"} selected={wrap} spacing="compact" onClick={() => setWrap(!wrap)} />
         )}
       </div>
+
+      {(() => {
+        const kind = canEdit && mode === "text" ? dateKind(column.typeName) : null;
+        if (!kind) return null;
+        return (
+          <div className="inspector-date">
+            <CalendarClock size={14} aria-hidden="true" />
+            <input
+              type={kind}
+              step={kind === "date" ? undefined : 1}
+              aria-label={`Pick a ${kind === "date" ? "date" : kind === "time" ? "time" : "date and time"}`}
+              value={toPicker(kind, draft)}
+              onChange={(e) => e.target.value && setDraft(fromPicker(kind, e.target.value, draft))}
+            />
+            <Button spacing="compact" appearance="subtle" onClick={() => setDraft(nowFor(kind))}>
+              Now
+            </Button>
+          </div>
+        );
+      })()}
 
       {truncated && (
         <div className="inspector-note">

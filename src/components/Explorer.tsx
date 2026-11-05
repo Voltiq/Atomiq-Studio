@@ -27,7 +27,8 @@ import { useServices } from "../app/services";
 import { objectsKey, schemasKey, SEP, type Catalog, type Load } from "../app/catalog";
 import type { Connection, ObjectRef, ObjectType } from "../lib/types";
 import { connectionLabel, SQLITE_MAIN, type OpenSession, type TableSection } from "../lib/workspace";
-import { formatCount } from "../lib/format";
+import { formatBytes, formatCompact, formatCount } from "../lib/format";
+import { loadTree, saveTree } from "../lib/storage";
 import { cx } from "../lib/utils";
 
 interface Props {
@@ -82,6 +83,10 @@ export function Explorer(props: Props) {
 
   const { databases, schemas, objects, loadDatabases, loadSchemas, loadObjects } = props.catalog;
 
+
+  // What was expanded last time, kept for connections that aren't open right now.
+  const savedTree = useRef(new Set(loadTree()));
+
   // A new session opens its connection, its default database and schema.
   const seen = useRef(new Set<string>());
   useEffect(() => {
@@ -109,6 +114,16 @@ export function Explorer(props: Props) {
           }
         }
       }
+      // Then whatever was open last time, loading what it shows.
+      for (const key of savedTree.current) {
+        const [kind, id, db, schema] = key.split(SEP);
+        if (id !== connId) continue;
+        open.add(key);
+        if (kind === "d" && db) {
+          if (s.dialect.hasSchemas) void loadSchemas(connId, db);
+          else void loadObjects(connId, db, null);
+        } else if (kind === "s" && db && schema) void loadObjects(connId, db, schema);
+      }
       setExpanded((all) => new Set([...all, ...open]));
     }
     // Closed sessions load fresh next time.
@@ -118,6 +133,16 @@ export function Explorer(props: Props) {
       setExpanded((all) => new Set([...all].filter((k) => !k.split(SEP).includes(connId) || k === "c" + SEP + connId)));
     }
   }, [sessions, loadDatabases, loadObjects, loadSchemas]);
+
+  // Remember what's expanded. Runs after the restore above, so a connection that just
+  // opened gets its saved nodes back before they're replaced by what's on screen.
+  useEffect(() => {
+    const openIds = new Set(Object.keys(sessions));
+    const kept = [...savedTree.current].filter((k) => !openIds.has(k.split(SEP)[1] ?? ""));
+    const current = [...expanded].filter((k) => openIds.has(k.split(SEP)[1] ?? ""));
+    savedTree.current = new Set([...kept, ...current]);
+    saveTree([...savedTree.current]);
+  }, [expanded, sessions]);
 
   function toggle(key: string, load?: () => void) {
     setExpanded((all) => {
@@ -247,7 +272,15 @@ export function Explorer(props: Props) {
             depth: depth + 1,
             label: o.name,
             icon: type === "table" ? <Table2 size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />,
-            meta: o.rows != null ? <span className="tree-count">{formatCount(o.rows)}</span> : undefined,
+            meta:
+              o.rows != null ? (
+                <span
+                  className="tree-count"
+                  data-tooltip={`About ${formatCount(o.rows)} rows${o.dataBytes != null ? ` · ${formatBytes(o.dataBytes + (o.indexBytes ?? 0))}` : ""}`}
+                >
+                  {formatCompact(o.rows)}
+                </span>
+              ) : undefined,
             expandable: false,
             expanded: false,
             onOpen: () => live.current.onOpenObject(connId, ref, type, "data"),
