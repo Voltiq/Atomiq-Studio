@@ -2,9 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
+  ArrowUpRight,
+  ClipboardCopy,
   Copy,
+  Download,
   Eraser,
   Filter,
+  PanelRight,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -14,13 +18,18 @@ import {
 } from "lucide-react";
 import { Button, IconButton } from "./ui/Button";
 import { Spinner } from "./ui/Feedback";
-import { DataGrid, type GridColumn } from "./DataGrid";
+import { DataGrid, type Cell, type GridColumn } from "./DataGrid";
+import { ValueEditor } from "./ValueEditor";
+import { ExportDialog } from "./ExportDialog";
 import { useServices } from "../app/services";
 import { cellText } from "../lib/client";
 import { errorText } from "../lib/api";
 import { ROWID_ALIAS } from "../lib/dialects/rowid";
 import type { RowKey, SortSpec } from "../lib/dialects/types";
-import type { CellValue, ResultColumn, TableDetails } from "../lib/types";
+import { selectAllSql, whereKey } from "../lib/dialects/common";
+import { COPY_FORMATS, copyRows } from "../lib/copyAs";
+import type { MenuItem } from "./ui/Menu";
+import type { CellValue, ForeignKeyInfo, ObjectRef, ResultColumn, TableDetails } from "../lib/types";
 import type { OpenSession } from "../lib/workspace";
 import { formatCount, formatDuration, plural } from "../lib/format";
 import { cx } from "../lib/utils";
@@ -48,17 +57,25 @@ interface Props {
   details: TableDetails;
   pageSize: number;
   onOpenQuery: (sql: string) => void;
+  /** A filter to apply now, e.g. after following a foreign key here. */
+  filter?: { where: string; nonce: number };
+  /** Opens another table filtered to the rows a value points to. */
+  onFollow: (ref: ObjectRef, where: string) => void;
+  inspectorOpen: boolean;
+  onInspectorOpen: (open: boolean) => void;
 }
 
-export function TableData({ session, details, pageSize, onOpenQuery }: Props) {
+export function TableData({ session, details, pageSize, onOpenQuery, filter, onFollow, inspectorOpen, onInspectorOpen }: Props) {
   const { client, dialect: d, connection } = session;
   const ref = details.ref;
   const services = useServices();
 
   const [page, setPage] = useState<Page | null>(null);
   const [offset, setOffset] = useState(0);
-  const [where, setWhere] = useState("");
-  const [whereDraft, setWhereDraft] = useState("");
+  const [where, setWhere] = useState(filter?.where ?? "");
+  const [whereDraft, setWhereDraft] = useState(filter?.where ?? "");
+  const [active, setActive] = useState<Cell | null>(null);
+  const [exporting, setExporting] = useState(false);
   const [sort, setSort] = useState<SortSpec[]>([]);
   const [total, setTotal] = useState<{ value: number | null; exact: boolean }>({ value: null, exact: false });
   const [loading, setLoading] = useState(true);
@@ -67,6 +84,16 @@ export function TableData({ session, details, pageSize, onOpenQuery }: Props) {
   const [inserts, setInserts] = useState<Map<number, CellValue>[]>([]);
   const [committing, setCommitting] = useState(false);
   const generation = useRef(0);
+
+  // Following a foreign key into an open tab filters it again.
+  const lastNonce = useRef(filter?.nonce);
+  useEffect(() => {
+    if (!filter || filter.nonce === lastNonce.current) return;
+    lastNonce.current = filter.nonce;
+    setWhereDraft(filter.where);
+    setWhere(filter.where);
+    setOffset(0);
+  }, [filter]);
 
   // ----- How rows are identified for UPDATE and DELETE -----
   const keyPlan: KeyPlan = useMemo(() => {
@@ -311,19 +338,89 @@ export function TableData({ session, details, pageSize, onOpenQuery }: Props) {
   };
   const rowState = (row: number) => (row >= pageRows ? "inserted" : changes.get(row)?.deleted ? "deleted" : null);
 
+  // ----- Foreign keys: single-column keys get a link to the row they point to -----
+  const fkByColumn = useMemo(() => {
+    const map = new Map<string, ForeignKeyInfo>();
+    for (const fk of details.foreignKeys) if (fk.columns.length === 1) map.set(fk.columns[0], fk);
+    return map;
+  }, [details]);
+  const linkColumns = useMemo(
+    () => new Set(gridColumns.map((c, i) => (fkByColumn.has(c.name) ? i : -1)).filter((i) => i >= 0)),
+    [fkByColumn, gridColumns],
+  );
+
+  function valueAt(cell: Cell): CellValue {
+    return editedValue(cell.row, cell.col) ?? gridRows[cell.row]?.[cell.col] ?? null;
+  }
+
+  function follow(cell: Cell) {
+    const col = gridColumns[cell.col];
+    const fk = fkByColumn.get(col.name);
+    const value = valueAt(cell);
+    if (!fk || value === null) return;
+    const target: ObjectRef = d.hasSchemas
+      ? { database: ref.database, schema: fk.refSchema ?? ref.schema, name: fk.refTable }
+      : { database: fk.refSchema ?? ref.database, schema: null, name: fk.refTable };
+    onFollow(target, `${d.quote(fk.refColumns[0])} = ${d.valueSql(value, col.typeName)}`);
+  }
+
+  /** The whole value of a cut-off cell, read again by the row's key. */
+  async function loadFull(cell: Cell): Promise<CellValue> {
+    const key = rowKey(cell.row);
+    if (!key) throw new Error("This row can't be identified to read the rest of the value.");
+    const col = gridColumns[cell.col];
+    const v = gridRows[cell.row][cell.col];
+    const binary = v !== null && typeof v === "object" && "hex" in v;
+    const hexFn = d.family === "postgres" ? `encode(${d.quote(col.name)}, 'hex')` : `hex(${d.quote(col.name)})`;
+    const sql = `SELECT ${binary ? hexFn : d.quote(col.name)} FROM ${d.qualify(ref)} WHERE ${whereKey(d, key)}`;
+    const res = await client.run([sql], { database: ref.database }, { maxRows: 1, textLimit: 64 * 1024 * 1024 });
+    const r = res.results[0];
+    if (r?.error) throw new Error(r.error.message);
+    const full = r.rows[0]?.[0] ?? null;
+    if (binary && typeof full === "string") return { hex: full.toLowerCase(), len: full.length / 2, truncated: false };
+    return full;
+  }
+
+  function copyMenu(rows: number[]): MenuItem[] {
+    const data = rows.map((r) => gridColumns.map((_, c) => valueAt({ row: r, col: c })));
+    return COPY_FORMATS.map((f) => ({
+      label: rows.length > 1 ? `${f.label.replace("Copy as", `Copy ${rows.length} rows as`)}` : f.label,
+      icon: ClipboardCopy,
+      onSelect: () => void navigator.clipboard.writeText(copyRows(f.id, gridColumns, data, { dialect: d, table: ref })),
+    }));
+  }
+
   function onCellMenu(e: React.MouseEvent, cell: { row: number; col: number }, rows: number[]) {
     e.preventDefault();
     const col = gridColumns[cell.col];
-    const value = editedValue(cell.row, cell.col) ?? gridRows[cell.row]?.[cell.col] ?? null;
+    const value = valueAt(cell);
     const text = cellText(value);
     const changed = rows.some((r) => changes.has(r));
+    const fk = fkByColumn.get(col.name);
     services.openMenu({
       x: e.clientX,
       y: e.clientY,
       items: [
         { label: "Copy value", icon: Copy, shortcut: "Ctrl+C", onSelect: () => void navigator.clipboard.writeText(text ?? "") },
         { label: "Copy column name", onSelect: () => void navigator.clipboard.writeText(col.name) },
+        ...copyMenu(rows),
         { type: "separator" },
+        ...(fk
+          ? ([
+              {
+                label: `Open ${fk.refTable} where ${fk.refColumns[0]} = this`,
+                icon: ArrowUpRight,
+                disabled: value === null || rowState(cell.row) === "inserted",
+                onSelect: () => follow(cell),
+              },
+            ] as MenuItem[])
+          : []),
+        {
+          label: "Show whole value",
+          icon: PanelRight,
+          shortcut: "Shift+Enter",
+          onSelect: () => onInspectorOpen(true),
+        },
         {
           label: value === null ? `Show rows where ${col.name} is NULL` : `Show rows where ${col.name} = this`,
           icon: Filter,
@@ -423,6 +520,13 @@ export function TableData({ session, details, pageSize, onOpenQuery }: Props) {
         </form>
         <div className="toolbar-group">
           <IconButton icon={RefreshCw} label="Reload" shortcut="F5" onClick={() => void load({ offset, where, sort })} />
+          <IconButton icon={Download} label="Export…" onClick={() => setExporting(true)} />
+          <IconButton
+            icon={PanelRight}
+            label={inspectorOpen ? "Hide value panel" : "Show value panel"}
+            selected={inspectorOpen}
+            onClick={() => onInspectorOpen(!inspectorOpen)}
+          />
           <IconButton
             icon={Plus}
             label={reason ?? "Add row"}
@@ -438,6 +542,7 @@ export function TableData({ session, details, pageSize, onOpenQuery }: Props) {
       </div>
 
       <div className="data-body">
+        <div className="data-main">
         {error ? (
           <div className="inline-error" role="alert">
             <p className="inline-error-title">The rows couldn't be loaded</p>
@@ -459,6 +564,10 @@ export function TableData({ session, details, pageSize, onOpenQuery }: Props) {
             onEdit={onEdit}
             onDeleteRows={deleteRows}
             onCellMenu={onCellMenu}
+            onActiveChange={setActive}
+            onInspect={() => onInspectorOpen(true)}
+            linkColumns={linkColumns}
+            onFollow={follow}
             empty={!loading && <span>{where ? "No rows match this filter" : "This table is empty"}</span>}
           />
         )}
@@ -467,7 +576,40 @@ export function TableData({ session, details, pageSize, onOpenQuery }: Props) {
             <Spinner size={20} label="Loading rows" />
           </div>
         )}
+        </div>
+        {inspectorOpen && (
+          <ValueEditor
+            column={
+              active && gridColumns[active.col]
+                ? { ...gridColumns[active.col], nullable: columnInfo.get(gridColumns[active.col].name)?.nullable }
+                : null
+            }
+            value={active && gridRows[active.row] ? valueAt(active) : undefined}
+            editable={editable && !!active && rowState(active.row) !== "deleted"}
+            onApply={(v) => active && onEdit(active.row, active.col, v)}
+            loadFull={active && active.row < pageRows ? () => loadFull(active) : undefined}
+            onClose={() => onInspectorOpen(false)}
+          />
+        )}
       </div>
+      {exporting && (
+        <ExportDialog
+          session={session}
+          onClose={() => setExporting(false)}
+          source={{
+            label: ref.name,
+            baseName: ref.name,
+            database: ref.database,
+            table: d.qualify(ref),
+            choices: [
+              ...(where || sort.length
+                ? [{ id: "filtered", label: `Rows matching the current filter and sort`, sql: selectAllSql(d, ref, where, sort) }]
+                : []),
+              { id: "all", label: "The whole table", sql: selectAllSql(d, ref, "", []) },
+            ],
+          }}
+        />
+      )}
 
       {pending.total > 0 ? (
         <div className="commit-bar" role="region" aria-label="Pending changes">

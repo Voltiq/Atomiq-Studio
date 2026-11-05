@@ -1,10 +1,12 @@
 import { ENGINES } from "./engines";
 import type { Connection, HistoryEntry, Prefs, Settings } from "./types";
+import type { Tab } from "./workspace";
 
 const CONNECTIONS_KEY = "atomiq-studio.connections.v1";
 const SETTINGS_KEY = "atomiq-studio.settings.v1";
 const PREFS_KEY = "atomiq-studio.prefs.v1";
 const HISTORY_KEY = "atomiq-studio.history.v1";
+const TABS_KEY = "atomiq-studio.tabs.v1";
 
 function read<T>(key: string): T | null {
   try {
@@ -112,4 +114,24 @@ export function clearHistory(connectionId: string) {
   const all = read<Record<string, HistoryEntry[]>>(HISTORY_KEY) ?? {};
   delete all[connectionId];
   write(HISTORY_KEY, all);
+}
+
+// ----- Open tabs, restored on the next start -----
+
+export interface SavedTabs {
+  tabs: Tab[];
+  activeId: string | null;
+}
+
+export function loadTabs(connectionIds: Set<string>): SavedTabs {
+  const saved = read<SavedTabs>(TABS_KEY);
+  if (!saved || !Array.isArray(saved.tabs)) return { tabs: [], activeId: null };
+  const tabs = saved.tabs.filter((t) => t && (t.kind === "table" || t.kind === "query") && connectionIds.has(t.connId));
+  // A filter from last time was already applied; don't apply it again.
+  const clean = tabs.map((t) => (t.kind === "table" ? { ...t, filter: undefined } : t));
+  return { tabs: clean, activeId: clean.some((t) => t.id === saved.activeId) ? saved.activeId : (clean[0]?.id ?? null) };
+}
+
+export function saveTabs(saved: SavedTabs) {
+  write(TABS_KEY, saved);
 }

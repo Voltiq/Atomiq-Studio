@@ -54,7 +54,7 @@ of it, or none of it.
 - [x] Confirmation before `DROP`, `TRUNCATE`, or `UPDATE` / `DELETE` without `WHERE`
 - [x] Open transaction indicator with **Commit** and **Roll back** in query tabs
 - [x] Stop a running query; switch database per query tab (MySQL `USE` is followed)
-- [x] Query history saved per connection (stored, no UI yet)
+- [x] Query history saved per connection (UI added in v0.2)
 - [x] Settings: theme, rows per page, max query rows, system objects, uppercase keywords, editor font size
 - [x] Browser preview backend: `npm run dev` runs the whole UI against a real SQLite (WASM) demo shop database
 - [x] `vitest`: 14 tests for statement splitting and quoting
@@ -62,24 +62,47 @@ of it, or none of it.
 ### Known gaps in v0.1
 - [ ] Not yet tried against live MariaDB / MySQL / PostgreSQL servers from this UI (the engine code is DB
       Studio's and was used there; the browser preview only covers SQLite)
-- [ ] Binary and cut-off long text cells are read-only in the grid
-- [ ] No big-cell editor yet (multi-line text, JSON formatting, hex)
-- [ ] Main bundle is 1.1 MB (CodeMirror + sql-formatter); split the editor into its own chunk
+- [x] Binary and cut-off long text cells are read-only in the grid → editable in the value panel (v0.2)
+- [x] No big-cell editor yet → value panel (v0.2)
+- [x] Main bundle was 1.1 MB → 293 KB; the SQL editor (419 KB) and formatter (402 KB) load on demand (v0.2)
 
 ---
 
-## v0.2 — Daily driver
-- [ ] Command palette / quick open (`Ctrl+P`) for tables, views, databases and commands
-- [ ] Value editor side panel: multi-line text, JSON pretty-print and validation, hex view, date pickers
-- [ ] Foreign key navigation: jump from a value to the referenced row, and back
-- [ ] Export UI for grids and queries (CSV, TSV, JSON, SQL INSERT, Excel-friendly CSV), using `db_export`
+## v0.2 — Daily driver (2026-11-05)
+
+### Done
+- [x] Command palette (`Ctrl+P` / `Ctrl+K`, `F1` or `Ctrl+Shift+P` for commands): fuzzy search across every
+      loaded table and view of every open connection (it loads them when opened), connect / disconnect,
+      new query, open file, theme, explorer, settings, close tab; match highlighting, keyboard only
+- [x] Shared schema catalog (`src/app/catalog.ts`) used by both the explorer and the palette
+- [x] Value panel beside the grid (`Shift+Enter` or the panel button) for tables and query results:
+      Text / JSON / Hex views, JSON validation with Pretty and Compact, line wrap, hex dump, character and
+      byte counts, Set NULL, **Stage** (`Ctrl+Enter`) into the pending changes
+- [x] Cut-off long text and binary values: "Load all" reads the whole value again by the row's key
+      (binary through `hex()` / `encode(…, 'hex')`), then it can be edited; binary is edited as hex
+- [x] Foreign key navigation: single-column foreign keys get a link button in their cells (and a context
+      menu item) that opens the referenced table filtered to that row, reusing an open tab
+- [x] Export dialog for tables (whole table, or the current filter and sort) and for query results:
+      CSV, TSV, JSON, SQL INSERT; header, "for Excel" byte order mark, NULL text, rows per INSERT; streams
+      to the file, can be stopped, then "Show in folder"
+- [x] Copy rows as TSV, CSV, JSON, Markdown table or INSERT statements (grid context menu and result toolbar)
+- [x] Query history dialog (`Ctrl+H`): search, preview, replace editor text, insert at cursor, open in a new
+      tab, clear
+- [x] Open `.sql` files (`Ctrl+O`, toolbar, palette), Save (`Ctrl+S`) and Save as (`Ctrl+Shift+S`); file
+      tabs are named after the file and show a dot while unsaved; closing asks first
+- [x] Open tabs (and query text) are restored on the next start; tabs wait with a Connect button until their
+      connection is open
+- [x] `vitest`: 19 tests (copy formats, fuzzy matching)
+
+### Still to do
+- [ ] Date / time pickers in the value panel
+- [ ] Foreign key navigation back: "rows that reference this row"
 - [ ] Import CSV into a table with column mapping and a dry run
-- [ ] Copy rows as JSON / INSERT / Markdown
-- [ ] Query history panel with search, re-run and pin as snippet
-- [ ] Save and open `.sql` files; remember unsaved query tabs between launches
-- [ ] Restore open tabs and expanded tree on start
-- [ ] Explorer: show row estimates and sizes, refresh per node, routines / sequences / triggers / enums
+- [ ] Pin history entries as snippets
+- [ ] Restore the expanded explorer tree on start
+- [ ] Explorer: show row estimates and sizes, routines / sequences / triggers / enums
 - [ ] Column filter chips (per-column operators) as an alternative to the raw `WHERE` box
+- [ ] Export from the desktop app hasn't been tried yet (the browser preview has no file system)
 
 ## v0.3 — Structure and server
 - [ ] Visual table designer (create / alter tables, indexes, foreign keys) using the dialect plans already in

@@ -15,7 +15,7 @@ import { IconButton } from "./ui/Button";
 import { Lozenge } from "./ui/Feedback";
 import { EngineMark } from "./EngineMark";
 import { ENGINES, shortVersion } from "../lib/engines";
-import { connectionLabel, tabTitle, type OpenSession, type Tab } from "../lib/workspace";
+import { connectionLabel, isDirty, tabTitle, type OpenSession, type Tab } from "../lib/workspace";
 import type { Connection } from "../lib/types";
 import { cx, MOD } from "../lib/utils";
 
@@ -141,6 +141,7 @@ export function TabStrip({
             <span className={cx("tab-tag", `tag-${colorOf(tab.connId)}`)} aria-hidden="true" />
             <Icon size={14} className="tab-icon" aria-hidden="true" />
             <span className="tab-title">{tabTitle(tab)}</span>
+            {isDirty(tab) && <span className="tab-dirty" aria-label="Unsaved changes" />}
             <button
               type="button"
               className="tab-close"

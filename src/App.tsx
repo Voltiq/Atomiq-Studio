@@ -1,14 +1,31 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import {
+  Eye,
+  FileCode2,
+  Moon,
+  PanelLeft,
+  Plug,
+  Plus,
+  Settings as SettingsIcon,
+  SquareTerminal,
+  Table2,
+  Unplug,
+} from "lucide-react";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { ServicesProvider, useServices } from "./app/services";
+import { objectsKey, schemasKey, useCatalog } from "./app/catalog";
 import { TooltipLayer } from "./components/ui/Tooltip";
 import { TopBar, TabStrip } from "./components/Chrome";
 import { Explorer, objectKey } from "./components/Explorer";
 import { ConnectionDialog } from "./components/ConnectionDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { TableView } from "./components/TableView";
-import { QueryView } from "./components/QueryView";
 import { Welcome } from "./components/Welcome";
+import { CommandPalette, type PaletteItem } from "./components/CommandPalette";
+import { EngineMark } from "./components/EngineMark";
+import { Button } from "./components/ui/Button";
+import { Spinner } from "./components/ui/Feedback";
 import { api, errorText } from "./lib/api";
 import { DbClient } from "./lib/client";
 import { dialectFor } from "./lib/dialects";
@@ -18,16 +35,20 @@ import {
   loadConnections,
   loadPrefs,
   loadSettings,
+  loadTabs,
   newId,
   saveConnections,
   savePrefs,
   saveSettings,
+  saveTabs,
 } from "./lib/storage";
 import { applyTheme, resolveTheme, watchSystemTheme, type Theme } from "./lib/theme";
 import type { Connection, ObjectRef, ObjectType, Settings } from "./lib/types";
 import {
   connectConfig,
   connectionLabel,
+  fileName,
+  isDirty,
   sameRef,
   secretKey,
   type OpenSession,
@@ -36,6 +57,14 @@ import {
 } from "./lib/workspace";
 import { clamp, isEditableTarget } from "./lib/utils";
 
+// The SQL editor and formatter are big; load them when the first query tab opens.
+const QueryView = lazy(() => import("./components/QueryView").then((m) => ({ default: m.QueryView })));
+
+const SQL_FILTERS = [
+  { name: "SQL", extensions: ["sql"] },
+  { name: "All files", extensions: ["*"] },
+];
+
 type Dialog = { kind: "connection"; conn: Connection; isNew: boolean } | { kind: "settings" } | null;
 
 function Workspace() {
@@ -43,14 +72,19 @@ function Workspace() {
   const [connections, setConnections] = useState<Connection[]>(loadConnections);
   const [sessions, setSessions] = useState<Record<string, OpenSession>>({});
   const [connecting, setConnecting] = useState<Set<string>>(new Set());
-  const [tabs, setTabs] = useState<Tab[]>([]);
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [restored] = useState(() => loadTabs(new Set(loadConnections().map((c) => c.id))));
+  const [tabs, setTabs] = useState<Tab[]>(restored.tabs);
+  const [activeId, setActiveId] = useState<string | null>(restored.activeId);
+  const [palette, setPalette] = useState<{ commands: boolean } | null>(null);
   const [focusConn, setFocusConn] = useState<string | null>(null);
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const [prefs, setPrefs] = useState(loadPrefs);
   const [theme, setTheme] = useState<Theme>(() => resolveTheme(loadSettings().theme));
   const [dialog, setDialog] = useState<Dialog>(null);
-  const queryCounter = useRef(1);
+  const queryCounter = useRef(
+    1 + Math.max(0, ...restored.tabs.map((t) => (t.kind === "query" ? Number(/^Query (\d+)$/.exec(t.title)?.[1] ?? 0) : 0))),
+  );
+  const catalog = useCatalog(sessions);
   const sessionsRef = useRef(sessions);
   sessionsRef.current = sessions;
 
@@ -58,6 +92,10 @@ function Workspace() {
   useEffect(() => saveConnections(connections), [connections]);
   useEffect(() => saveSettings(settings), [settings]);
   useEffect(() => savePrefs(prefs), [prefs]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => saveTabs({ tabs, activeId }), 400);
+    return () => window.clearTimeout(timer);
+  }, [tabs, activeId]);
 
   useEffect(() => {
     void applyTheme(settings.theme).then(setTheme);
@@ -140,7 +178,8 @@ function Workspace() {
     });
     setTabs((all) => all.filter((t) => t.connId !== connId));
     setFocusConn((f) => (f === connId ? null : f));
-  }, []);
+    catalog.forget(connId);
+  }, [catalog]);
 
   async function saveConnection(c: Connection, password: string | null, andConnect: boolean, createFile: boolean) {
     try {
@@ -179,19 +218,22 @@ function Workspace() {
   const currentConnId = activeTab?.connId ?? (focusConn && sessions[focusConn] ? focusConn : null) ?? Object.keys(sessions)[0] ?? null;
   const currentSession = currentConnId ? (sessions[currentConnId] ?? null) : null;
 
-  function openObject(connId: string, ref: ObjectRef, objectType: ObjectType, section: TableSection) {
+  function openObject(connId: string, ref: ObjectRef, objectType: ObjectType, section: TableSection, where?: string) {
+    const filter = where !== undefined ? { where, nonce: Date.now() } : undefined;
     const existing = tabs.find((t) => t.kind === "table" && t.connId === connId && sameRef(t.ref, ref));
     if (existing) {
-      setTabs((all) => all.map((t) => (t.id === existing.id && t.kind === "table" ? { ...t, section } : t)));
+      setTabs((all) =>
+        all.map((t) => (t.id === existing.id && t.kind === "table" ? { ...t, section, ...(filter ? { filter } : {}) } : t)),
+      );
       setActiveId(existing.id);
       return;
     }
-    const tab: Tab = { id: newId(), kind: "table", connId, ref, objectType, section };
+    const tab: Tab = { id: newId(), kind: "table", connId, ref, objectType, section, filter };
     setTabs((all) => [...all, tab]);
     setActiveId(tab.id);
   }
 
-  function newQuery(connId?: string | null, database?: string | null, sql = "") {
+  function newQuery(connId?: string | null, database?: string | null, sql = "", file?: { path: string }) {
     const id = connId ?? currentConnId;
     if (!id || !sessions[id]) {
       services.toast({ appearance: "info", title: "Connect to a database first" });
@@ -202,24 +244,54 @@ function Workspace() {
       id: newId(),
       kind: "query",
       connId: id,
-      title: `Query ${queryCounter.current++}`,
+      title: file ? fileName(file.path) : `Query ${queryCounter.current++}`,
       sql,
       database: database !== undefined ? database : s.dialect.hasDatabases ? s.info.database : null,
+      ...(file ? { path: file.path, savedSql: sql } : {}),
     };
     setTabs((all) => [...all, tab]);
     setActiveId(tab.id);
   }
 
-  function closeTab(id: string) {
+  async function openSqlFile() {
+    if (!currentConnId) {
+      services.toast({ appearance: "info", title: "Connect to a database first" });
+      return;
+    }
+    const path = await openDialog({ filters: SQL_FILTERS, multiple: false, directory: false });
+    if (typeof path !== "string") return;
+    const already = tabs.find((t) => t.kind === "query" && t.path === path);
+    if (already) {
+      setActiveId(already.id);
+      return;
+    }
+    try {
+      const text = await api.readTextFile(path);
+      newQuery(currentConnId, undefined, text, { path });
+    } catch (e) {
+      services.toast({ appearance: "error", title: "The file couldn't be opened", description: errorText(e) });
+    }
+  }
+
+  async function closeTab(id: string) {
     const tab = tabs.find((t) => t.id === id);
     if (!tab) return;
+    if (isDirty(tab)) {
+      const ok = await services.confirm({
+        title: `Close ${tab.kind === "query" ? tab.title : "this tab"} without saving?`,
+        body: "Your changes to this file will be lost.",
+        confirmLabel: "Close without saving",
+        appearance: "danger",
+      });
+      if (!ok) return;
+    }
     if (tab.kind === "query") {
       const s = sessions[tab.connId];
       if (s) void api.release(s.client.sessionId, tab.id).catch(() => {});
     }
     const i = tabs.indexOf(tab);
     const rest = tabs.filter((t) => t.id !== id);
-    setTabs(rest);
+    setTabs((all) => all.filter((t) => t.id !== id));
     if (activeId === id) setActiveId(rest[Math.min(i, rest.length - 1)]?.id ?? null);
   }
 
@@ -231,10 +303,17 @@ function Workspace() {
   const shortcuts = useRef<(e: KeyboardEvent) => void>(() => {});
   shortcuts.current = (e: KeyboardEvent) => {
     const mod = e.ctrlKey || e.metaKey;
-    if (!mod || dialog) return;
+    if (e.key === "F1" && !dialog) {
+      e.preventDefault();
+      setPalette({ commands: true });
+      return;
+    }
+    if (!mod || dialog || palette) return;
     const key = e.key.toLowerCase();
     if (key === "t") newQuery();
-    else if (key === "w" && activeId) closeTab(activeId);
+    else if (key === "p" || key === "k") setPalette({ commands: e.shiftKey });
+    else if (key === "o") void openSqlFile();
+    else if (key === "w" && activeId) void closeTab(activeId);
     else if (key === "b") setPrefs((p) => ({ ...p, sidebarOpen: !p.sidebarOpen }));
     else if (key === "n" && !isEditableTarget(e.target)) setDialog({ kind: "connection", conn: emptyConnection(), isNew: true });
     else if (key === ",") setDialog({ kind: "settings" });
@@ -269,6 +348,95 @@ function Workspace() {
     activeTab?.kind === "table" ? activeTab.ref.database : activeTab?.kind === "query" ? activeTab.database : (currentSession?.info.database ?? null);
 
   const editDialog = (c: Connection) => setDialog({ kind: "connection", conn: c, isNew: false });
+  const newConnection = () => setDialog({ kind: "connection", conn: emptyConnection(), isNew: true });
+
+  // ----- Command palette -----
+  // Opening it loads each connection's tables, so they can be found without expanding the tree.
+  useEffect(() => {
+    if (!palette) return;
+    for (const [connId, s] of Object.entries(sessions)) {
+      if (!s.dialect.hasDatabases) {
+        if (!catalog.objects[objectsKey(connId, "main", null)]) void catalog.loadObjects(connId, "main", null);
+        continue;
+      }
+      const dbs = catalog.databases[connId];
+      if (!dbs) {
+        void catalog.loadDatabases(connId);
+        continue;
+      }
+      if (dbs.status !== "ok") continue;
+      if (s.dialect.hasSchemas) {
+        // Postgres reaches other databases through other connections; search the one in use.
+        const db = s.info.database || s.connection.database || "postgres";
+        const schemas = catalog.schemas[schemasKey(connId, db)];
+        if (!schemas) void catalog.loadSchemas(connId, db);
+        else if (schemas.status === "ok")
+          for (const sc of schemas.items.filter((x) => !x.isSystem).slice(0, 20))
+            if (!catalog.objects[objectsKey(connId, db, sc.name)]) void catalog.loadObjects(connId, db, sc.name);
+      } else {
+        for (const db of dbs.items.filter((x) => !x.isSystem).slice(0, 30))
+          if (!catalog.objects[objectsKey(connId, db.name, null)]) void catalog.loadObjects(connId, db.name, null);
+      }
+    }
+  }, [palette, sessions, catalog]);
+
+  const paletteItems = useMemo((): PaletteItem[] => {
+    if (!palette) return [];
+    const items: PaletteItem[] = [];
+    for (const o of catalog.allObjects) {
+      const s = sessions[o.connId];
+      if (!s) continue;
+      const where = [connectionLabel(s.connection), s.dialect.hasDatabases ? o.ref.database : null, o.ref.schema]
+        .filter(Boolean)
+        .join(" / ");
+      const type = o.summary.type;
+      items.push({
+        id: `o:${o.connId}:${o.ref.database}:${o.ref.schema ?? ""}:${o.ref.name}`,
+        label: o.ref.name,
+        detail: where,
+        group: "Tables",
+        icon: type === "view" ? <Eye size={14} /> : <Table2 size={14} />,
+        run: () => openObject(o.connId, o.ref, type, "data"),
+      });
+    }
+    for (const c of connections) {
+      const open = !!sessions[c.id];
+      items.push({
+        id: `c:${c.id}`,
+        label: `${open ? "Disconnect from" : "Connect to"} ${connectionLabel(c)}`,
+        group: "Connections",
+        icon: open ? <Unplug size={14} /> : <EngineMark engine={c.engine} color={c.color} />,
+        run: () => (open ? disconnect(c.id) : void connect(c)),
+      });
+    }
+    const cmd = (id: string, label: string, icon: React.ReactNode, run: () => void, shortcut?: string): PaletteItem => ({
+      id: `k:${id}`,
+      label,
+      icon,
+      run,
+      shortcut,
+      group: "Commands",
+    });
+    if (currentSession) {
+      items.push(cmd("query", "New query", <SquareTerminal size={14} />, () => newQuery(), "Ctrl+T"));
+      items.push(cmd("open", "Open SQL file…", <FileCode2 size={14} />, () => void openSqlFile(), "Ctrl+O"));
+    }
+    items.push(cmd("conn", "New connection…", <Plus size={14} />, newConnection, "Ctrl+N"));
+    items.push(
+      cmd("sidebar", prefs.sidebarOpen ? "Hide explorer" : "Show explorer", <PanelLeft size={14} />, () =>
+        setPrefs((p) => ({ ...p, sidebarOpen: !p.sidebarOpen })), "Ctrl+B"),
+    );
+    items.push(
+      cmd("theme", theme === "dark" ? "Switch to Porcelain (light)" : "Switch to Graphite (dark)", <Moon size={14} />, () =>
+        setSettings((x) => ({ ...x, theme: theme === "dark" ? "light" : "dark" })),
+      ),
+    );
+    items.push(cmd("settings", "Settings", <SettingsIcon size={14} />, () => setDialog({ kind: "settings" }), "Ctrl+,"));
+    if (activeId) items.push(cmd("close", "Close tab", <Plug size={14} />, () => void closeTab(activeId), "Ctrl+W"));
+    return items;
+    // Commands read the latest state when they run; the list follows what's shown.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [palette, catalog.allObjects, sessions, connections, prefs.sidebarOpen, theme, activeId, currentSession]);
 
   return (
     <div className="app">
@@ -289,6 +457,7 @@ function Workspace() {
         {prefs.sidebarOpen && (
           <>
             <Explorer
+              catalog={catalog}
               connections={connections}
               sessions={sessions}
               connecting={connecting}
@@ -296,7 +465,7 @@ function Workspace() {
               activeKey={activeKey}
               onConnect={(c) => void connect(c)}
               onDisconnect={disconnect}
-              onNewConnection={() => setDialog({ kind: "connection", conn: emptyConnection(), isNew: true })}
+              onNewConnection={newConnection}
               onEditConnection={editDialog}
               onDuplicateConnection={(c) =>
                 setDialog({ kind: "connection", conn: { ...c, id: newId(), name: `${connectionLabel(c)} copy` }, isNew: true })
@@ -323,19 +492,52 @@ function Workspace() {
           <div className="stage-body">
             {tabs.map((tab) => {
               const s = sessions[tab.connId];
-              if (!s) return null;
+              const conn = connections.find((c) => c.id === tab.connId);
               return (
                 <div key={tab.id} className="tab-page" hidden={tab.id !== activeId}>
-                  {tab.kind === "table" ? (
+                  {!s ? (
+                    tab.id === activeId &&
+                    conn && (
+                      <div className="tab-offline">
+                        <EngineMark engine={conn.engine} color={conn.color} size="large" />
+                        <p className="tab-offline-title">{connectionLabel(conn)} isn't connected</p>
+                        <p className="tab-offline-body">This tab was open last time. Connect to pick up where you left off.</p>
+                        <Button
+                          appearance="primary"
+                          iconBefore={Plug}
+                          loading={connecting.has(conn.id)}
+                          onClick={() => void connect(conn)}
+                        >
+                          Connect
+                        </Button>
+                      </div>
+                    )
+                  ) : tab.kind === "table" ? (
                     <TableView
                       tab={tab}
                       session={s}
                       pageSize={settings.pageSize}
                       onSection={(section) => patchTab(tab.id, { section })}
                       onOpenQuery={(sql, database) => newQuery(tab.connId, s.dialect.hasDatabases ? database : null, sql)}
+                      onFollow={(ref, where) => openObject(tab.connId, ref, "table", "data", where)}
                     />
                   ) : (
-                    <QueryView tab={tab} session={s} settings={settings} onChange={(patch) => patchTab(tab.id, patch)} />
+                    <Suspense
+                      fallback={
+                        <div className="view-loading">
+                          <Spinner size={20} label="Loading the editor" />
+                        </div>
+                      }
+                    >
+                      <QueryView
+                        tab={tab}
+                        session={s}
+                        settings={settings}
+                        onChange={(patch) => patchTab(tab.id, patch)}
+                        onOpenFile={() => void openSqlFile()}
+                        onNewTab={(sql, database) => newQuery(tab.connId, s.dialect.hasDatabases ? database : null, sql)}
+                      />
+                    </Suspense>
                   )}
                 </div>
               );
@@ -346,7 +548,7 @@ function Workspace() {
                 sessions={sessions}
                 connecting={connecting}
                 onConnect={(c) => void connect(c)}
-                onNewConnection={() => setDialog({ kind: "connection", conn: emptyConnection(), isNew: true })}
+                onNewConnection={newConnection}
                 onNewQuery={(connId) => newQuery(connId)}
               />
             )}
@@ -361,6 +563,9 @@ function Workspace() {
           onCancel={() => setDialog(null)}
           onSave={(c, password, andConnect, createFile) => void saveConnection(c, password, andConnect, createFile)}
         />
+      )}
+      {palette && (
+        <CommandPalette items={paletteItems} commands={palette.commands} onClose={() => setPalette(null)} />
       )}
       {dialog?.kind === "settings" && (
         <SettingsDialog

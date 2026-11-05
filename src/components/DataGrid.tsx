@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, KeyRound } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpRight, KeyRound } from "lucide-react";
 import type { CellValue, ValueKind } from "../lib/types";
 import type { SortSpec } from "../lib/dialects/types";
 import { cellText } from "../lib/client";
@@ -35,6 +35,13 @@ interface Props {
   onCellMenu?: (e: React.MouseEvent, cell: Cell, selectedRows: number[]) => void;
   /** Shown over the empty body. */
   empty?: ReactNode;
+  /** The focused cell changed (null when the grid is cleared). */
+  onActiveChange?: (cell: Cell | null) => void;
+  /** Shift+Enter on a cell: show its whole value. */
+  onInspect?: (cell: Cell) => void;
+  /** Columns whose values lead somewhere, such as a foreign key. */
+  linkColumns?: Set<number>;
+  onFollow?: (cell: Cell) => void;
 }
 
 const ROW_H = 28;
@@ -75,6 +82,10 @@ export function DataGrid({
   onDeleteRows,
   onCellMenu,
   empty,
+  onActiveChange,
+  onInspect,
+  linkColumns,
+  onFollow,
 }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
@@ -84,6 +95,9 @@ export function DataGrid({
   const [anchor, setAnchor] = useState<number | null>(null);
   const [editing, setEditing] = useState<{ cell: Cell; text: string } | null>(null);
   const [widths, setWidths] = useState<number[]>([]);
+  const onActiveRef = useRef(onActiveChange);
+  onActiveRef.current = onActiveChange;
+  useEffect(() => onActiveRef.current?.(active), [active]);
 
   // New column set: measure again, and forget the selection.
   const columnKey = columns.map((c) => c.name).join("\u0001");
@@ -210,7 +224,7 @@ export function DataGrid({
       PageUp: () => moveTo({ ...cur, row: cur.row - page }, e.shiftKey),
       Home: () => moveTo(mod ? { row: 0, col: 0 } : { ...cur, col: 0 }),
       End: () => moveTo(mod ? { row: rows.length - 1, col: columns.length - 1 } : { ...cur, col: columns.length - 1 }),
-      Enter: () => active && startEdit(active),
+      Enter: () => active && (e.shiftKey ? onInspect?.(active) : startEdit(active)),
       F2: () => active && startEdit(active),
       Delete: () => {
         const list = selectedRows();
@@ -355,7 +369,25 @@ export function DataGrid({
                   }}
                 />
               ) : (
-                <span className="grid-text">{displayText(v)}</span>
+                <>
+                  <span className="grid-text">{displayText(v)}</span>
+                  {v !== null && linkColumns?.has(c) && onFollow && rowState?.(r) !== "inserted" && (
+                    <button
+                      type="button"
+                      className="grid-link"
+                      tabIndex={-1}
+                      aria-label={`Open the row this ${col.name} points to`}
+                      data-tooltip="Open the referenced row"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onFollow({ row: r, col: c });
+                      }}
+                    >
+                      <ArrowUpRight size={12} aria-hidden="true" />
+                    </button>
+                  )}
+                </>
               )}
             </div>
           );

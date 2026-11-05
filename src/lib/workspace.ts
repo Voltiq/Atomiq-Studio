@@ -20,6 +20,8 @@ export type Tab =
       ref: ObjectRef;
       objectType: ObjectType;
       section: TableSection;
+      /** A WHERE filter to apply, e.g. from following a foreign key. A new nonce applies it again. */
+      filter?: { where: string; nonce: number };
     }
   | {
       id: string;
@@ -28,7 +30,20 @@ export type Tab =
       title: string;
       sql: string;
       database: string | null;
+      /** The .sql file this tab was opened from or saved to. */
+      path?: string | null;
+      /** The text as last saved, to tell whether there are unsaved changes. */
+      savedSql?: string;
     };
+
+/** A file-backed query with changes that aren't saved yet. */
+export function isDirty(tab: Tab): boolean {
+  return tab.kind === "query" && !!tab.path && tab.sql !== (tab.savedSql ?? "");
+}
+
+export function fileName(path: string): string {
+  return path.split(/[\\/]/).pop() || path;
+}
 
 export function tabTitle(tab: Tab): string {
   if (tab.kind === "query") return tab.title;

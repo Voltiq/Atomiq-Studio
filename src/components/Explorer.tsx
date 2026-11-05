@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ChevronRight,
   Code2,
@@ -24,15 +24,14 @@ import { IconButton } from "./ui/Button";
 import { Spinner } from "./ui/Feedback";
 import { EngineMark } from "./EngineMark";
 import { useServices } from "../app/services";
-import { errorText } from "../lib/api";
-import type { Connection, DatabaseInfo, ObjectRef, ObjectType, SchemaInfo, TableSummary } from "../lib/types";
+import { objectsKey, schemasKey, SEP, type Catalog, type Load } from "../app/catalog";
+import type { Connection, ObjectRef, ObjectType } from "../lib/types";
 import { connectionLabel, SQLITE_MAIN, type OpenSession, type TableSection } from "../lib/workspace";
 import { formatCount } from "../lib/format";
-import { compareNames, cx } from "../lib/utils";
-
-type Load<T> = { status: "loading" } | { status: "ok"; items: T } | { status: "error"; message: string };
+import { cx } from "../lib/utils";
 
 interface Props {
+  catalog: Catalog;
   connections: Connection[];
   sessions: Record<string, OpenSession>;
   connecting: Set<string>;
@@ -64,8 +63,6 @@ interface Row {
   onMenu?: (e: React.MouseEvent) => void;
 }
 
-const SEP = "\u0001";
-
 /** Key of the object row, shared with the tab strip to highlight the open table. */
 export function objectKey(connId: string, ref: ObjectRef): string {
   return ["o", connId, ref.database, ref.schema ?? "", ref.name].join(SEP);
@@ -75,64 +72,12 @@ export function Explorer(props: Props) {
   const { connections, sessions, connecting, showSystemObjects, activeKey } = props;
   const services = useServices();
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const [databases, setDatabases] = useState<Record<string, Load<DatabaseInfo[]>>>({});
-  const [schemas, setSchemas] = useState<Record<string, Load<SchemaInfo[]>>>({});
-  const [objects, setObjects] = useState<Record<string, Load<TableSummary[]>>>({});
   const [filter, setFilter] = useState("");
   const [focus, setFocus] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const filterRef = useRef<HTMLInputElement>(null);
 
-  // ----- Loading children -----
-  const loadDatabases = useCallback(
-    async (connId: string) => {
-      const s = sessions[connId];
-      if (!s) return;
-      setDatabases((all) => ({ ...all, [connId]: { status: "loading" } }));
-      try {
-        const items = await s.dialect.listDatabases(s.client, false);
-        items.sort((a, b) => Number(a.isSystem) - Number(b.isSystem) || compareNames(a.name, b.name));
-        setDatabases((all) => ({ ...all, [connId]: { status: "ok", items } }));
-      } catch (e) {
-        setDatabases((all) => ({ ...all, [connId]: { status: "error", message: errorText(e) } }));
-      }
-    },
-    [sessions],
-  );
-
-  const loadSchemas = useCallback(
-    async (connId: string, db: string) => {
-      const s = sessions[connId];
-      if (!s) return;
-      const key = connId + SEP + db;
-      setSchemas((all) => ({ ...all, [key]: { status: "loading" } }));
-      try {
-        const items = await s.dialect.listSchemas(s.client, db);
-        items.sort((a, b) => Number(a.isSystem) - Number(b.isSystem) || compareNames(a.name, b.name));
-        setSchemas((all) => ({ ...all, [key]: { status: "ok", items } }));
-      } catch (e) {
-        setSchemas((all) => ({ ...all, [key]: { status: "error", message: errorText(e) } }));
-      }
-    },
-    [sessions],
-  );
-
-  const loadObjects = useCallback(
-    async (connId: string, db: string, schema: string | null) => {
-      const s = sessions[connId];
-      if (!s) return;
-      const key = [connId, db, schema ?? ""].join(SEP);
-      setObjects((all) => ({ ...all, [key]: { status: "loading" } }));
-      try {
-        const items = await s.dialect.listObjects(s.client, db, schema, false);
-        items.sort((a, b) => compareNames(a.name, b.name));
-        setObjects((all) => ({ ...all, [key]: { status: "ok", items } }));
-      } catch (e) {
-        setObjects((all) => ({ ...all, [key]: { status: "error", message: errorText(e) } }));
-      }
-    },
-    [sessions],
-  );
+  const { databases, schemas, objects, loadDatabases, loadSchemas, loadObjects } = props.catalog;
 
   // A new session opens its connection, its default database and schema.
   const seen = useRef(new Set<string>());
@@ -163,15 +108,10 @@ export function Explorer(props: Props) {
       }
       setExpanded((all) => new Set([...all, ...open]));
     }
-    // Forget closed sessions so they load fresh next time.
+    // Closed sessions load fresh next time.
     for (const connId of [...seen.current]) {
       if (sessions[connId]) continue;
       seen.current.delete(connId);
-      const drop = <T,>(rec: Record<string, T>) =>
-        Object.fromEntries(Object.entries(rec).filter(([k]) => k !== connId && !k.startsWith(connId + SEP)));
-      setDatabases(drop);
-      setSchemas(drop);
-      setObjects(drop);
       setExpanded((all) => new Set([...all].filter((k) => !k.split(SEP).includes(connId) || k === "c" + SEP + connId)));
     }
   }, [sessions, loadDatabases, loadObjects, loadSchemas]);
@@ -275,7 +215,7 @@ export function Explorer(props: Props) {
     };
 
     const pushObjects = (connId: string, db: string, schema: string | null, depth: number) => {
-      const key = [connId, db, schema ?? ""].join(SEP);
+      const key = objectsKey(connId, db, schema);
       const load = objects[key];
       if (statusRow(key, depth, load, () => void loadObjects(connId, db, schema))) return;
       if (load?.status !== "ok") return;
@@ -380,7 +320,7 @@ export function Explorer(props: Props) {
           pushObjects(c.id, db.name, null, 2);
           continue;
         }
-        const sKey0 = c.id + SEP + db.name;
+        const sKey0 = schemasKey(c.id, db.name);
         const schemaLoad = schemas[sKey0];
         if (statusRow(dKey, 2, schemaLoad, () => void loadSchemas(c.id, db.name))) continue;
         if (schemaLoad?.status !== "ok") continue;

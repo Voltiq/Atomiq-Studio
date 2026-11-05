@@ -1,16 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Code2, Copy, KeyRound, Link2, ListTree, Rows3, SquareTerminal } from "lucide-react";
 import { Button } from "./ui/Button";
 import { Lozenge, Spinner } from "./ui/Feedback";
-import { SqlEditor } from "./SqlEditor";
 import { TableData } from "./TableData";
 import { useServices } from "../app/services";
 import { errorText } from "../lib/api";
-import type { TableDetails } from "../lib/types";
+import type { ObjectRef, TableDetails } from "../lib/types";
 import type { OpenSession, TableSection, Tab } from "../lib/workspace";
 import { cx } from "../lib/utils";
 
 type TableTab = Extract<Tab, { kind: "table" }>;
+
+const SqlEditor = lazy(() => import("./SqlEditor").then((m) => ({ default: m.SqlEditor })));
 
 interface Props {
   tab: TableTab;
@@ -18,6 +19,7 @@ interface Props {
   pageSize: number;
   onSection: (section: TableSection) => void;
   onOpenQuery: (sql: string, database: string | null) => void;
+  onFollow: (ref: ObjectRef, where: string) => void;
 }
 
 const SECTIONS: { id: TableSection; label: string; icon: typeof Rows3 }[] = [
@@ -26,7 +28,8 @@ const SECTIONS: { id: TableSection; label: string; icon: typeof Rows3 }[] = [
   { id: "ddl", label: "DDL", icon: Code2 },
 ];
 
-export function TableView({ tab, session, pageSize, onSection, onOpenQuery }: Props) {
+export function TableView({ tab, session, pageSize, onSection, onOpenQuery, onFollow }: Props) {
+  const [inspectorOpen, setInspectorOpen] = useState(false);
   const { client, dialect: d } = session;
   const [details, setDetails] = useState<TableDetails | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -102,6 +105,10 @@ export function TableView({ tab, session, pageSize, onSection, onOpenQuery }: Pr
           details={details}
           pageSize={pageSize}
           onOpenQuery={(sql) => onOpenQuery(sql, tab.ref.database)}
+          filter={tab.filter}
+          onFollow={onFollow}
+          inspectorOpen={inspectorOpen}
+          onInspectorOpen={setInspectorOpen}
         />
       ) : tab.section === "structure" ? (
         <StructureView details={details} />
@@ -283,7 +290,9 @@ function DdlView({ session, details }: { session: OpenSession; details: TableDet
           Copy
         </Button>
       </div>
-      <SqlEditor value={ddl} readOnly dialect={d} className="sql-editor ddl-editor" />
+      <Suspense fallback={<div className="view-loading"><Spinner size={20} /></div>}>
+        <SqlEditor value={ddl} readOnly dialect={d} className="sql-editor ddl-editor" />
+      </Suspense>
     </div>
   );
 }

@@ -7,6 +7,7 @@ import "./styles/tokens.css";
 import "./styles/components.css";
 import "./styles/forms.css";
 import "./styles/app.css";
+import "./styles/panels.css";
 
 async function start() {
   // In a plain browser there is no Rust side; a SQLite-in-WASM stand-in lets the UI be worked on.

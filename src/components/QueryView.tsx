@@ -1,9 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { format as formatSql } from "sql-formatter";
+import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import {
   CircleAlert,
   CircleCheck,
+  ClipboardCopy,
+  Copy,
   Database,
+  Download,
+  FolderOpen,
+  History,
+  PanelRight,
+  Save,
   ListChecks,
   Play,
   PlayCircle,
@@ -12,17 +19,22 @@ import {
   Check,
   WandSparkles,
 } from "lucide-react";
-import { Button } from "./ui/Button";
+import { Button, IconButton } from "./ui/Button";
 import { Lozenge } from "./ui/Feedback";
 import { SqlEditor, type EditorApi } from "./SqlEditor";
-import { DataGrid } from "./DataGrid";
+import { DataGrid, type Cell } from "./DataGrid";
+import { ValueEditor } from "./ValueEditor";
+import { ExportDialog } from "./ExportDialog";
+import { HistoryDialog } from "./HistoryDialog";
 import { useServices } from "../app/services";
 import { api, errorText } from "../lib/api";
 import { isDestructive, splitStatements, statementAt, summarize, type StatementSpan } from "../lib/sql";
 import { addHistory, newId } from "../lib/storage";
 import type { Settings, StatementResult } from "../lib/types";
 import type { OpenSession, Tab } from "../lib/workspace";
-import { SQLITE_MAIN } from "../lib/workspace";
+import { connectionLabel, fileName, SQLITE_MAIN } from "../lib/workspace";
+import { COPY_FORMATS, copyRows } from "../lib/copyAs";
+import { cellText } from "../lib/client";
 import { formatCount, formatDuration, plural } from "../lib/format";
 import { clamp, cx, MOD } from "../lib/utils";
 
@@ -41,11 +53,13 @@ interface Props {
   session: OpenSession;
   settings: Settings;
   onChange: (patch: Partial<QueryTab>) => void;
+  onOpenFile: () => void;
+  onNewTab: (sql: string, database: string | null) => void;
 }
 
 let logId = 1;
 
-export function QueryView({ tab, session, settings, onChange }: Props) {
+export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewTab }: Props) {
   const { client, dialect: d, connection } = session;
   const services = useServices();
   const editor = useRef<EditorApi | null>(null);
@@ -58,6 +72,10 @@ export function QueryView({ tab, session, settings, onChange }: Props) {
   const [databases, setDatabases] = useState<string[]>([]);
   const [schema, setSchema] = useState<Record<string, string[]>>({});
   const [split, setSplit] = useState(0.46);
+  const [showHistory, setShowHistory] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [inspector, setInspector] = useState(false);
+  const [cell, setCell] = useState<Cell | null>(null);
   const body = useRef<HTMLDivElement>(null);
 
   const database = d.hasDatabases ? tab.database : SQLITE_MAIN;
@@ -187,7 +205,27 @@ export function QueryView({ tab, session, settings, onChange }: Props) {
     }
   }
 
-  function format() {
+  async function save(as = false) {
+    let path = as ? null : (tab.path ?? null);
+    if (!path) {
+      const picked = await saveDialog({
+        defaultPath: tab.path ?? `${tab.title.replace(/[\\/:*?"<>|]/g, "_")}.sql`,
+        filters: [{ name: "SQL", extensions: ["sql"] }],
+      });
+      if (typeof picked !== "string") return;
+      path = picked;
+    }
+    const text = editor.current?.getText() ?? tab.sql;
+    try {
+      await api.writeTextFile(path, text);
+      onChange({ path, title: fileName(path), savedSql: text, sql: text });
+    } catch (e) {
+      services.toast({ appearance: "error", title: "The file couldn't be saved", description: errorText(e) });
+    }
+  }
+
+  async function format() {
+    const { format: formatSql } = await import("sql-formatter");
     try {
       const formatted = formatSql(editor.current?.getText() ?? tab.sql, {
         language: d.formatterLanguage,
@@ -217,7 +255,20 @@ export function QueryView({ tab, session, settings, onChange }: Props) {
   const sets = useMemo(() => results.map((r, i) => ({ r, i })).filter(({ r }) => r.hasRows), [results]);
 
   return (
-    <section className="query-view" aria-label={tab.title}>
+    <section
+      className="query-view"
+      aria-label={tab.title}
+      onKeyDown={(e) => {
+        const mod = e.ctrlKey || e.metaKey;
+        if (mod && e.shiftKey && e.key.toLowerCase() === "s") {
+          e.preventDefault();
+          void save(true);
+        } else if (mod && !e.shiftKey && e.key.toLowerCase() === "h") {
+          e.preventDefault();
+          setShowHistory(true);
+        }
+      }}
+    >
       <div className="query-toolbar">
         <Button
           appearance="primary"
@@ -251,9 +302,18 @@ export function QueryView({ tab, session, settings, onChange }: Props) {
           </Button>
         )}
         <span className="toolbar-divider" />
-        <Button appearance="subtle" spacing="compact" iconBefore={WandSparkles} onClick={format} shortcut="Shift+Alt+F">
+        <Button appearance="subtle" spacing="compact" iconBefore={WandSparkles} onClick={() => void format()} shortcut="Shift+Alt+F">
           Format
         </Button>
+        <IconButton icon={History} label="History" shortcut={`${MOD}+H`} spacing="compact" onClick={() => setShowHistory(true)} />
+        <IconButton icon={FolderOpen} label="Open SQL file" shortcut={`${MOD}+O`} spacing="compact" onClick={onOpenFile} />
+        <IconButton
+          icon={Save}
+          label={tab.path ? `Save ${fileName(tab.path)}` : "Save as .sql file"}
+          shortcut={`${MOD}+S`}
+          spacing="compact"
+          onClick={() => void save()}
+        />
         {d.hasDatabases && (
           <label className="db-select">
             <Database size={14} aria-hidden="true" />
@@ -299,7 +359,8 @@ export function QueryView({ tab, session, settings, onChange }: Props) {
             uppercaseKeywords={settings.uppercaseKeywords}
             placeholder={`Write SQL here. ${MOD}+Enter runs the statement at the cursor.`}
             onRun={(mode) => void run(mode)}
-            onFormat={format}
+            onFormat={() => void format()}
+            onSave={() => void save()}
             onReady={(a) => {
               editor.current = a;
             }}
@@ -337,16 +398,76 @@ export function QueryView({ tab, session, settings, onChange }: Props) {
               <span className="results-meta">
                 {current.truncated && <Lozenge appearance="warning">first {formatCount(current.rows.length)} rows</Lozenge>}
                 <span>{formatDuration(current.durationMs)}</span>
+                <IconButton
+                  icon={Copy}
+                  label="Copy results"
+                  spacing="compact"
+                  onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    services.openMenu({
+                      x: r.left,
+                      y: r.bottom + 4,
+                      items: COPY_FORMATS.map((f) => ({
+                        label: f.label,
+                        icon: ClipboardCopy,
+                        onSelect: () => void navigator.clipboard.writeText(copyRows(f.id, current.columns, current.rows, { dialect: d })),
+                      })),
+                    });
+                  }}
+                />
+                <IconButton icon={Download} label="Export results…" spacing="compact" onClick={() => setExporting(true)} />
+                <IconButton
+                  icon={PanelRight}
+                  label={inspector ? "Hide value panel" : "Show value panel"}
+                  selected={inspector}
+                  spacing="compact"
+                  onClick={() => setInspector(!inspector)}
+                />
               </span>
             )}
           </div>
           {current ? (
-            <DataGrid
-              key={active}
-              columns={current.columns.map((c) => ({ name: c.name, typeName: c.typeName, kind: c.kind }))}
-              rows={current.rows}
-              empty={<span>No rows</span>}
-            />
+            <div className="results-body">
+              <DataGrid
+                key={active}
+                columns={current.columns.map((c) => ({ name: c.name, typeName: c.typeName, kind: c.kind }))}
+                rows={current.rows}
+                empty={<span>No rows</span>}
+                onActiveChange={setCell}
+                onInspect={() => setInspector(true)}
+                onCellMenu={(e, at, rows) => {
+                  e.preventDefault();
+                  const data = rows.map((r) => current.rows[r]);
+                  services.openMenu({
+                    x: e.clientX,
+                    y: e.clientY,
+                    items: [
+                      {
+                        label: "Copy value",
+                        icon: Copy,
+                        shortcut: "Ctrl+C",
+                        onSelect: () => void navigator.clipboard.writeText(cellText(current.rows[at.row][at.col]) ?? ""),
+                      },
+                      ...COPY_FORMATS.map((f) => ({
+                        label: rows.length > 1 ? f.label.replace("Copy as", `Copy ${rows.length} rows as`) : f.label,
+                        icon: ClipboardCopy,
+                        onSelect: () => void navigator.clipboard.writeText(copyRows(f.id, current.columns, data, { dialect: d })),
+                      })),
+                      { type: "separator" as const },
+                      { label: "Show whole value", icon: PanelRight, shortcut: "Shift+Enter", onSelect: () => setInspector(true) },
+                    ],
+                  });
+                }}
+              />
+              {inspector && (
+                <ValueEditor
+                  column={cell && current.columns[cell.col] ? current.columns[cell.col] : null}
+                  value={cell && current.rows[cell.row] ? current.rows[cell.row][cell.col] : undefined}
+                  editable={false}
+                  onClose={() => setInspector(false)}
+                />
+              )}
+            </div>
           ) : (
             <div className="log" role="log">
               {log.length === 0 ? (
@@ -369,6 +490,35 @@ export function QueryView({ tab, session, settings, onChange }: Props) {
           )}
         </div>
       </div>
+      {showHistory && (
+        <HistoryDialog
+          connectionId={connection.id}
+          connectionName={connectionLabel(connection)}
+          onClose={() => setShowHistory(false)}
+          onPick={(entry, how) => {
+            setShowHistory(false);
+            if (how === "tab") onNewTab(entry.sql, entry.database);
+            else if (how === "insert") editor.current?.insert(entry.sql);
+            else {
+              editor.current?.replaceAll(entry.sql);
+              editor.current?.focus();
+            }
+          }}
+        />
+      )}
+      {exporting && current && (
+        <ExportDialog
+          session={session}
+          onClose={() => setExporting(false)}
+          source={{
+            label: "query results",
+            baseName: tab.path ? fileName(tab.path).replace(/\.sql$/i, "") : "results",
+            database,
+            table: d.quote("results"),
+            choices: [{ id: "query", label: "Every row the statement returns", sql: spansRef.current[current.index]?.text ?? "" }],
+          }}
+        />
+      )}
     </section>
   );
 }

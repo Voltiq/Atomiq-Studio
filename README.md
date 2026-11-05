@@ -26,7 +26,9 @@ with a porcelain light twin, one violet accent, Geist and Geist Mono, and depth 
 - Explorer tree of databases, schemas, tables and views with filter and keyboard control
 - Virtualised data grid with sorting, `WHERE` filters, paging, resizable columns and copy as TSV
 - Staged editing — edit, add, delete and set NULL — then **Commit atomically** (`Ctrl+S`) or review the SQL first
-- Structure (columns, indexes, foreign keys) and DDL views
+- Structure (columns, indexes, foreign keys) and DDL views; follow foreign keys from any cell
+- Command palette (`Ctrl+P`), value panel with JSON and hex views, export to CSV / TSV / JSON / SQL, copy rows
+  as JSON / Markdown / INSERT, query history, `.sql` files, and tabs restored on the next start
 - SQL editor with dialect highlighting, autocomplete, run-at-cursor, formatting, result tabs, a message log,
   cancel, and open-transaction Commit / Roll back
 - Confirmation before destructive statements
