@@ -114,6 +114,47 @@ export interface MsDatabaseRow {
   /** As it is on the server; null for a new mapping. */
   original: MsDatabaseUser | null;
   removed: boolean;
+  /** Permissions on schemas and objects, once they've been loaded. */
+  objects: MsObjectGrant[] | null;
+}
+
+/** The permissions the editor shows, per kind of object. */
+export const OBJECT_PERMISSIONS = ["SELECT", "INSERT", "UPDATE", "DELETE", "EXECUTE"] as const;
+export type ObjectPermission = (typeof OBJECT_PERMISSIONS)[number];
+
+export type MsObjectKind = "schema" | "table" | "view" | "procedure" | "function" | "table function";
+
+/** Which permissions apply to each kind. */
+export const PERMISSIONS_FOR: Record<MsObjectKind, ObjectPermission[]> = {
+  schema: ["SELECT", "INSERT", "UPDATE", "DELETE", "EXECUTE"],
+  table: ["SELECT", "INSERT", "UPDATE", "DELETE"],
+  view: ["SELECT", "INSERT", "UPDATE", "DELETE"],
+  procedure: ["EXECUTE"],
+  function: ["EXECUTE"],
+  "table function": ["SELECT"],
+};
+
+/** G: granted, W: granted with grant option, D: denied. */
+export type GrantState = "G" | "W" | "D";
+
+export interface MsObjectGrant {
+  key: string;
+  kind: MsObjectKind;
+  schema: string;
+  /** Empty for a schema. */
+  name: string;
+  /** The editor's permissions as they should be. */
+  perms: Partial<Record<ObjectPermission, GrantState>>;
+  original: Partial<Record<ObjectPermission, GrantState>>;
+  /** Other permissions held here (ALTER, CONTROL, column grants…), kept as they are. */
+  other: string[];
+}
+
+const OBJECT_KIND: Record<string, MsObjectKind> = { U: "table", V: "view", P: "procedure", FN: "function", IF: "table function", TF: "table function" };
+
+/** SCHEMA::[s] or OBJECT::[s].[o], for GRANT / DENY / REVOKE. */
+export function securable(x: { kind: MsObjectKind; schema: string; name: string }): string {
+  return x.kind === "schema" ? `SCHEMA::${qi(x.schema)}` : `OBJECT::${qi(x.schema)}.${qi(x.name)}`;
 }
 
 export interface MsLoginDesign {
@@ -299,7 +340,15 @@ export function mssqlAccounts() {
 
   function design(d: MsLoginDetails | null, kind: LoginKind = "sql"): MsLoginDesign {
     const rows = (d?.databases ?? []).map(
-      (u): MsDatabaseRow => ({ key: newKey(), database: u.database, user: u.user, roles: [...u.roles], original: u, removed: false }),
+      (u): MsDatabaseRow => ({
+        key: newKey(),
+        database: u.database,
+        user: u.user,
+        roles: [...u.roles],
+        original: u,
+        removed: false,
+        objects: null,
+      }),
     );
     if (!d) {
       return {
@@ -339,7 +388,81 @@ export function mssqlAccounts() {
   /** A new database user for the login, named like it (without the domain for Windows accounts). */
   function newDatabaseRow(dz: MsLoginDesign, database: string): MsDatabaseRow {
     const base = dz.name.trim();
-    return { key: newKey(), database, user: base, roles: ["db_datareader"], original: null, removed: false };
+    return { key: newKey(), database, user: base, roles: ["db_datareader"], original: null, removed: false, objects: null };
+  }
+
+  /**
+   * Schemas, tables, views, procedures and functions in one database, with what
+   * `user` may do on each. `user` is null for a user that doesn't exist yet.
+   */
+  async function objects(r: Runner, database: string, user: string | null): Promise<MsObjectGrant[]> {
+    const who = user == null ? "NULL" : `USER_ID(${lit(user)})`;
+    const [schemas, objs, perms] = await Promise.all([
+      r.rows(
+        "SELECT name FROM sys.schemas WHERE schema_id < 16384 AND name NOT IN ('sys', 'INFORMATION_SCHEMA', 'guest') ORDER BY name",
+        database,
+      ),
+      r.rows(
+        `SELECT SCHEMA_NAME(o.schema_id) AS sch, o.name, RTRIM(o.type) AS type FROM sys.objects o
+         WHERE o.type IN ('U', 'V', 'P', 'FN', 'IF', 'TF') AND o.is_ms_shipped = 0 ORDER BY 1, 2`,
+        database,
+      ),
+      r.rows(
+        `SELECT p.class, CASE p.class WHEN 3 THEN SCHEMA_NAME(p.major_id) ELSE OBJECT_SCHEMA_NAME(p.major_id) END AS sch,
+           CASE p.class WHEN 1 THEN OBJECT_NAME(p.major_id) ELSE N'' END AS name,
+           p.minor_id AS col, p.permission_name AS perm, p.state
+         FROM sys.database_permissions p WHERE p.grantee_principal_id = ${who} AND p.class IN (1, 3)`,
+        database,
+      ),
+    ]);
+    const items: MsObjectGrant[] = [
+      ...schemas.map((s): MsObjectGrant => ({ key: newKey(), kind: "schema", schema: s.name ?? "", name: "", perms: {}, original: {}, other: [] })),
+      ...objs.map(
+        (o): MsObjectGrant => ({
+          key: newKey(),
+          kind: OBJECT_KIND[o.type ?? ""] ?? "table",
+          schema: o.sch ?? "",
+          name: o.name ?? "",
+          perms: {},
+          original: {},
+          other: [],
+        }),
+      ),
+    ];
+    const byName = new Map(items.map((x) => [`${x.schema}\u0001${x.name}`, x]));
+    for (const p of perms) {
+      const item = byName.get(`${p.sch ?? ""}\u0001${p.name ?? ""}`);
+      if (!item) continue;
+      const perm = (p.perm ?? "") as ObjectPermission;
+      const state = (p.state ?? "").trim() as GrantState;
+      const shown = (PERMISSIONS_FOR[item.kind] as string[]).includes(perm) && Number(p.col ?? 0) === 0;
+      if (shown && (state === "G" || state === "W" || state === "D")) {
+        item.perms[perm] = state;
+        item.original[perm] = state;
+      } else {
+        const label = `${state === "D" ? "DENY " : ""}${p.perm}${Number(p.col ?? 0) ? " on columns" : ""}`;
+        if (!item.other.includes(label)) item.other.push(label);
+      }
+    }
+    return items;
+  }
+
+  /** GRANT / DENY / REVOKE statements that turn `original` into `perms`, for one database user. */
+  function objectStatements(x: MsObjectGrant, user: string): string[] {
+    const out: string[] = [];
+    const on = securable(x);
+    for (const perm of PERMISSIONS_FOR[x.kind]) {
+      const before = x.original[perm];
+      const after = x.perms[perm];
+      const same = before === after || (after === "G" && before === "W");
+      if (same) continue;
+      // A permission that could be passed on (WITH GRANT OPTION) is taken back with CASCADE.
+      const cascade = before === "W" ? " CASCADE" : "";
+      if (!after) out.push(`REVOKE ${perm} ON ${on} FROM ${user}${cascade}`);
+      else if (after === "D") out.push(`DENY ${perm} ON ${on} TO ${user}${cascade}`);
+      else out.push(`GRANT ${perm} ON ${on} TO ${user}`);
+    }
+    return out;
   }
 
   function validate(dz: MsLoginDesign): string[] {
@@ -365,8 +488,11 @@ export function mssqlAccounts() {
     return problems;
   }
 
-  /** The login as SQL, for the SQL button. Passwords can't be read back. */
-  function script(d: MsLoginDetails): string {
+  /**
+   * The login as SQL, for the SQL button. Passwords can't be read back.
+   * `grants`: permissions on schemas and objects, by database, where they were loaded.
+   */
+  function script(d: MsLoginDetails, grants: Record<string, MsObjectGrant[]> = {}): string {
     const out: string[] = [];
     const login = qi(d.name);
     if (d.kind === "role") {
@@ -390,6 +516,13 @@ export function mssqlAccounts() {
       out.push(`USE ${qi(u.database)}`);
       if (u.user !== "dbo") out.push(`CREATE USER ${qi(u.user)} FOR LOGIN ${login}`);
       for (const r of u.roles) out.push(`ALTER ROLE ${qi(r)} ADD MEMBER ${qi(u.user)}`);
+      for (const x of grants[u.database] ?? []) {
+        for (const perm of PERMISSIONS_FOR[x.kind]) {
+          const state = x.original[perm];
+          if (state === "D") out.push(`DENY ${perm} ON ${securable(x)} TO ${qi(u.user)}`);
+          else if (state) out.push(`GRANT ${perm} ON ${securable(x)} TO ${qi(u.user)}${state === "W" ? " WITH GRANT OPTION" : ""}`);
+        }
+      }
     }
     return out.map((s) => `${s};`).join("\n\n");
   }
@@ -465,11 +598,13 @@ export function mssqlAccounts() {
       if (!u) {
         run(`CREATE USER ${user} FOR LOGIN ${login}`);
         for (const r of row.roles) run(`ALTER ROLE ${qi(r)} ADD MEMBER ${user}`);
-        continue;
+      } else {
+        if (u.user !== "dbo" && row.user.trim() !== u.user) run(`ALTER USER ${qi(u.user)} WITH NAME = ${user}`);
+        for (const r of u.roles) if (!row.roles.includes(r)) run(`ALTER ROLE ${qi(r)} DROP MEMBER ${user}`);
+        for (const r of row.roles) if (!u.roles.includes(r)) run(`ALTER ROLE ${qi(r)} ADD MEMBER ${user}`);
       }
-      if (u.user !== "dbo" && row.user.trim() !== u.user) run(`ALTER USER ${qi(u.user)} WITH NAME = ${user}`);
-      for (const r of u.roles) if (!row.roles.includes(r)) run(`ALTER ROLE ${qi(r)} DROP MEMBER ${user}`);
-      for (const r of row.roles) if (!u.roles.includes(r)) run(`ALTER ROLE ${qi(r)} ADD MEMBER ${user}`);
+      if (u?.user === "dbo") continue;
+      for (const x of row.objects ?? []) for (const stmt of objectStatements(x, user)) run(stmt);
     }
 
     p.display = shown;
@@ -519,7 +654,7 @@ IF @drop IS NOT NULL EXEC(@drop)`,
     dropStatements,
   };
 
-  return { ...api, catalog, details, design, newDatabaseRow, validate, plan, script };
+  return { ...api, catalog, details, design, newDatabaseRow, objects, objectStatements, validate, plan, script };
 }
 
 export type MssqlAccounts = ReturnType<typeof mssqlAccounts>;

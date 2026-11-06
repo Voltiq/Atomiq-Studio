@@ -137,6 +137,41 @@ describe("SQL Server logins", () => {
     ]);
   });
 
+  it("grants, denies and revokes on tables and schemas", () => {
+    const dz = api.design(anna());
+    dz.databases[0].objects = [
+      { key: "s", kind: "schema", schema: "sales", name: "", perms: { SELECT: "G" }, original: {}, other: [] },
+      // Was granted WITH GRANT OPTION: taking it back needs CASCADE.
+      { key: "t", kind: "table", schema: "dbo", name: "orders", perms: { INSERT: "D" }, original: { SELECT: "W", INSERT: "G" }, other: ["ALTER"] },
+      { key: "p", kind: "procedure", schema: "dbo", name: "top_customers", perms: { EXECUTE: "G" }, original: { EXECUTE: "D" }, other: [] },
+      // Unchanged: nothing to do.
+      { key: "v", kind: "view", schema: "dbo", name: "v", perms: { SELECT: "G" }, original: { SELECT: "W" }, other: [] },
+    ];
+    expect(api.plan(dz, cat).statements).toEqual([
+      "EXEC [shop].sys.sp_executesql N'GRANT SELECT ON SCHEMA::[sales] TO [anna]'",
+      "EXEC [shop].sys.sp_executesql N'REVOKE SELECT ON OBJECT::[dbo].[orders] FROM [anna] CASCADE'",
+      "EXEC [shop].sys.sp_executesql N'DENY INSERT ON OBJECT::[dbo].[orders] TO [anna]'",
+      "EXEC [shop].sys.sp_executesql N'GRANT EXECUTE ON OBJECT::[dbo].[top_customers] TO [anna]'",
+    ]);
+  });
+
+  it("grants to a new database user after creating it, and lists grants in its SQL", () => {
+    const dz = api.design(anna());
+    const row = api.newDatabaseRow(dz, "hr");
+    row.roles = [];
+    row.objects = [{ key: "t", kind: "table", schema: "dbo", name: "staff", perms: { SELECT: "G" }, original: {}, other: [] }];
+    dz.databases.push(row);
+    expect(api.plan(dz, cat).statements).toEqual([
+      "EXEC [hr].sys.sp_executesql N'CREATE USER [anna] FOR LOGIN [anna]'",
+      "EXEC [hr].sys.sp_executesql N'GRANT SELECT ON OBJECT::[dbo].[staff] TO [anna]'",
+    ]);
+    const sql = api.script(anna(), {
+      shop: [{ key: "t", kind: "table", schema: "dbo", name: "o'rders", perms: {}, original: { SELECT: "W", DELETE: "D" }, other: [] }],
+    });
+    expect(sql).toContain("GRANT SELECT ON OBJECT::[dbo].[o'rders] TO [anna] WITH GRANT OPTION;");
+    expect(sql).toContain("DENY DELETE ON OBJECT::[dbo].[o'rders] TO [anna];");
+  });
+
   it("knows Windows' own accounts in any language", () => {
     expect(isSystem("NT AUTHORITY\\SYSTEM", false)).toBe(true);
     expect(isSystem("NT-AUTORITÄT\\SYSTEM", false)).toBe(true);

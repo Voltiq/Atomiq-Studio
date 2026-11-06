@@ -324,12 +324,16 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
       `##MS_…##` ones and your own); server permissions (VIEW SERVER STATE, CONTROL SERVER…; denies are kept)
     - per database: the user the login maps to and its database roles; changes there run through
       `EXEC [db].sys.sp_executesql`, so the connection never switches database; owners show as dbo
+    - per database user, "Tables and schemas": every schema, table, view, procedure and function with
+      SELECT / INSERT / UPDATE / DELETE / EXECUTE as it applies; each cell cycles not set → granted → denied, and
+      becomes GRANT / DENY / REVOKE (CASCADE where it was granted WITH GRANT OPTION); other permissions
+      (ALTER, column grants…) are shown and kept; loaded when opened, filterable, first 300 rows drawn
     - every change is reviewed as SQL and applied in one transaction; deleting a login drops its database users
       first so none are left orphaned; the SQL button writes the login out without its password
     - warns about sysadmin / securityadmin, about SQL logins on a Windows-only server, and about disabling or
       demoting the login you're signed in with; `sa`'s roles are locked (SQL Server refuses them)
-    - `mssql.test.ts` in accounts; created, changed and deleted a login in the desktop app (and checked on the
-      server that its database user was gone)
+    - `mssql.test.ts` in accounts; created, changed and deleted logins in the desktop app, including schema and
+      object grants and a deny, and checked `sys.database_permissions` on the server after each step
   - Stop ends the statement with `KILL` from a second connection (SQL Server has no other way), so the tab
     reconnects; Activity offers only "Disconnect session" for the same reason
   - imports from DBeaver (incl. its Windows sign-in models) and HeidiSQL (`host,port`, named instances noted)
@@ -347,8 +351,7 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
 - [ ] Try the import against real DBeaver and HeidiSQL installs; HeidiSQL's newer network types (e.g. its
       ProxySQL / RDS variants) are guessed from its source
 - [ ] More engines: ClickHouse, libSQL / Turso (each needs a server to test against)
-- [ ] SQL Server: permissions on single tables and schemas (the Logins page does server and database roles);
-      named instances need their port (SQL Browser isn't asked);
+- [ ] SQL Server: column-level permissions are shown but not edited; named instances need their port (SQL Browser isn't asked);
       read-only can't be enforced (no read-only session), so the app only stops its own edits; client
       certificates don't apply; `IF … ELSE` without `BEGIN … END` and without variables is split at its `;`
 - [ ] DuckDB: "New database" attaches an in-memory database and "Delete database" detaches (the wording still

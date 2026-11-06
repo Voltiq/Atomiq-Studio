@@ -20,7 +20,20 @@ import {
   type MyCatalog,
 } from "../lib/accounts/mysql";
 import { DATABASE_PRIVILEGES, PREDEFINED_ROLES, ROLE_ATTRIBUTES, type PgCatalog, type PgRoleDesign } from "../lib/accounts/postgres";
-import { DATABASE_ROLES, SERVER_PERMISSIONS, SERVER_ROLES, type LoginKind, type MsCatalog, type MsLoginDesign } from "../lib/accounts/mssql";
+import {
+  DATABASE_ROLES,
+  OBJECT_PERMISSIONS,
+  PERMISSIONS_FOR,
+  SERVER_PERMISSIONS,
+  SERVER_ROLES,
+  type GrantState,
+  type LoginKind,
+  type MsCatalog,
+  type MsDatabaseRow,
+  type MsLoginDesign,
+  type MsObjectGrant,
+  type ObjectPermission,
+} from "../lib/accounts/mssql";
 import type { OpenSession } from "../lib/workspace";
 import { plural } from "../lib/format";
 import { cx } from "../lib/utils";
@@ -1166,7 +1179,15 @@ function MsEditor({
             {o ? o.name : KIND_TITLE[dz.kind]}
             {o && <Lozenge appearance="default">{KIND_BADGE[o.kind]}</Lozenge>}
             <span className="toolbar-spacer" />
-            {o && <SqlButton load={async () => api.script(o)} />}
+            {o && (
+              <SqlButton
+                load={async () => {
+                  const users = o.databases.filter((u) => u.user !== "dbo");
+                  const lists = await Promise.all(users.map((u) => api.objects(client, u.database, u.user)));
+                  return api.script(o, Object.fromEntries(users.map((u, i) => [u.database, lists[i]])));
+                }}
+              />
+            )}
             {onDelete && !readOnly && (
               <Button spacing="compact" appearance="subtle" iconBefore={Trash2} onClick={onDelete}>
                 Delete
@@ -1406,11 +1427,20 @@ function MsEditor({
                         ))}
                       </div>
                     )}
+                    {!row.removed && !owner && (
+                      <MsObjectGrants
+                        session={session}
+                        row={row}
+                        readOnly={readOnly}
+                        onObjects={(objects) =>
+                          setDz((prev) => prev && { ...prev, databases: prev.databases.map((x) => (x.key === row.key ? { ...x, objects } : x)) })
+                        }
+                      />
+                    )}
                   </div>
                 );
               })
             )}
-            <p className="dz-hint users-hint">Permissions on single tables and schemas: grant them in SQL for now.</p>
           </section>
         )}
       </div>
@@ -1418,6 +1448,167 @@ function MsEditor({
         <EditorBar problems={problems} pending={plan?.statements.length ?? 0} onReview={() => plan && open(plan, dz.name.trim())} />
       )}
       {dialog}
+    </div>
+  );
+}
+
+/** Most rows drawn at once; the filter narrows the rest down. */
+const OBJECT_ROWS = 300;
+
+const GRANT_LABEL: Record<GrantState, string> = { G: "granted", W: "granted, and can grant it on", D: "denied" };
+
+/**
+ * Permissions on schemas, tables, views, procedures and functions for one
+ * database user. Loaded when first opened; each cell cycles through not set,
+ * granted and denied.
+ */
+function MsObjectGrants({
+  session,
+  row,
+  readOnly,
+  onObjects,
+}: {
+  session: OpenSession;
+  row: MsDatabaseRow;
+  readOnly: boolean;
+  onObjects: (objects: MsObjectGrant[]) => void;
+}) {
+  const api = mssqlAccountsFor();
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState("");
+  const [onlySet, setOnlySet] = useState(false);
+  const items = row.objects;
+  const granted = (items ?? []).filter((x) => Object.keys(x.original).length > 0 || x.other.length > 0).length;
+
+  async function toggleOpen() {
+    const next = !open;
+    setOpen(next);
+    if (next && !items && !loading) {
+      setLoading(true);
+      setError(null);
+      try {
+        const list = await api.objects(session.client, row.database, row.original?.user ?? null);
+        onObjects(list);
+        // Start with what's already granted when there is some.
+        setOnlySet(list.some((x) => Object.keys(x.original).length > 0 || x.other.length > 0));
+      } catch (e) {
+        setError(errorText(e));
+      } finally {
+        setLoading(false);
+      }
+    }
+  }
+
+  const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = (items ?? []).filter(
+    (x) =>
+      (!onlySet || Object.keys(x.perms).length > 0 || Object.keys(x.original).length > 0 || x.other.length > 0) &&
+      words.every((w) => `${x.schema}.${x.name} ${x.kind}`.toLowerCase().includes(w)),
+  );
+
+  const cycle = (x: MsObjectGrant, perm: ObjectPermission) => {
+    const now = x.perms[perm];
+    const next: GrantState | undefined = !now ? "G" : now === "D" ? undefined : "D";
+    const perms = { ...x.perms };
+    if (next) perms[perm] = next;
+    else delete perms[perm];
+    onObjects((items ?? []).map((y) => (y.key === x.key ? { ...y, perms } : y)));
+  };
+
+  return (
+    <div className="obj-grants">
+      <div className="obj-grants-bar">
+        <Button spacing="compact" appearance="subtle" onClick={() => void toggleOpen()}>
+          {open ? "Hide tables and schemas" : "Tables and schemas"}
+        </Button>
+        {items && granted > 0 && <span className="dz-hint">{plural(granted, "object")} with permissions</span>}
+        {loading && <Spinner size={14} label="Loading objects" />}
+      </div>
+      {error && <p className="inline-error-body">{error}</p>}
+      {open && items && (
+        <>
+          <div className="obj-grants-bar">
+            <input
+              className="dz-input"
+              value={filter}
+              placeholder="Filter tables, views, procedures…"
+              aria-label={`Filter objects in ${row.database}`}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+            <label className="users-inline">
+              <input type="checkbox" checked={onlySet} onChange={(e) => setOnlySet(e.target.checked)} />
+              Only with permissions
+            </label>
+            <span className="toolbar-spacer" />
+            <span className="dz-hint">✓ granted · ✕ denied. A schema's permissions cover everything in it.</span>
+          </div>
+          {shown.length === 0 ? (
+            <p className="struct-empty">{items.length === 0 ? "This database has no tables, views or procedures yet." : "Nothing matches."}</p>
+          ) : (
+            <div className="obj-grants-scroll">
+              <table className="struct-table">
+                <thead>
+                  <tr>
+                    <th>Object</th>
+                    {OBJECT_PERMISSIONS.map((p) => (
+                      <th key={p} className="dz-check">
+                        {p}
+                      </th>
+                    ))}
+                    <th>Also</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.slice(0, OBJECT_ROWS).map((x) => (
+                    <tr key={x.key}>
+                      <td className="is-name">
+                        {x.kind === "schema" ? (
+                          <>
+                            <b>{x.schema}</b> <span className="obj-kind">schema</span>
+                          </>
+                        ) : (
+                          <>
+                            {x.schema}.{x.name} <span className="obj-kind">{x.kind}</span>
+                          </>
+                        )}
+                      </td>
+                      {OBJECT_PERMISSIONS.map((perm) => {
+                        if (!PERMISSIONS_FOR[x.kind].includes(perm)) return <td key={perm} className="dz-check" />;
+                        const state = x.perms[perm];
+                        const changed = state !== x.original[perm] && !(state === "G" && x.original[perm] === "W");
+                        const what = state ? GRANT_LABEL[state] : "not set";
+                        const target = x.kind === "schema" ? `schema ${x.schema}` : `${x.schema}.${x.name}`;
+                        return (
+                          <td key={perm} className="dz-check">
+                            <button
+                              type="button"
+                              className={cx("perm-cell", state === "D" && "is-deny", state && state !== "D" && "is-grant", changed && "is-changed")}
+                              disabled={readOnly}
+                              title={`${perm}: ${what}`}
+                              aria-label={`${perm} on ${target}: ${what}`}
+                              onClick={() => cycle(x, perm)}
+                            >
+                              {state === "D" ? "✕" : state ? "✓" : ""}
+                            </button>
+                          </td>
+                        );
+                      })}
+                      <td className="is-muted is-mono">{x.other.join(", ")}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {shown.length > OBJECT_ROWS && (
+            <p className="dz-hint">
+              Showing {OBJECT_ROWS} of {shown.length}. Filter to find the rest.
+            </p>
+          )}
+        </>
+      )}
     </div>
   );
 }
