@@ -1,13 +1,16 @@
 import type { Engine } from "../types";
+import { mssqlAccounts, type MssqlAccounts } from "./mssql";
 import { mysqlAccounts, type MysqlAccounts } from "./mysql";
 import { postgresAccounts, type PostgresAccounts } from "./postgres";
 
 const mysqlCache = new Map<string, MysqlAccounts>();
 let pgCache: PostgresAccounts | null = null;
+let msCache: MssqlAccounts | null = null;
 
 /** Account management for an engine. SQLite has no accounts. */
-export function accountsFor(engine: Engine): MysqlAccounts | PostgresAccounts | null {
-  if (engine === "sqlite" || engine === "duckdb" || engine === "mssql") return null;
+export function accountsFor(engine: Engine): MysqlAccounts | PostgresAccounts | MssqlAccounts | null {
+  if (engine === "sqlite" || engine === "duckdb") return null;
+  if (engine === "mssql") return (msCache ??= mssqlAccounts());
   if (engine === "postgres") return (pgCache ??= postgresAccounts());
   let api = mysqlCache.get(engine);
   if (!api) {
@@ -19,6 +22,10 @@ export function accountsFor(engine: Engine): MysqlAccounts | PostgresAccounts | 
 
 export function mysqlAccountsFor(engine: Engine): MysqlAccounts {
   return accountsFor(engine) as MysqlAccounts;
+}
+
+export function mssqlAccountsFor(): MssqlAccounts {
+  return accountsFor("mssql") as MssqlAccounts;
 }
 
 export function postgresAccountsFor(): PostgresAccounts {

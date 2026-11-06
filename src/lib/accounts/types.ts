@@ -2,7 +2,7 @@ import type { Runner } from "../dialects/types";
 
 /** One row in the list of accounts. */
 export interface AccountSummary {
-  /** Stable id: `'user'@'host'` for MySQL and MariaDB, the role name for Postgres. */
+  /** Stable id: `'user'@'host'` for MySQL and MariaDB, the role or login name for Postgres and SQL Server. */
   id: string;
   name: string;
   /** MySQL and MariaDB only. Empty for MariaDB roles. */
@@ -32,7 +32,7 @@ export interface AccountSummary {
 
 /** What the list view needs from each engine. */
 export interface AccountsApi {
-  family: "mysql" | "postgres";
+  family: "mysql" | "postgres" | "mssql";
   list(r: Runner): Promise<AccountSummary[]>;
   /** Statements that delete the account. */
   dropStatements(a: AccountSummary): string[];

@@ -137,7 +137,8 @@ export function mssqlDialect(): Dialect {
   /** Drops whatever default constraint a column has; its name is generated, so it's looked up. */
   function dropDefault(ref: ObjectRef, column: string): string {
     return `DECLARE @df sysname = (SELECT d.name FROM sys.default_constraints d WHERE d.parent_object_id = ${objectId(ref)} AND d.parent_column_id = COLUMNPROPERTY(${objectId(ref)}, ${lit(column)}, 'ColumnId'));
-IF @df IS NOT NULL EXEC(N'ALTER TABLE ${qualify(ref).replace(/'/g, "''")} DROP CONSTRAINT ' + QUOTENAME(@df))`;
+DECLARE @drop nvarchar(max) = N'ALTER TABLE ${qualify(ref).replace(/'/g, "''")} DROP CONSTRAINT ' + QUOTENAME(@df);
+IF @drop IS NOT NULL EXEC(@drop)`;
   }
 
   /** sp_rename takes the old name as one string: N'schema.table' or N'schema.table.column'. */
@@ -162,7 +163,7 @@ IF @df IS NOT NULL EXEC(N'ALTER TABLE ${qualify(ref).replace(/'/g, "''")} DROP C
       renameView: true,
       processes: true,
       variables: true,
-      users: false,
+      users: true,
     },
     typeGroups: [
       { label: "Numbers", types: ["int", "bigint", "smallint", "tinyint", "decimal(18,2)", "float", "real", "money"] },

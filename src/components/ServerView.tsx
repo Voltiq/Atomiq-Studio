@@ -66,7 +66,7 @@ export function ServerView({ tab, session, showSystemObjects, onSection, onNewQu
   const sections = [
     { id: "databases" as const, label: d.hasDatabases ? "Databases" : "Tables", icon: Database },
     ...(hasActivity ? [{ id: "activity" as const, label: "Activity", icon: Activity }] : []),
-    ...(d.supports.users ? [{ id: "users" as const, label: d.family === "postgres" ? "Roles" : "Users", icon: UserRound }] : []),
+    ...(d.supports.users ? [{ id: "users" as const, label: d.family === "postgres" ? "Roles" : d.family === "mssql" ? "Logins" : "Users", icon: UserRound }] : []),
     ...(d.variables ? [{ id: "settings" as const, label: "Settings", icon: Settings2 }] : []),
   ];
   const section = sections.some((x) => x.id === tab.section) ? tab.section : "databases";

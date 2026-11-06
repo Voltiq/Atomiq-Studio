@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Code2, CopyPlus, KeyRound, Lock, Plus, RefreshCw, Search, ShieldCheck, Trash2, UserRound, Users, Wand2 } from "lucide-react";
+import { Code2, CopyPlus, Database, KeyRound, Lock, MonitorSmartphone, Plus, RefreshCw, Search, ShieldCheck, Trash2, UserRound, Users, Wand2 } from "lucide-react";
 import { Button, IconButton } from "./ui/Button";
 import { Lozenge, Spinner } from "./ui/Feedback";
 import { Modal } from "./ui/Modal";
@@ -9,7 +9,7 @@ import { errorText } from "../lib/api";
 import { SqlFailure } from "../lib/client";
 import { newKey } from "../lib/dialects/common";
 import type { Plan } from "../lib/dialects/types";
-import { mysqlAccountsFor, postgresAccountsFor, type AccountSummary } from "../lib/accounts";
+import { mssqlAccountsFor, mysqlAccountsFor, postgresAccountsFor, type AccountSummary } from "../lib/accounts";
 import { generatePassword, MASK, sortAccounts } from "../lib/accounts/types";
 import {
   DATABASE_PRESETS,
@@ -20,21 +20,26 @@ import {
   type MyCatalog,
 } from "../lib/accounts/mysql";
 import { DATABASE_PRIVILEGES, PREDEFINED_ROLES, ROLE_ATTRIBUTES, type PgCatalog, type PgRoleDesign } from "../lib/accounts/postgres";
+import { DATABASE_ROLES, SERVER_PERMISSIONS, SERVER_ROLES, type LoginKind, type MsCatalog, type MsLoginDesign } from "../lib/accounts/mssql";
 import type { OpenSession } from "../lib/workspace";
 import { plural } from "../lib/format";
 import { cx } from "../lib/utils";
 
-type Selection = { kind: "existing"; account: AccountSummary } | { kind: "new"; role: boolean; copyOf?: AccountSummary } | null;
+type Selection =
+  | { kind: "existing"; account: AccountSummary }
+  | { kind: "new"; role: boolean; copyOf?: AccountSummary; login?: LoginKind }
+  | null;
 
 /**
  * Accounts and their privileges: MySQL / MariaDB users and roles, Postgres
- * roles. A list on the left, the selected account's editor on the right; every
+ * roles, SQL Server logins and server roles. A list on the left, the selected account's editor on the right; every
  * change is reviewed as SQL (passwords masked) before it runs.
  */
 export function UsersSection({ session }: { session: OpenSession }) {
   const { client, dialect: d, connection } = session;
   const services = useServices();
-  const api = d.family === "postgres" ? postgresAccountsFor() : mysqlAccountsFor(connection.engine);
+  const api =
+    d.family === "postgres" ? postgresAccountsFor() : d.family === "mssql" ? mssqlAccountsFor() : mysqlAccountsFor(connection.engine);
   const [list, setList] = useState<AccountSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // When the account may not read the user tables: what it can see of itself.
@@ -53,7 +58,7 @@ export function UsersSection({ session }: { session: OpenSession }) {
       .catch((e) => {
         const text = errorText(e);
         setError(text);
-        if (d.family !== "postgres" && /denied/i.test(text))
+        if (d.family === "mysql" && /denied/i.test(text))
           client
             .rows("SHOW GRANTS")
             .then((rows) => setOwnGrants(rows.map((r) => Object.values(r)[0] ?? "").filter(Boolean)))
@@ -160,7 +165,25 @@ export function UsersSection({ session }: { session: OpenSession }) {
           </div>
           <IconButton icon={RefreshCw} label="Reload" spacing="compact" onClick={load} />
         </div>
-        {editable && (
+        {editable && d.family === "mssql" && (
+          <div className="users-new">
+            <Button spacing="compact" iconBefore={Plus} onClick={() => setSelected({ kind: "new", role: false, login: "sql" })}>
+              Login
+            </Button>
+            <Button
+              spacing="compact"
+              appearance="subtle"
+              iconBefore={MonitorSmartphone}
+              onClick={() => setSelected({ kind: "new", role: false, login: "windows" })}
+            >
+              Windows
+            </Button>
+            <Button spacing="compact" appearance="subtle" iconBefore={Users} onClick={() => setSelected({ kind: "new", role: true, login: "role" })}>
+              Role
+            </Button>
+          </div>
+        )}
+        {editable && d.family !== "mssql" && (
           <div className="users-new">
             <Button spacing="compact" iconBefore={Plus} onClick={() => setSelected({ kind: "new", role: false })}>
               {d.family === "postgres" ? "Login role" : "User"}
@@ -210,6 +233,20 @@ export function UsersSection({ session }: { session: OpenSession }) {
             <p>Choose an account to see and change what it can do.</p>
             <p className="is-muted">{plural(list.filter((a) => !a.system).length, "account")} on this server.</p>
           </div>
+        ) : d.family === "mssql" ? (
+          <MsEditor
+            key={current.kind === "existing" ? current.account.id : `new-${current.login ?? "sql"}`}
+            session={session}
+            account={current.kind === "existing" ? current.account : null}
+            newKind={current.kind === "new" ? (current.login ?? "sql") : "sql"}
+            readOnly={!editable || (current.kind === "existing" && current.account.system)}
+            onDelete={current.kind === "existing" ? () => void remove(current.account) : undefined}
+            onSaved={(name) => {
+              load();
+              setSelected(null);
+              services.toast({ appearance: "success", title: `Saved ${name}` });
+            }}
+          />
         ) : d.family === "postgres" ? (
           <PgEditor
             key={current.kind === "existing" ? current.account.id : `new-${current.role}`}
@@ -1031,6 +1068,355 @@ function PgEditor({
         )}
       </div>
       {!readOnly && <EditorBar problems={problems} pending={plan?.statements.length ?? 0} onReview={() => plan && open(plan, dz.name)} />}
+      {dialog}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// SQL Server
+// ---------------------------------------------------------------------------
+
+const KIND_TITLE: Record<LoginKind, string> = {
+  sql: "New SQL login",
+  windows: "New Windows login",
+  group: "New Windows group",
+  role: "New server role",
+};
+const KIND_BADGE: Record<LoginKind, string> = { sql: "SQL login", windows: "Windows login", group: "Windows group", role: "server role" };
+
+function MsEditor({
+  session,
+  account,
+  newKind,
+  readOnly,
+  onDelete,
+  onSaved,
+}: {
+  session: OpenSession;
+  account: AccountSummary | null;
+  newKind: LoginKind;
+  readOnly: boolean;
+  onDelete?: () => void;
+  onSaved: (name: string) => void;
+}) {
+  const { client } = session;
+  const api = mssqlAccountsFor();
+  const [cat, setCat] = useState<MsCatalog | null>(null);
+  const [initial, setInitial] = useState("");
+  const [dz, setDz] = useState<MsLoginDesign | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [newDb, setNewDb] = useState("");
+  const { open, dialog } = useApply(session, onSaved);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const c = await api.catalog(client);
+      const details = account ? await api.details(client, account.name) : null;
+      const design = api.design(details, newKind);
+      if (!alive) return;
+      setCat(c);
+      setDz(design);
+      setInitial(JSON.stringify(design));
+    })().catch((e) => alive && setError(errorText(e)));
+    return () => {
+      alive = false;
+    };
+  }, [account, api, client, newKind]);
+
+  if (error) return <p className="inline-error-body users-pad">{error}</p>;
+  if (!dz || !cat)
+    return (
+      <div className="view-loading">
+        <Spinner size={20} />
+      </div>
+    );
+
+  const set = (patch: Partial<MsLoginDesign>) => setDz({ ...dz, ...patch });
+  const problems = api.validate(dz);
+  const changed = JSON.stringify(dz) !== initial;
+  let plan: Plan | null = null;
+  if (!problems.length && changed) {
+    try {
+      plan = api.plan(dz, cat);
+    } catch {
+      plan = null;
+    }
+  }
+  const o = dz.original;
+  const isRole = dz.kind === "role";
+  const isSql = dz.kind === "sql";
+  const windows = dz.kind === "windows" || dz.kind === "group";
+  const roles = cat.serverRoles.filter((r) => r.name !== dz.name.trim());
+  const fixed = roles.filter((r) => r.fixed && !r.name.startsWith("##"));
+  // SQL Server 2022's granular roles, ##MS_ServerStateReader## and the like.
+  const granular = roles.filter((r) => r.fixed && r.name.startsWith("##"));
+  const custom = roles.filter((r) => !r.fixed);
+  const freeDbs = cat.databases.filter((x) => !dz.databases.some((r) => r.database === x.name));
+  // sa is always sysadmin; SQL Server won't add it to or remove it from any role.
+  const rolesLocked = readOnly || o?.name.toLowerCase() === "sa";
+
+  return (
+    <div className="designer">
+      <div className="designer-scroll users-scroll">
+        <section className="struct-card dz-card">
+          <h2 className="struct-title">
+            {isRole ? <Users size={14} aria-hidden="true" /> : <UserRound size={14} aria-hidden="true" />}
+            {o ? o.name : KIND_TITLE[dz.kind]}
+            {o && <Lozenge appearance="default">{KIND_BADGE[o.kind]}</Lozenge>}
+            <span className="toolbar-spacer" />
+            {o && <SqlButton load={async () => api.script(o)} />}
+            {onDelete && !readOnly && (
+              <Button spacing="compact" appearance="subtle" iconBefore={Trash2} onClick={onDelete}>
+                Delete
+              </Button>
+            )}
+          </h2>
+          {isSql && cat.windowsOnly && (
+            <div className="inline-error dz-warning users-pad" role="note">
+              <p className="inline-error-body">
+                This server only accepts Windows sign-in, so SQL logins can't connect until it's switched to “SQL Server and Windows
+                Authentication mode”.
+              </p>
+            </div>
+          )}
+          <div className="dz-table-props">
+            <Field label={windows ? "Windows account (DOMAIN\\name)" : "Name"} grow>
+              <input
+                className="dz-input dz-mono"
+                value={dz.name}
+                disabled={readOnly}
+                spellCheck={false}
+                placeholder={windows ? "CONTOSO\\anna" : ""}
+                onChange={(e) => set({ name: e.target.value })}
+              />
+            </Field>
+            {isSql && (
+              <Field label={o ? "New password" : "Password"} grow>
+                <PasswordField value={dz.password} existing={!!o} disabled={readOnly} onChange={(password) => set({ password })} />
+              </Field>
+            )}
+            {!isRole && (
+              <Field label="Default database">
+                <select className="dz-input" value={dz.defaultDatabase} disabled={readOnly} onChange={(e) => set({ defaultDatabase: e.target.value })}>
+                  {[...new Set(["master", dz.defaultDatabase, ...cat.databases.map((x) => x.name)])].map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+          </div>
+          {!isRole && (
+            <div className="users-flags">
+              <Check label="Disabled (can't sign in)" checked={dz.disabled} disabled={readOnly} onChange={(disabled) => set({ disabled })} />
+              {isSql && (
+                <>
+                  <Check
+                    label="Windows password policy"
+                    hint="Passwords must meet the Windows rules for length and complexity, and repeated wrong passwords lock the login."
+                    checked={dz.checkPolicy}
+                    disabled={readOnly}
+                    onChange={(checkPolicy) =>
+                      set({ checkPolicy, checkExpiration: checkPolicy && dz.checkExpiration, mustChange: checkPolicy && dz.mustChange })
+                    }
+                  />
+                  <Check
+                    label="Password expires"
+                    checked={dz.checkExpiration}
+                    disabled={readOnly || !dz.checkPolicy}
+                    onChange={(checkExpiration) => set({ checkExpiration, mustChange: checkExpiration && dz.mustChange })}
+                  />
+                  <Check
+                    label="Must change password at next sign-in"
+                    checked={dz.mustChange}
+                    disabled={readOnly || !dz.checkExpiration}
+                    onChange={(mustChange) => set({ mustChange })}
+                  />
+                  {o?.locked && <Check label="Unlock" checked={dz.unlock} disabled={readOnly} onChange={(unlock) => set({ unlock })} />}
+                </>
+              )}
+              {o?.locked && (
+                <Lozenge appearance="warning" icon={Lock}>
+                  locked after wrong passwords
+                </Lozenge>
+              )}
+              {o?.expired && <Lozenge appearance="warning">password expired</Lozenge>}
+            </div>
+          )}
+        </section>
+
+        <section className="struct-card dz-card">
+          <h2 className="struct-title">
+            <ShieldCheck size={14} aria-hidden="true" />
+            Server roles
+          </h2>
+          <div className="priv-grid users-pad">
+            {fixed.map((r) => (
+              <Check
+                key={r.name}
+                label={r.name}
+                hint={SERVER_ROLES[r.name]}
+                checked={dz.memberOf.includes(r.name)}
+                disabled={rolesLocked}
+                onChange={(v) => set({ memberOf: toggle(dz.memberOf, r.name, v) })}
+              />
+            ))}
+          </div>
+          {granular.length > 0 && (
+            <>
+              <p className="settings-title users-pad">Granular roles</p>
+              <div className="priv-grid users-pad">
+                {granular.map((r) => (
+                  <Check
+                    key={r.name}
+                    label={r.name.replace(/^##MS_|##$/g, "")}
+                    hint={SERVER_ROLES[r.name] ? `${r.name}: ${SERVER_ROLES[r.name]}` : r.name}
+                    checked={dz.memberOf.includes(r.name)}
+                    disabled={rolesLocked}
+                    onChange={(v) => set({ memberOf: toggle(dz.memberOf, r.name, v) })}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+          {custom.length > 0 && (
+            <>
+              <p className="settings-title users-pad">Your server roles</p>
+              <div className="priv-grid users-pad">
+                {custom.map((r) => (
+                  <Check
+                    key={r.name}
+                    label={r.name}
+                    checked={dz.memberOf.includes(r.name)}
+                    disabled={rolesLocked}
+                    onChange={(v) => set({ memberOf: toggle(dz.memberOf, r.name, v) })}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+        </section>
+
+        <section className="struct-card dz-card">
+          <h2 className="struct-title">
+            <KeyRound size={14} aria-hidden="true" />
+            Server permissions
+          </h2>
+          <div className="priv-grid users-pad">
+            {SERVER_PERMISSIONS.filter((x) => !(isRole && x.name === "CONNECT SQL")).map((x) => (
+              <Check
+                key={x.name}
+                label={x.name}
+                hint={x.description}
+                checked={dz.permissions.includes(x.name)}
+                disabled={readOnly}
+                onChange={(v) => set({ permissions: toggle(dz.permissions, x.name, v) })}
+              />
+            ))}
+          </div>
+          {o && o.denied.length > 0 && <p className="dz-hint users-hint">Denied, and left as it is: {o.denied.join(", ")}.</p>}
+        </section>
+
+        {!isRole && (
+          <section className="struct-card dz-card">
+            <h2 className="struct-title">
+              <Database size={14} aria-hidden="true" />
+              Databases <span className="struct-count">{dz.databases.filter((r) => !r.removed).length}</span>
+              <span className="toolbar-spacer" />
+              {!readOnly && freeDbs.length > 0 && (
+                <span className="users-add">
+                  <select className="dz-input" value={newDb} aria-label="Database to add" onChange={(e) => setNewDb(e.target.value)}>
+                    <option value="">Choose a database</option>
+                    {freeDbs.map((x) => (
+                      <option key={x.name} value={x.name}>
+                        {x.name}
+                      </option>
+                    ))}
+                  </select>
+                  <Button
+                    spacing="compact"
+                    appearance="subtle"
+                    iconBefore={Plus}
+                    disabled={!newDb}
+                    onClick={() => {
+                      set({ databases: [...dz.databases, api.newDatabaseRow(dz, newDb)] });
+                      setNewDb("");
+                    }}
+                  >
+                    Add
+                  </Button>
+                </span>
+              )}
+            </h2>
+            {dz.databases.length === 0 ? (
+              <p className="struct-empty">No user in any database yet. Without one, the login can sign in but only reaches master and tempdb.</p>
+            ) : (
+              dz.databases.map((row) => {
+                const owner = row.original?.user === "dbo";
+                const available = cat.databases.find((x) => x.name === row.database)?.roles ?? Object.keys(DATABASE_ROLES);
+                const setRow = (patch: Partial<typeof row>) =>
+                  set({ databases: dz.databases.map((x) => (x.key === row.key ? { ...x, ...patch } : x)) });
+                return (
+                  <div key={row.key} className={cx("db-grant", !row.original && "is-new", row.removed && "is-removed")}>
+                    <div className="db-grant-head">
+                      <b className="dz-mono">{row.database}</b>
+                      {owner ? (
+                        <Lozenge appearance="information" title="The login owns this database and is its dbo user">
+                          owner
+                        </Lozenge>
+                      ) : (
+                        <label className="users-inline">
+                          as user
+                          <input
+                            className="dz-input dz-mono"
+                            value={row.user}
+                            disabled={readOnly || row.removed}
+                            spellCheck={false}
+                            onChange={(e) => setRow({ user: e.target.value })}
+                          />
+                        </label>
+                      )}
+                      <span className="toolbar-spacer" />
+                      {!readOnly && !owner && (
+                        <Button
+                          spacing="compact"
+                          appearance="subtle"
+                          onClick={() =>
+                            row.original ? setRow({ removed: !row.removed }) : set({ databases: dz.databases.filter((x) => x.key !== row.key) })
+                          }
+                        >
+                          {row.removed ? "Keep" : "Remove"}
+                        </Button>
+                      )}
+                    </div>
+                    {!row.removed && !owner && (
+                      <div className="priv-grid">
+                        {available.map((r) => (
+                          <Check
+                            key={r}
+                            label={r}
+                            hint={DATABASE_ROLES[r]}
+                            checked={row.roles.includes(r)}
+                            disabled={readOnly}
+                            onChange={(on) => setRow({ roles: toggle(row.roles, r, on) })}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+            <p className="dz-hint users-hint">Permissions on single tables and schemas: grant them in SQL for now.</p>
+          </section>
+        )}
+      </div>
+      {!readOnly && (
+        <EditorBar problems={problems} pending={plan?.statements.length ?? 0} onReview={() => plan && open(plan, dz.name.trim())} />
+      )}
       {dialog}
     </div>
   );
