@@ -57,9 +57,29 @@ export const ENGINES: Record<Engine, EngineInfo> = {
     network: false,
     description: "Fast analytics in a single file on this PC, and queries over CSV and Parquet files. Nothing to install.",
   },
+
+  mssql: {
+    label: "SQL Server",
+    short: "SQL Server",
+    family: "mssql",
+    defaultPort: 1433,
+    defaultUser: "sa",
+    network: true,
+    description: "Microsoft SQL Server 2012 and later, and Azure SQL Database.",
+  },
 };
 
-export const ENGINE_ORDER: Engine[] = ["mariadb", "mysql", "postgres", "sqlite", "duckdb"];
+export const ENGINE_ORDER: Engine[] = ["mariadb", "mysql", "postgres", "mssql", "sqlite", "duckdb"];
+
+/** Engines that can sign in with the Windows account instead of a password. */
+export function hasWindowsSignIn(engine: Engine): boolean {
+  return engine === "mariadb" || engine === "mssql";
+}
+
+/** The connection signs in with the Windows account, so there's no password. */
+export function usesWindowsSignIn(c: { engine: Engine; windowsAuth?: boolean }): boolean {
+  return hasWindowsSignIn(c.engine) && !!c.windowsAuth;
+}
 
 export const SSL_MODES: { value: SslMode; label: string; description: string }[] = [
   { value: "prefer", label: "Prefer", description: "Encrypts when the server supports it, without checking its certificate." },
@@ -82,4 +102,9 @@ export const COLORS: { value: ConnectionColor; label: string }[] = [
 /** "10.11.6-MariaDB-log" → "10.11.6". */
 export function shortVersion(version: string): string {
   return /^[\d.]+/.exec(version.trim())?.[0] ?? version;
+}
+
+/** The user name to show for a connection. SQL Server's Windows sign-in doesn't use the saved one. */
+export function displayUser(c: { engine: Engine; user: string; windowsAuth?: boolean }): string {
+  return c.engine === "mssql" && c.windowsAuth ? "" : c.user;
 }

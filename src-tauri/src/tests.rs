@@ -788,3 +788,192 @@ fn duckdb_demo() {
     for x in &r.results { assert!(x.error.is_none(), "{:?}", x.error); }
     block(db_disconnect(h.session_id)).unwrap();
 }
+
+/// SQL Server: ATOMIQ_TEST_MSSQL is "user:password@host:port", or "windows@host:port" to sign in as
+/// the Windows user. Creates and drops a database of its own.
+#[test]
+fn mssql_roundtrip() {
+    let Ok(spec) = std::env::var("ATOMIQ_TEST_MSSQL") else { return };
+    let cfg = match spec.strip_prefix("windows@") {
+        Some(addr) => {
+            let (host, port) = addr.rsplit_once(':').expect("host:port");
+            ConnectConfig {
+                engine: Engine::Mssql,
+                host: host.into(),
+                port: port.parse().unwrap(),
+                windows_auth: true,
+                ssl: SslMode::Prefer,
+                timeout_secs: 5,
+                ..Default::default()
+            }
+        }
+        None => server("ATOMIQ_TEST_MSSQL", Engine::Mssql).expect("ATOMIQ_TEST_MSSQL"),
+    };
+    let hello = block(db_connect(cfg.clone())).expect("connect");
+    assert!(hello.server_version.starts_with(|c: char| c.is_ascii_digit()), "{}", hello.server_version);
+    assert!(hello.encrypted);
+    let sid = hello.session_id.clone();
+    let r = run(&sid, None, &["SELECT SERVERPROPERTY('ProductMajorVersion') AS v, SQL_VARIANT_PROPERTY(CAST(1.5 AS sql_variant), 'BaseType') AS t, CAST(N'x' AS sql_variant) AS s, CAST(12.345 AS sql_variant) AS n"]);
+    let row = &r.results[0].rows[0];
+    assert!(row[0].as_str().is_some_and(|v| v.parse::<u32>().is_ok()), "{row:?}");
+    assert_eq!(row[1], serde_json::json!("numeric"));
+    assert_eq!(row[2], serde_json::json!("x"));
+    assert_eq!(row[3], serde_json::json!("12.345"));
+    let db = "atomiq_test";
+    run(&sid, Some("master"), &[&format!("IF DB_ID('{db}') IS NOT NULL BEGIN ALTER DATABASE [{db}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{db}] END"), &format!("CREATE DATABASE [{db}]")]);
+
+    let r = run(
+        &sid,
+        Some(db),
+        &[
+            "CREATE TABLE t (id int IDENTITY(1,1) PRIMARY KEY, name nvarchar(50) NOT NULL, price decimal(10,2), data varbinary(10), at datetime2, d date, ok bit, g uniqueidentifier, m money, f float)",
+            "INSERT INTO t (name, price, data, at, d, ok, g, m, f) VALUES (N'a''b €', 2.5, 0xCAFE, '2024-05-01 10:20:30.1234567', '2024-05-01', 1, '6F9619FF-8B86-D011-B42D-00C04FC964FF', 12.34, 0.5), (N'c', NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL)",
+            "SELECT * FROM t ORDER BY id",
+            "UPDATE t SET price = 3 WHERE id = 2",
+            "SELECT DB_NAME() AS db",
+            "SELECT * FROM missing",
+        ],
+    );
+    let res = &r.results;
+    assert!(res[0].error.is_none(), "{:?}", res[0].error);
+    assert_eq!(res[1].affected_rows, Some(2), "{:?}", res[1].error);
+    let sel = &res[2];
+    let names: Vec<&str> = sel.columns.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(names, ["id", "name", "price", "data", "at", "d", "ok", "g", "m", "f"]);
+    let row = &sel.rows[0];
+    assert_eq!(row[0], serde_json::json!("1"));
+    assert_eq!(row[1], serde_json::json!("a'b €"));
+    assert_eq!(row[2], serde_json::json!("2.50"));
+    assert_eq!(row[3]["hex"], serde_json::json!("cafe"));
+    assert_eq!(row[4], serde_json::json!("2024-05-01 10:20:30.1234567"));
+    assert_eq!(row[5], serde_json::json!("2024-05-01"));
+    assert_eq!(row[6], serde_json::json!("1"));
+    assert_eq!(row[7], serde_json::json!("6F9619FF-8B86-D011-B42D-00C04FC964FF"));
+    assert_eq!(row[9], serde_json::json!("0.5"));
+    assert_eq!(sel.rows[1][2], serde_json::Value::Null);
+    assert_eq!(res[3].affected_rows, Some(1));
+    assert_eq!(res[4].rows[0][0], serde_json::json!(db));
+    let err = res[5].error.as_ref().expect("error");
+    assert!(err.message.contains("missing"), "{}", err.message);
+    assert_eq!(err.code.as_deref(), Some("208"));
+
+    // A query tab keeps its transaction between runs.
+    let pinned = |sql: &[&str]| {
+        block(db_run(
+            sid.clone(),
+            Target { database: Some(db.into()), pin: Some("tab".into()) },
+            sql.iter().map(|s| s.to_string()).collect(),
+            None,
+            None,
+        ))
+        .expect("run")
+    };
+    let r = pinned(&["BEGIN TRANSACTION", "DELETE FROM t"]);
+    assert!(r.in_transaction);
+    assert_eq!(r.results[1].affected_rows, Some(2));
+    let r = pinned(&["ROLLBACK", "SELECT COUNT(*) FROM t"]);
+    assert!(!r.in_transaction);
+    assert_eq!(r.results[1].rows[0][0], serde_json::json!("2"));
+    block(db_release(sid.clone(), "tab".into())).unwrap();
+
+    // Stop ends the statement by closing its connection; the next run opens a new one.
+    let (sid2, db2) = (sid.clone(), db.to_string());
+    let slow = std::thread::spawn(move || {
+        block(db_run(
+            sid2,
+            Target { database: Some(db2), pin: Some("slow".into()) },
+            vec!["WAITFOR DELAY '00:00:20'".into()],
+            None,
+            Some("q-slow".into()),
+        ))
+    });
+    std::thread::sleep(std::time::Duration::from_millis(800));
+    block(db_cancel(sid.clone(), "q-slow".into())).expect("cancel");
+    let stopped = slow.join().unwrap().expect("run");
+    let err = stopped.results[0].error.as_ref().expect("stopped");
+    assert!(err.message.starts_with("Stopped."), "{}", err.message);
+    let again = block(db_run(
+        sid.clone(),
+        Target { database: Some(db.into()), pin: Some("slow".into()) },
+        vec!["SELECT 1".into()],
+        None,
+        None,
+    ))
+    .expect("run after stop");
+    assert!(again.results[0].error.is_none(), "{:?}", again.results[0].error);
+    assert!(again.reconnected);
+
+    // Procedures can return several result sets.
+    let r = run(&sid, Some(db), &["SELECT 1 AS a; SELECT 2 AS b, 3 AS c"]);
+    assert_eq!(r.results.len(), 2);
+    assert_eq!(r.results[1].columns.len(), 2);
+
+    let path = temp_path("mssql.sql");
+    let summary = block(db_export(
+        sid.clone(),
+        Target { database: Some(db.into()), pin: None },
+        "SELECT * FROM t ORDER BY id".into(),
+        ExportOptions {
+            format: Format::Sql,
+            path: path.clone(),
+            table: "[t]".into(),
+            ..serde_json::from_value(serde_json::json!({ "format": "sql", "path": path })).unwrap()
+        },
+        None,
+    ))
+    .expect("export");
+    assert_eq!(summary_rows(&summary), 2);
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("N'a''b €'") && text.contains("0xcafe"), "{text}");
+
+    run(&sid, Some("master"), &[&format!("ALTER DATABASE [{db}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE"), &format!("DROP DATABASE [{db}]")]);
+    block(db_disconnect(sid)).unwrap();
+}
+
+/// Fills a SQL Server database called "atomiq_demo" with sample tables to try the app on:
+/// ATOMIQ_MSSQL_DEMO=windows@localhost:1433 cargo test --lib mssql_demo -- --ignored
+#[test]
+#[ignore]
+fn mssql_demo() {
+    let Ok(spec) = std::env::var("ATOMIQ_MSSQL_DEMO") else { return };
+    let cfg = match spec.strip_prefix("windows@") {
+        Some(addr) => {
+            let (host, port) = addr.rsplit_once(':').expect("host:port");
+            ConnectConfig {
+                engine: Engine::Mssql,
+                host: host.into(),
+                port: port.parse().unwrap(),
+                windows_auth: true,
+                timeout_secs: 5,
+                ..Default::default()
+            }
+        }
+        None => {
+            std::env::set_var("ATOMIQ_TEST_MSSQL", &spec);
+            server("ATOMIQ_TEST_MSSQL", Engine::Mssql).expect("user:password@host:port")
+        }
+    };
+    let sid = block(db_connect(cfg)).expect("connect").session_id;
+    run(&sid, Some("master"), &[
+        "IF DB_ID('atomiq_demo') IS NOT NULL BEGIN ALTER DATABASE [atomiq_demo] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [atomiq_demo] END",
+        "CREATE DATABASE [atomiq_demo]",
+    ]);
+    let r = run(&sid, Some("atomiq_demo"), &[
+        "CREATE SCHEMA sales",
+        "CREATE TABLE dbo.customers (id int IDENTITY(1,1) CONSTRAINT PK_customers PRIMARY KEY, name nvarchar(100) NOT NULL, email varchar(200) NULL CONSTRAINT UQ_customers_email UNIQUE, country char(2) NOT NULL DEFAULT 'DE', created datetime2(0) NOT NULL DEFAULT SYSDATETIME())",
+        "CREATE TABLE sales.orders (id int IDENTITY(1000,1) PRIMARY KEY, customer_id int NOT NULL CONSTRAINT FK_orders_customers REFERENCES dbo.customers(id) ON DELETE CASCADE, total decimal(10,2) NOT NULL DEFAULT ((0)), status varchar(20) NOT NULL DEFAULT 'new', placed datetimeoffset NOT NULL DEFAULT SYSDATETIMEOFFSET(), ref uniqueidentifier NOT NULL DEFAULT NEWID(), receipt varbinary(max) NULL, net AS (total / 1.19))",
+        "CREATE INDEX IX_orders_status ON sales.orders (status, placed)",
+        "CREATE TABLE dbo.audit_log (at datetime NOT NULL DEFAULT GETDATE(), who sysname NOT NULL DEFAULT SUSER_SNAME(), what nvarchar(max) NULL, flag bit NULL)",
+        "EXEC sp_addextendedproperty N'MS_Description', N'People who buy things', N'SCHEMA', N'dbo', N'TABLE', N'customers'",
+        "EXEC sp_addextendedproperty N'MS_Description', N'ISO country code', N'SCHEMA', N'dbo', N'TABLE', N'customers', N'COLUMN', N'country'",
+        "INSERT INTO dbo.customers (name, email, country) SELECT TOP (250) CONCAT(N'Kunde ', ROW_NUMBER() OVER (ORDER BY (SELECT NULL)), N' – Müller'), CONCAT('c', ROW_NUMBER() OVER (ORDER BY (SELECT NULL)), '@example.com'), CASE ABS(CHECKSUM(NEWID())) % 3 WHEN 0 THEN 'DE' WHEN 1 THEN 'AT' ELSE 'CH' END FROM sys.all_objects",
+        "INSERT INTO sales.orders (customer_id, total, status, receipt) SELECT TOP (2000) 1 + ABS(CHECKSUM(NEWID())) % 250, CAST(ABS(CHECKSUM(NEWID())) % 50000 / 100.0 AS decimal(10,2)), CASE ABS(CHECKSUM(NEWID())) % 3 WHEN 0 THEN 'new' WHEN 1 THEN 'paid' ELSE 'shipped' END, CASE WHEN ABS(CHECKSUM(NEWID())) % 5 = 0 THEN 0xCAFEBABE END FROM sys.all_objects a CROSS JOIN sys.all_objects b",
+        "INSERT INTO dbo.audit_log (what, flag) VALUES (N'Demo created', 1), (NULL, NULL)",
+        "CREATE VIEW sales.big_orders AS SELECT o.id, c.name, o.total FROM sales.orders o JOIN dbo.customers c ON c.id = o.customer_id WHERE o.total > 400",
+        "CREATE PROCEDURE dbo.top_customers @n int = 5 AS BEGIN SET NOCOUNT ON; SELECT TOP (@n) c.name, SUM(o.total) AS spent FROM dbo.customers c JOIN sales.orders o ON o.customer_id = c.id GROUP BY c.name ORDER BY spent DESC; END",
+    ]);
+    for x in &r.results {
+        assert!(x.error.is_none(), "statement {}: {:?}", x.index, x.error);
+    }
+    block(db_disconnect(sid)).unwrap();
+}

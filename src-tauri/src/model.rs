@@ -12,6 +12,7 @@ pub enum Engine {
     #[default]
     Sqlite,
     Duckdb,
+    Mssql,
 }
 
 /// Engines that share a wire protocol and SQL dialect.
@@ -21,6 +22,7 @@ pub enum Family {
     Postgres,
     Sqlite,
     Duckdb,
+    Mssql,
 }
 
 impl Engine {
@@ -30,6 +32,7 @@ impl Engine {
             Engine::Postgres => Family::Postgres,
             Engine::Sqlite => Family::Sqlite,
             Engine::Duckdb => Family::Duckdb,
+            Engine::Mssql => Family::Mssql,
         }
     }
 }
@@ -97,6 +100,9 @@ pub struct ConnectConfig {
     pub read_only: bool,
     #[serde(default = "default_timeout")]
     pub timeout_secs: u64,
+    /// SQL Server: sign in as the Windows user instead of with a password.
+    #[serde(default)]
+    pub windows_auth: bool,
 }
 
 fn default_ssh_port() -> u16 {

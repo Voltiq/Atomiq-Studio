@@ -13,6 +13,7 @@ import type { TableDetails } from "../lib/types";
 import type { OpenSession } from "../lib/workspace";
 import { fileName } from "../lib/workspace";
 import { formatCount, plural } from "../lib/format";
+import { beginSql } from "../lib/sql";
 
 interface Props {
   session: OpenSession;
@@ -101,7 +102,7 @@ export function ImportDialog({ session, details, onClose, onImported }: Props) {
     const batch = statements();
     const pin = `import-${newId()}`;
     const target = { database: details.ref.database, pin };
-    const begin = d.family === "mysql" ? "START TRANSACTION" : "BEGIN";
+    const begin = beginSql(d.family);
     setOutcome(null);
     setProgress(0);
     try {

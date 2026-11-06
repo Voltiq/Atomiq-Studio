@@ -1,6 +1,6 @@
 import type { DbClient } from "./client";
 import type { Dialect } from "./dialects";
-import { ENGINES } from "./engines";
+import { ENGINES, usesWindowsSignIn, displayUser } from "./engines";
 import type { ConnectConfig, Connection, ConnectResult, ObjectRef, ObjectType, SshSettings } from "./types";
 
 /** A saved connection that is open right now. */
@@ -123,6 +123,7 @@ export function connectConfig(c: Connection, password: string, createFile = fals
           trustHostKey: ssh.trust ?? null,
         }
       : null,
+    windowsAuth: c.engine === "mssql" && usesWindowsSignIn(c),
   };
 }
 
@@ -141,5 +142,5 @@ export function blankSsh(): SshSettings {
 export function connectionLabel(c: Connection): string {
   if (c.name.trim()) return c.name.trim();
   if (!ENGINES[c.engine].network) return c.file.split(/[\\/]/).pop() || `${ENGINES[c.engine].label} file`;
-  return c.user ? `${c.user}@${c.host}` : c.host || "New connection";
+  return displayUser(c) ? `${displayUser(c)}@${c.host}` : c.host || "New connection";
 }

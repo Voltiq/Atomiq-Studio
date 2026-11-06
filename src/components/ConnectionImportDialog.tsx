@@ -15,7 +15,7 @@ import {
   type ImportKind,
   type ImportSource,
 } from "../lib/connectionImport";
-import { ENGINES } from "../lib/engines";
+import { ENGINES, displayUser } from "../lib/engines";
 import type { Connection } from "../lib/types";
 
 export interface ImportedConnection {
@@ -47,7 +47,7 @@ function where(c: Connection): string {
   const port = c.port && c.port !== ENGINES[c.engine].defaultPort ? `:${c.port}` : "";
   const db = c.database ? `/${c.database}` : "";
   const via = c.ssh?.enabled ? ` via ${c.ssh.host}` : "";
-  return `${c.user ? `${c.user}@` : ""}${c.host}${port}${db}${via}`;
+  return `${displayUser(c) ? `${displayUser(c)}@` : ""}${c.host}${port}${db}${via}`;
 }
 
 export function ConnectionImportDialog({ existing, onCancel, onImport }: Props) {

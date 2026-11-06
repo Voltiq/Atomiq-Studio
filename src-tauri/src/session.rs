@@ -12,13 +12,14 @@ use serde::Serialize;
 use crate::export::{ExportOptions, Writer};
 use crate::model::*;
 use crate::tunnel::{self, Tunnel};
-use crate::{duckdb_db, mysql_db, off_thread, pg_db, sqlite_db};
+use crate::{duckdb_db, mssql_db, mysql_db, off_thread, pg_db, sqlite_db};
 
 enum Conn {
     My(mysql_db::MyConn),
     Pg(pg_db::PgConn),
     Lite(sqlite_db::LiteConn),
     Duck(duckdb_db::DuckConn),
+    Ms(mssql_db::MsConn),
 }
 
 impl Conn {
@@ -26,6 +27,7 @@ impl Conn {
         match self {
             Conn::My(c) => c.is_broken(),
             Conn::Pg(c) => c.is_broken(),
+            Conn::Ms(c) => c.is_broken(),
             Conn::Lite(_) | Conn::Duck(_) => false,
         }
     }
@@ -40,6 +42,13 @@ impl Conn {
     fn into_pg(self) -> Option<pg_db::PgConn> {
         match self {
             Conn::Pg(c) => Some(c),
+            _ => None,
+        }
+    }
+
+    fn into_ms(self) -> Option<mssql_db::MsConn> {
+        match self {
+            Conn::Ms(c) => Some(c),
             _ => None,
         }
     }
@@ -65,6 +74,8 @@ enum Cancel {
     Pg(tokio_postgres::CancelToken, Option<postgres_native_tls::MakeTlsConnector>),
     Lite(rusqlite::InterruptHandle),
     Duck(Arc<duckdb::InterruptHandle>),
+    /// SQL Server: the connection's spid, ended with KILL from another connection.
+    Ms(i32),
 }
 
 struct Session {
@@ -158,6 +169,7 @@ fn default_port(engine: Engine) -> u16 {
     match engine.family() {
         Family::Mysql => 3306,
         Family::Postgres => 5432,
+        Family::Mssql => 1433,
         Family::Sqlite | Family::Duckdb => 0,
     }
 }
@@ -196,6 +208,10 @@ async fn hello(config: &ConnectConfig) -> Result<(Conn, ConnectResult), String> 
             let cfg = config.clone();
             let (c, version, db) = off_thread(move || duckdb_db::hello(&cfg)).await??;
             (Conn::Duck(c), version, db, false)
+        }
+        Family::Mssql => {
+            let (c, version, db, encrypted) = mssql_db::hello(config).await?;
+            (Conn::Ms(c), version, db, encrypted)
         }
     };
     Ok((
@@ -414,6 +430,14 @@ async fn run_once(
                 Err(e) => (None, Err(e)),
             }
         }
+        Family::Mssql => {
+            let existing = existing.and_then(Conn::into_ms);
+            let (c, r) = mssql_db::run(&s.config, existing, target.database.clone(), &statements, &opts, |c| {
+                s.track(query_id, Cancel::Ms(c.spid))
+            })
+            .await;
+            (c.map(Conn::Ms), r)
+        }
     }
 }
 
@@ -436,6 +460,7 @@ pub async fn db_cancel(session_id: String, query_id: String) -> Result<(), Strin
             handle.interrupt();
             Ok(())
         }
+        Some(Cancel::Ms(spid)) => mssql_db::kill(&s.config, spid).await,
     }
 }
 
@@ -511,6 +536,14 @@ pub async fn db_export(
             })
             .await?;
             (c.map(Conn::Duck), r)
+        }
+        Family::Mssql => {
+            let existing = existing.and_then(Conn::into_ms);
+            let (c, r) = mssql_db::export(&s.config, existing, target.database.clone(), &sql, &mut writer, |c| {
+                s.track(&query_id, Cancel::Ms(c.spid))
+            })
+            .await;
+            (c.map(Conn::Ms), r.and_then(|_| writer.finish()))
         }
     };
     s.untrack(&query_id);

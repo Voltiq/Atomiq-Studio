@@ -1,5 +1,6 @@
 import type { Engine } from "../types";
 import { duckdbDialect } from "./duckdb";
+import { mssqlDialect } from "./mssql";
 import { mysqlDialect } from "./mysql";
 import { postgresDialect } from "./postgres";
 import { sqliteDialect } from "./sqlite";
@@ -17,7 +18,9 @@ export function dialectFor(engine: Engine): Dialect {
           ? sqliteDialect()
           : engine === "duckdb"
             ? duckdbDialect()
-          : mysqlDialect(engine);
+            : engine === "mssql"
+              ? mssqlDialect()
+              : mysqlDialect(engine);
     cache.set(engine, d);
   }
   return d;

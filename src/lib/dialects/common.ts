@@ -40,7 +40,8 @@ export function isTextType(type: string): boolean {
 
 export function binaryLiteral(hex: string, family: Family): string {
   if (family === "duckdb") return `'${hex.replace(/(..)/g, "\\x$1")}'::BLOB`;
-  return family === "postgres" ? `'\\x${hex}'::bytea` : `X'${hex}'`;
+  if (family === "mssql") return `0x${hex}`;
+  return family === "postgres" ?`'\\x${hex}'::bytea` : `X'${hex}'`;
 }
 
 export function valueSqlFor(family: Family, value: CellValue, type: string): string {
@@ -225,7 +226,7 @@ export function newColumn(d: Dialect, partial: Partial<ColumnDesign> = {}): Colu
     key: newKey(),
     original: null,
     name: "",
-    type: d.family === "postgres" ? "text" : d.family === "sqlite" ? "TEXT" : d.family === "duckdb" ? "VARCHAR" : "varchar(255)",
+    type: { postgres: "text", sqlite: "TEXT", duckdb: "VARCHAR", mssql: "nvarchar(255)", mysql: "varchar(255)" }[d.family],
     nullable: true,
     default: { kind: "none" },
     autoIncrement: false,
@@ -240,7 +241,7 @@ export function newColumn(d: Dialect, partial: Partial<ColumnDesign> = {}): Colu
 
 /** A new table starts with an auto-incrementing id. */
 export function emptyDesign(d: Dialect): TableDesign {
-  const idType = d.family === "postgres" ? "bigint" : d.family === "sqlite" ? "INTEGER" : d.family === "duckdb" ? "BIGINT" : "int unsigned";
+  const idType = { postgres: "bigint", sqlite: "INTEGER", duckdb: "BIGINT", mssql: "int", mysql: "int unsigned" }[d.family];
   return {
     name: "",
     comment: "",
@@ -268,7 +269,7 @@ export function validateDesign(design: TableDesign, d: Dialect): string[] {
   }
   const autos = design.columns.filter((c) => c.autoIncrement);
   if (autos.length > 1) problems.push("Only one column can auto-increment.");
-  if (autos.length === 1 && d.family !== "postgres" && d.family !== "duckdb" && !autos[0].primaryKey) {
+  if (autos.length === 1 && (d.family === "mysql" || d.family === "sqlite") && !autos[0].primaryKey) {
     const inIndex = design.indexes.some((i) => i.columns[0] === autos[0].key);
     if (!inIndex) problems.push(`The auto-increment column “${autos[0].name}” must be part of the primary key.`);
   }
@@ -320,4 +321,9 @@ export function copyExpression(d: Dialect, c: ColumnDesign): string {
   if (!c.original!.nullable || c.nullable) return col;
   const value = d.defaultSql(c.default, c.type);
   return value && value !== "NULL" ? `COALESCE(${col}, ${value})` : col;
+}
+
+/** A starting query for a new query tab: the first rows of a table or view. */
+export function sampleQuery(d: Dialect, ref: ObjectRef, rows = 100): string {
+  return d.family === "mssql" ? `SELECT TOP (${rows}) * FROM ${d.qualify(ref)};` : `SELECT * FROM ${d.qualify(ref)} LIMIT ${rows};`;
 }

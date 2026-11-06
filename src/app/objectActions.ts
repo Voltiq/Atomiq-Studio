@@ -23,6 +23,7 @@ function homeDatabase(s: OpenSession, avoid?: string): string | null {
   if (!s.dialect.hasDatabases) return "main";
   const home = s.info.database || s.connection.database || null;
   if (s.dialect.family === "postgres" && (!home || home === avoid)) return "postgres";
+  if (s.dialect.family === "mssql" && (!home || home === avoid)) return "master";
   return home;
 }
 

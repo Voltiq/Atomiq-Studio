@@ -2,7 +2,7 @@
   "name": "atomiq-studio",
   "private": true,
   "version": "0.1.0",
-  "description": "A fast, professional database client for MariaDB, MySQL, PostgreSQL and SQLite.",
+  "description": "A fast, professional database client for MariaDB, MySQL, PostgreSQL, SQL Server, SQLite and DuckDB.",
   "license": "MIT",
   "repository": "github:Voltiq/Atomiq-Studio",
   "type": "module",

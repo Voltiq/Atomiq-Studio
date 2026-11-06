@@ -7,6 +7,7 @@ const CODES: Record<Engine, string> = {
   postgres: "Pg",
   sqlite: "Lt",
   duckdb: "Dk",
+  mssql: "Ms",
 };
 
 /**

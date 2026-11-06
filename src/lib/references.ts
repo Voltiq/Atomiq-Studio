@@ -30,6 +30,13 @@ JOIN pg_attribute ra ON ra.attrelid = con.confrelid AND ra.attnum = k.refnum
 WHERE con.contype = 'f' AND con.confrelid = ${d.literal(d.qualify(ref))}::regclass
 ORDER BY 1, 2, 3, k.ord`;
   }
+  if (d.family === "mssql") {
+    return `SELECT OBJECT_SCHEMA_NAME(fk.parent_object_id) AS db, OBJECT_NAME(fk.parent_object_id) AS tbl, fk.name,
+  COL_NAME(fkc.parent_object_id, fkc.parent_column_id) AS col, COL_NAME(fkc.referenced_object_id, fkc.referenced_column_id) AS refcol
+FROM sys.foreign_keys fk JOIN sys.foreign_key_columns fkc ON fkc.constraint_object_id = fk.object_id
+WHERE fk.referenced_object_id = OBJECT_ID(${d.literal(d.qualify(ref))})
+ORDER BY 1, 2, 3, fkc.constraint_column_id`;
+  }
   return `SELECT 'main' AS db, m.name AS tbl, 'fk_' || f.id AS name, f."from" AS col, f."to" AS refcol
 FROM sqlite_master m JOIN pragma_foreign_key_list(m.name) f
 WHERE m.type = 'table' AND f."table" = ${d.literal(ref.name)} COLLATE NOCASE
@@ -49,7 +56,7 @@ export async function incomingKeys(d: Dialect, client: DbClient, ref: ObjectRef,
     if (!k) {
       k = {
         ref:
-          d.family === "postgres"
+          d.family === "postgres" || d.family === "mssql"
             ? { database: ref.database, schema: r.db, name: r.tbl ?? "" }
             : { database: d.family === "mysql" ? (r.db ?? ref.database) : ref.database, schema: null, name: r.tbl ?? "" },
         name: r.name ?? "",

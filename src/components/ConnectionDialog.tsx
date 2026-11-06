@@ -6,7 +6,7 @@ import { Button } from "./ui/Button";
 import { Segmented, Select, TextField, Toggle } from "./ui/Field";
 import { EngineMark } from "./EngineMark";
 import { api, errorText } from "../lib/api";
-import { COLORS, ENGINE_ORDER, ENGINES, SSL_MODES, shortVersion } from "../lib/engines";
+import { COLORS, ENGINE_ORDER, ENGINES, SSL_MODES, hasWindowsSignIn, shortVersion, usesWindowsSignIn } from "../lib/engines";
 import type { Connection, Engine, SshSettings, SslMode } from "../lib/types";
 import { blankSsh, connectConfig, secretKey, tunnelOn } from "../lib/workspace";
 import { useServices } from "../app/services";
@@ -72,7 +72,7 @@ export function ConnectionDialog({ initial, isNew, groups, onCancel, onSave }: P
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
   const info = ENGINES[c.engine];
   const [windowsAccount, setWindowsAccount] = useState<string | null>(null);
-  const windowsSignIn = c.engine === "mariadb" && !!c.windowsAuth;
+  const windowsSignIn = usesWindowsSignIn(c);
 
   useEffect(() => {
     api.windowsUser().then(setWindowsAccount).catch(() => {});
@@ -320,13 +320,15 @@ export function ConnectionDialog({ initial, isNew, groups, onCancel, onSave }: P
               />
             </div>
             <div className="conn-row">
-              <TextField
-                label="User"
-                value={c.user}
-                autoComplete="off"
-                containerClassName="grow"
-                onChange={(e) => set({ user: e.target.value })}
-              />
+              {!(windowsSignIn && c.engine === "mssql") && (
+                <TextField
+                  label="User"
+                  value={c.user}
+                  autoComplete="off"
+                  containerClassName="grow"
+                  onChange={(e) => set({ user: e.target.value })}
+                />
+              )}
               {windowsSignIn ? (
                 <div className="grow field">
                   <span className="field-label">Password</span>
@@ -367,12 +369,16 @@ export function ConnectionDialog({ initial, isNew, groups, onCancel, onSave }: P
                 />
               </div>
             </div>
-            {c.engine === "mariadb" && windowsAccount && (
+            {hasWindowsSignIn(c.engine) && windowsAccount && (
               <Toggle
                 checked={windowsSignIn}
                 onChange={(windowsAuth) => set({ windowsAuth })}
                 label="Sign in with Windows"
-                description={`Uses your Windows account (${windowsAccount}) through MariaDB's GSSAPI plugin, so no password is stored or sent.`}
+                description={
+                  c.engine === "mssql"
+                    ? `Uses your Windows account (${windowsAccount}), so no password is stored or sent.`
+                    : `Uses your Windows account (${windowsAccount}) through MariaDB's GSSAPI plugin, so no password is stored or sent.`
+                }
               />
             )}
             {!windowsSignIn && (
@@ -410,7 +416,11 @@ export function ConnectionDialog({ initial, isNew, groups, onCancel, onSave }: P
             checked={c.readOnly}
             onChange={(readOnly) => set({ readOnly })}
             label="Read-only"
-            description="The database refuses every write. Safe for production."
+            description={
+              c.engine === "mssql"
+                ? "Atomiq Studio won't change rows or structure. SQL Server has no read-only session, so statements you run in a query tab still go through; use a login with read-only permissions for that."
+                : "The database refuses every write. Safe for production."
+            }
           />
         )}
         {test && !test.ok && (

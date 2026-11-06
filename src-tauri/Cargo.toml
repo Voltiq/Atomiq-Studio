@@ -1,7 +1,7 @@
 [package]
 name = "atomiq-studio"
 version = "0.1.0"
-description = "Atomiq Studio: a fast, professional database client for MariaDB, MySQL, PostgreSQL and SQLite"
+description = "Atomiq Studio: a fast, professional database client for MariaDB, MySQL, PostgreSQL, SQL Server, SQLite and DuckDB"
 license = "MIT"
 repository = "https://github.com/Voltiq/Atomiq-Studio"
 authors = ["Voltiq"]
@@ -33,6 +33,10 @@ native-tls = "0.2"
 rusqlite = { version = "0.40", features = ["bundled", "column_decltype"] }
 # DuckDB, compiled in like SQLite
 duckdb = { version = "1.20000.1", features = ["bundled"] }
+# SQL Server
+tiberius = { version = "0.12", default-features = false, features = ["tds73", "winauth", "native-tls", "chrono"] }
+tokio-util = { version = "0.7", features = ["compat"] }
+chrono = { version = "0.4", default-features = false, features = ["std"] }
 russh = { version = "0.65.1", default-features = false, features = ["flate2", "ring", "rsa"] }
 # Reading DBeaver's saved passwords when importing connections
 aes = "0.8"
@@ -53,6 +57,8 @@ strip = true
 # Upstream 28.0.4 plus vendor/mysql/src/conn/sspi.rs; see vendor/mysql/ATOMIQ.md.
 [patch.crates-io]
 mysql = { path = "vendor/mysql" }
+# tiberius, vendored to read sql_variant and CLR type columns instead of panicking; see vendor/tiberius/ATOMIQ.md.
+tiberius = { path = "vendor/tiberius" }
 
 [dev-dependencies]
 rand = "0.10"

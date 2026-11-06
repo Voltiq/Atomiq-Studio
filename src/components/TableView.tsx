@@ -1,3 +1,4 @@
+import { sampleQuery } from "../lib/dialects/common";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Code2, Copy, KeyRound, Link2, ListTree, Rows3, SquareTerminal } from "lucide-react";
 import { Button } from "./ui/Button";
@@ -83,7 +84,7 @@ export function TableView({ tab, session, pageSize, onSection, onOpenQuery, onFo
           appearance="subtle"
           spacing="compact"
           iconBefore={SquareTerminal}
-          onClick={() => onOpenQuery(`SELECT * FROM ${d.qualify(tab.ref)} LIMIT 100;`, tab.ref.database)}
+          onClick={() => onOpenQuery(sampleQuery(d, tab.ref), tab.ref.database)}
         >
           Query
         </Button>

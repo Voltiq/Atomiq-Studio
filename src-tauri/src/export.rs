@@ -228,6 +228,7 @@ fn json_value(v: &Val, kind: Kind) -> serde_json::Value {
 pub fn quote_ident(name: &str, family: Family) -> String {
     match family {
         Family::Mysql => format!("`{}`", name.replace('`', "``")),
+        Family::Mssql => format!("[{}]", name.replace(']', "]]")),
         _ => format!("\"{}\"", name.replace('"', "\"\"")),
     }
 }
@@ -245,6 +246,7 @@ pub fn sql_literal(v: &Val, family: Family) -> String {
         Val::Text(s) => quote_string(s, family),
         Val::Bytes(b) => match family {
             Family::Postgres => format!("'\\x{}'::bytea", hex(b)),
+            Family::Mssql => format!("0x{}", hex(b)),
             Family::Duckdb => format!("'{}'::BLOB", b.iter().map(|x| format!("\\x{x:02X}")).collect::<String>()),
             _ => format!("X'{}'", hex(b)),
         },
@@ -271,6 +273,8 @@ pub fn quote_string(s: &str, family: Family) -> String {
             out.push('\'');
             out
         }
+        // N'' keeps text outside the database's code page.
+        Family::Mssql => format!("N'{}'", s.replace('\'', "''")),
         _ => format!("'{}'", s.replace('\'', "''")),
     }
 }

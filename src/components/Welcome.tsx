@@ -1,7 +1,7 @@
 import { FileInput, Plus, Plug } from "lucide-react";
 import { Kbd, Spinner } from "./ui/Feedback";
 import { EngineMark } from "./EngineMark";
-import { ENGINES } from "../lib/engines";
+import { ENGINES, displayUser } from "../lib/engines";
 import type { Connection } from "../lib/types";
 import { connectionLabel, type OpenSession } from "../lib/workspace";
 import { MOD } from "../lib/utils";
@@ -19,7 +19,7 @@ interface Props {
 function where(c: Connection): string {
   if (!ENGINES[c.engine].network) return c.file || "No file chosen";
   const host = c.port && c.port !== ENGINES[c.engine].defaultPort ? `${c.host}:${c.port}` : c.host;
-  return [c.user && `${c.user}@${host}`, c.database].filter(Boolean).join(" / ") || host;
+  return [displayUser(c) && `${displayUser(c)}@${host}`, c.database].filter(Boolean).join(" / ") || host;
 }
 
 export function Welcome({ connections, sessions, connecting, onConnect, onNewConnection, onImportConnections, onNewQuery }: Props) {

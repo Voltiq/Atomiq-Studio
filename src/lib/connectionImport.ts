@@ -64,6 +64,7 @@ function dbeaverEngine(provider: string, driver: string): Engine | null {
   if (p === "postgresql" || p === "postgres") return "postgres";
   if (d.includes("sqlite")) return "sqlite";
   if (d.includes("duckdb") || p === "duckdb") return "duckdb";
+  if (p === "sqlserver" || p === "mssql" || /^(mssql|sqlserver)/.test(d)) return "mssql";
   return null;
 }
 
@@ -156,6 +157,8 @@ export function parseDbeaver(source: ImportSource): ImportCandidate[] {
         c.database = str(cfg.database);
         c.user = str(login.user) || str(cfg.user) || c.user;
         if (!str(cfg.host) && str(cfg.url)) notes.push("Set up with a URL in DBeaver; check the host and port");
+        // DBeaver's SQL Server sign-in models: database (SQL login), Windows / NTLM / Kerberos.
+        if (engine === "mssql" && /windows|ntlm|kerberos|integrated/i.test(str(cfg["auth-model"]))) c.windowsAuth = true;
       }
       const password = str(login.password) || str(cfg.password) || null;
       c.savePassword = raw["save-password"] !== false;
@@ -238,12 +241,14 @@ function heidiEngine(netType: number, library: string): { engine: Engine | null;
       return { engine: "postgres", ssh: true, name: "PostgreSQL" };
     case 10:
       return { engine: "sqlite", ssh: false, name: "SQLite" };
-    case 3:
     case 4:
+      return { engine: "mssql", ssh: false, name: "SQL Server" };
+    // Named pipes, SPX, VINES and RPC: Atomiq Studio connects over TCP/IP.
+    case 3:
     case 5:
     case 6:
     case 7:
-      return { engine: null, ssh: false, name: "SQL Server" };
+      return { engine: "mssql", ssh: false, name: "SQL Server" };
     case 12:
     case 13:
       return { engine: null, ssh: false, name: "Interbase" };
@@ -310,8 +315,21 @@ export function parseHeidi(text: string): ImportCandidate[] {
       c.user = v.get("User") ?? c.user;
       const dbs = (v.get("Databases") ?? "").split(";").filter(Boolean);
       c.database = dbs.length === 1 ? dbs[0] : "";
-      c.windowsAuth = v.get("WindowsAuth") === "1" && c.engine === "mariadb" ? true : undefined;
-      if (v.get("WindowsAuth") === "1" && c.engine !== "mariadb") notes.push("Uses Windows sign-in, which works for MariaDB only");
+      c.windowsAuth = v.get("WindowsAuth") === "1" && (c.engine === "mariadb" || c.engine === "mssql") ? true : undefined;
+      if (v.get("WindowsAuth") === "1" && !c.windowsAuth) notes.push("Uses Windows sign-in, which works for MariaDB and SQL Server only");
+      if (c.engine === "mssql") {
+        if (netType !== 4) notes.push("Connected through a named pipe in HeidiSQL; Atomiq Studio uses TCP/IP");
+        // SQL Server hosts can carry the port ("host,1433") or an instance name ("host\SQLEXPRESS").
+        const [h, port] = c.host.split(",");
+        if (port) {
+          c.host = h.trim();
+          c.port = toPort(port.trim(), c.port);
+        }
+        if (c.host.includes("\\")) {
+          c.host = c.host.split("\\")[0] || "localhost";
+          notes.push("Uses a named instance; set its TCP port, shown in SQL Server Configuration Manager");
+        }
+      }
       const promptLogin = v.get("LoginPrompt") === "1";
       const pw = v.get("Password") ?? "";
       password = pw ? decodeHeidiPassword(pw) : null;

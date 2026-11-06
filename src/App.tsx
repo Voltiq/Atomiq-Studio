@@ -37,7 +37,7 @@ import { Spinner } from "./components/ui/Feedback";
 import { api, errorText } from "./lib/api";
 import { DbClient } from "./lib/client";
 import { dialectFor } from "./lib/dialects";
-import { ENGINES } from "./lib/engines";
+import { ENGINES, usesWindowsSignIn } from "./lib/engines";
 import {
   emptyConnection,
   loadConnections,
@@ -141,7 +141,7 @@ function Workspace() {
       }
       let password = opts.password ?? "";
       // Windows sign-in sends no password, so there's nothing to look up or ask for.
-      if (ENGINES[c.engine].network && opts.password == null && !(c.engine === "mariadb" && c.windowsAuth)) {
+      if (ENGINES[c.engine].network && opts.password == null && !usesWindowsSignIn(c)) {
         if (c.savePassword) {
           password = (await api.secretGet(secretKey(c.id)).catch(() => null)) ?? "";
         } else {

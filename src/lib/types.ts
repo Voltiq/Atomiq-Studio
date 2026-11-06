@@ -2,10 +2,10 @@
 // Connections
 // ---------------------------------------------------------------------------
 
-export type Engine = "mariadb" | "mysql" | "postgres" | "sqlite" | "duckdb";
+export type Engine = "mariadb" | "mysql" | "postgres" | "sqlite" | "duckdb" | "mssql";
 
 /** Engines that share a dialect. */
-export type Family = "mysql" | "postgres" | "sqlite" | "duckdb";
+export type Family = "mysql" | "postgres" | "sqlite" | "duckdb" | "mssql";
 
 /** libpq-style: "prefer" and "require" don't check the certificate. */
 export type SslMode = "disable" | "prefer" | "require" | "verify-full";
@@ -42,7 +42,7 @@ export interface Connection {
   /** SQLite or DuckDB database file. */
   file: string;
   readOnly: boolean;
-  /** MariaDB: sign in with the Windows account (GSSAPI over SSPI) instead of a password. */
+  /** MariaDB and SQL Server: sign in with the Windows account instead of a password. */
   windowsAuth?: boolean;
   color: ConnectionColor;
   lastUsed?: number;
@@ -84,6 +84,8 @@ export interface ConnectConfig {
   sslCert: string;
   sslKey: string;
   ssh: SshConfig | null;
+  /** SQL Server: sign in as the Windows user. */
+  windowsAuth: boolean;
 }
 
 export interface ConnectResult {

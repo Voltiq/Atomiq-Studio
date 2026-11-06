@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
-import { MariaSQL, MySQL, PostgreSQL, SQLite, sql, type SQLConfig } from "@codemirror/lang-sql";
+import { MSSQL, MariaSQL, MySQL, PostgreSQL, SQLite, sql, type SQLConfig } from "@codemirror/lang-sql";
 import {
   bracketMatching,
   HighlightStyle,
@@ -26,7 +26,7 @@ import {
 import { tags as t } from "@lezer/highlight";
 import type { Dialect } from "../lib/dialects";
 
-const DIALECTS = { MySQL, MariaSQL, PostgreSQL, SQLite };
+const DIALECTS = { MySQL, MariaSQL, PostgreSQL, SQLite, MSSQL };
 
 /** Colours come from CSS variables, so both themes just work. */
 const highlight = HighlightStyle.define([

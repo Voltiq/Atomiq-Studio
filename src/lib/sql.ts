@@ -5,6 +5,7 @@ import type { Family } from "./types";
 // ---------------------------------------------------------------------------
 
 export function quoteIdent(name: string, family: Family): string {
+  if (family === "mssql") return `[${name.replace(/]/g, "]]")}]`;
   return family === "mysql" ? `\`${name.replace(/`/g, "``")}\`` : `"${name.replace(/"/g, '""')}"`;
 }
 
@@ -29,6 +30,8 @@ export function quoteString(value: string, family: Family): string {
     });
     return `'${escaped}'`;
   }
+  // N'' keeps text outside the database's code page.
+  if (family === "mssql") return `N'${value.replace(/'/g, "''")}'`;
   return `'${value.replace(/'/g, "''")}'`;
 }
 
@@ -64,6 +67,13 @@ const NOT_ROUTINES = new Set(["TABLE", "VIEW", "INDEX", "DATABASE", "SCHEMA", "U
  * semicolons, judged from its first words. Null while still unclear.
  */
 function compoundFrom(words: string[], family: Family): boolean | null {
+  if (family === "mssql") {
+    if (words.length === 0) return false;
+    // BEGIN … END and IF / WHILE blocks; BEGIN TRANSACTION is a plain statement.
+    if (words[0] === "BEGIN") return words.length < 2 ? null : !["TRAN", "TRANSACTION", "DISTRIBUTED"].includes(words[1]);
+    if (words[0] === "IF" || words[0] === "WHILE") return true;
+    return mssqlRoutine(words);
+  }
   if (family === "postgres" || family === "duckdb" || words.length === 0) return false;
   if (words[0] === "BEGIN") {
     if (family !== "mysql") return false;
@@ -77,6 +87,20 @@ function compoundFrom(words: string[], family: Family): boolean | null {
   return words.length > 8 ? false : null;
 }
 
+/** CREATE / ALTER / CREATE OR ALTER of a procedure, function or trigger: its body runs to GO. */
+function mssqlRoutine(words: string[]): boolean | null {
+  if (words[0] !== "CREATE" && words[0] !== "ALTER") return false;
+  const rest = words.slice(1).filter((w, i) => !(i < 2 && (w === "OR" || w === "ALTER")));
+  if (rest.length === 0) return words.length > 3 ? false : null;
+  return ["PROC", "PROCEDURE", "FUNCTION", "TRIGGER"].includes(rest[0]);
+}
+
+/** Uses a T-SQL local variable (@name, not @@function). */
+function usesVariables(text: string): boolean {
+  const code = text.replace(/'(?:[^']|'')*'|\[[^\]]*\]|--[^\n]*|\/\*[\s\S]*?\*\//g, " ");
+  return /(^|[^@\w])@[A-Za-z_#]/.test(code);
+}
+
 /**
  * Splits a script into statements, keeping comments inside statements.
  * Understands quotes, comments, Postgres dollar quoting, the MySQL client's
@@ -84,6 +108,10 @@ function compoundFrom(words: string[], family: Family): boolean | null {
  */
 export function splitStatements(sql: string, family: Family): StatementSpan[] {
   const out: StatementSpan[] = [];
+  /** SQL Server: the GO-separated batch each statement belongs to. */
+  const batches: number[] = [];
+  let batch = 0;
+  let routine = false; // SQL Server procedure body: semicolons never end it
   let delimiter = ";";
   let start = 0;
   let significant = false;
@@ -98,11 +126,13 @@ export function splitStatements(sql: string, family: Family): StatementSpan[] {
     const text = raw.trim();
     if (significant && text) {
       out.push({ text, start: start + leading, end: start + leading + text.length });
+      batches.push(batch);
     }
     start = next;
     significant = false;
     depth = 0;
     compound = null;
+    routine = false;
     words = [];
   };
 
@@ -120,6 +150,20 @@ export function splitStatements(sql: string, family: Family): StatementSpan[] {
         if (value) delimiter = value;
         i = lineEnd === -1 ? sql.length : lineEnd + 1;
         start = i;
+        continue;
+      }
+    }
+
+    // SQL Server's GO, alone on its line, ends a batch.
+    if (family === "mssql" && (ch === "g" || ch === "G")) {
+      const lineStart = sql.lastIndexOf("\n", i - 1) + 1;
+      const lineEnd = sql.indexOf("\n", i);
+      const line = sql.slice(i, lineEnd === -1 ? sql.length : lineEnd);
+      if (sql.slice(lineStart, i).trim() === "" && /^go(\s+\d+)?\s*(--.*)?$/i.test(line.trim())) {
+        const after = lineEnd === -1 ? sql.length : lineEnd + 1;
+        push(i, after);
+        batch++;
+        i = after;
         continue;
       }
     }
@@ -144,7 +188,7 @@ export function splitStatements(sql: string, family: Family): StatementSpan[] {
     }
 
     // Quoted strings and identifiers
-    if (ch === "'" || ch === '"' || ch === "`" || (ch === "[" && family === "sqlite")) {
+    if (ch === "'" || ch === '"' || ch === "`" || (ch === "[" && (family === "sqlite" || family === "mssql"))) {
       significant = true;
       const close = ch === "[" ? "]" : ch;
       const backslash =
@@ -184,7 +228,7 @@ export function splitStatements(sql: string, family: Family): StatementSpan[] {
     // Statement delimiter. Inside a routine body, semicolons end the
     // body's own statements, not the routine.
     if (sql.startsWith(delimiter, i)) {
-      if (delimiter === ";" && compound && depth > 0) {
+      if (delimiter === ";" && (routine || (compound && depth > 0))) {
         i += 1;
         continue;
       }
@@ -200,6 +244,7 @@ export function splitStatements(sql: string, family: Family): StatementSpan[] {
       if (compound === null) {
         words.push(upper);
         compound = compoundFrom(words, family);
+        if (family === "mssql" && compound) routine = !!mssqlRoutine(words);
       }
       if (compound) {
         if (upper === "BEGIN" || upper === "CASE") depth++;
@@ -218,7 +263,24 @@ export function splitStatements(sql: string, family: Family): StatementSpan[] {
     i++;
   }
   push(sql.length, sql.length);
-  return out;
+  if (family !== "mssql") return out;
+  // A batch that uses local variables runs whole: each statement on its own would lose them.
+  const merged: StatementSpan[] = [];
+  for (let k = 0; k < out.length; ) {
+    let end = k;
+    while (end + 1 < out.length && batches[end + 1] === batches[k]) end++;
+    const group = out.slice(k, end + 1);
+    if (group.length > 1 && group.some((g) => usesVariables(g.text))) {
+      const first = group[0];
+      const last = group[group.length - 1];
+      const stop = sql[last.end] === ";" ? last.end + 1 : last.end;
+      merged.push({ text: sql.slice(first.start, stop), start: first.start, end: stop });
+    } else {
+      merged.push(...group);
+    }
+    k = end + 1;
+  }
+  return merged;
 }
 
 /**
@@ -266,6 +328,11 @@ const WRITES = new Set([
   "CALL",
   "DO",
 ]);
+
+/** The statement that opens a transaction. */
+export function beginSql(family: Family): string {
+  return family === "mysql" ? "START TRANSACTION" : family === "mssql" ? "BEGIN TRANSACTION" : "BEGIN";
+}
 
 /** Statements that change data or schema. WITH is judged by its body. */
 export function isWriteStatement(sql: string): boolean {

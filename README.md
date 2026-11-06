@@ -1,6 +1,6 @@
 # Atomiq Studio
 
-**A fast, professional database client for Windows.** MariaDB, MySQL, PostgreSQL, SQLite and DuckDB in one app, built
+**A fast, professional database client for Windows.** MariaDB, MySQL, PostgreSQL, SQL Server, SQLite and DuckDB in one app, built
 with **Tauri 2**, **Rust** and **React**.
 
 Every edit you make in a grid is staged, highlighted and committed **atomically** — in one transaction, all of it
@@ -17,6 +17,7 @@ with a porcelain light twin, one violet accent, Geist and Geist Mono, and depth 
 | MariaDB 10.2+ | [`mysql`](https://crates.io/crates/mysql), vendored | Text protocol, so values arrive exactly as the server formats them; Windows sign-in (GSSAPI over SSPI) |
 | MySQL 5.7 / 8 (Percona, TiDB, Aurora MySQL) | `mysql` | |
 | PostgreSQL 12+ (CockroachDB, Supabase, Aurora PostgreSQL) | [`tokio-postgres`](https://crates.io/crates/tokio-postgres) | Databases and schemas |
+| SQL Server 2012+ (Azure SQL Database) | [`tiberius`](https://crates.io/crates/tiberius), vendored | Windows sign-in or a SQL login; `GO` batches; reads `sql_variant` and CLR types |
 | SQLite | [`rusqlite`](https://crates.io/crates/rusqlite), compiled in | Open or create a file; nothing to install |
 | DuckDB 2 | [`duckdb`](https://crates.io/crates/duckdb), compiled in | Open or create a file; attached files are databases |
 
@@ -54,6 +55,9 @@ cd src-tauri && cargo test
 itself). Set `ATOMIQ_TEST_MYSQL=user:password@127.0.0.1:3306` (and `ATOMIQ_TEST_MYSQL_DB` to work in an existing
 database) or `ATOMIQ_TEST_PG` to also test against real servers; `scripts/demo-shop.mariadb.sql` fills a MariaDB
 database with the demo shop. `ATOMIQ_DUCKDB_DEMO=path cargo test duckdb_demo -- --ignored` writes a DuckDB demo file.
+`ATOMIQ_TEST_MSSQL=windows@localhost:1433` (or `user:password@host:port`) tests against SQL Server, and
+`ATOMIQ_MSSQL_DEMO=windows@localhost:1433 cargo test mssql_demo -- --ignored` creates an `atomiq_demo` database there.
+SQL Server needs TCP/IP turned on in SQL Server Configuration Manager.
 
 The app icon's source is `src-tauri/icons/icon.svg`; regenerate the sizes with `npx tauri icon src-tauri/icons/icon.svg`.
 

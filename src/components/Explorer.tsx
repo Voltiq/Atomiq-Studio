@@ -1,3 +1,4 @@
+import { sampleQuery } from "../lib/dialects/common";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ChevronRight,
@@ -202,7 +203,7 @@ export function Explorer(props: Props) {
         {
           label: "New query on this " + type,
           icon: SquareTerminal,
-          onSelect: () => live.current.onNewQuery(connId, s.dialect.hasDatabases ? ref.database : null, `SELECT * FROM ${q} LIMIT 100;`),
+          onSelect: () => live.current.onNewQuery(connId, s.dialect.hasDatabases ? ref.database : null, sampleQuery(s.dialect, ref)),
         },
         { label: "Copy name", icon: Copy, onSelect: () => void navigator.clipboard.writeText(ref.name) },
         { label: "Copy qualified name", onSelect: () => void navigator.clipboard.writeText(q) },

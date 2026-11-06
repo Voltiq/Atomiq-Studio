@@ -41,7 +41,13 @@ const DBEAVER = JSON.stringify({
       name: "Notes",
       configuration: { url: "jdbc:sqlite:C:/data/notes.db" },
     },
-    "mssql-4": { provider: "sqlserver", driver: "mssql_jdbc_ms_new", name: "Legacy", configuration: { host: "sql01" } },
+    "mssql-4": {
+      provider: "sqlserver",
+      driver: "mssql_jdbc_ms_new",
+      name: "Legacy",
+      configuration: { host: "sql01", port: "1433", "auth-model": "sqlserver_windows" },
+    },
+    "ora-5": { provider: "oracle", driver: "oracle_thin", name: "Ledger", configuration: { host: "ora01" } },
   },
 });
 
@@ -80,8 +86,13 @@ describe("DBeaver", () => {
     expect(list[2].connection).toMatchObject({ engine: "sqlite", file: "C:/data/notes.db" });
   });
 
+  it("reads SQL Server, with Windows sign-in", () => {
+    expect(list[3].unsupported).toBeUndefined();
+    expect(list[3].connection).toMatchObject({ engine: "mssql", host: "sql01", port: 1433, windowsAuth: true });
+  });
+
   it("marks engines it can't open", () => {
-    expect(list[3].unsupported).toMatch(/SQL Server/);
+    expect(list[4].unsupported).toMatch(/Oracle/);
   });
 
   it("rejects other files", () => {
@@ -113,6 +124,8 @@ describe("HeidiSQL", () => {
       "Servers\\Local PG\\User<|||>1<|||>postgres",
       "Servers\\Local PG\\SSL_Active<|||>3<|||>1",
       "Servers\\Old MSSQL\\NetType<|||>3<|||>4",
+      "Servers\\Old MSSQL\\Host<|||>1<|||>sql01,1500",
+      "Servers\\Old MSSQL\\WindowsAuth<|||>3<|||>1",
       "Servers\\Files\\NetType<|||>3<|||>10",
       "Servers\\Files\\Host<|||>1<|||>C:\\a.db;C:\\b.db",
       "Servers\\Files\\Comment<|||>1<|||>two<{{{><}}}>lines",
@@ -122,7 +135,9 @@ describe("HeidiSQL", () => {
     expect(shop.password).toBe("secret");
     expect(shop.connection.ssh).toMatchObject({ enabled: true, host: "jump.example.com", user: "me", auth: "password" });
     expect(pg.connection).toMatchObject({ engine: "postgres", port: 5432, ssl: "require", group: undefined });
-    expect(mssql.unsupported).toMatch(/SQL Server/);
+    expect(mssql.unsupported).toBeUndefined();
+    expect(mssql.connection).toMatchObject({ engine: "mssql", host: "sql01", port: 1500, windowsAuth: true });
+    expect(mssql.notes).toEqual([]);
     expect(files.connection.file).toBe("C:\\a.db");
     expect(files.notes.join()).toMatch(/first/);
   });

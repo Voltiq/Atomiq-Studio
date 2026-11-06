@@ -4,7 +4,8 @@ import type { Engine } from "./types";
  * Query plans from every engine, read into one tree the plan view can draw:
  * Postgres `EXPLAIN (FORMAT JSON)`, MySQL / MariaDB `EXPLAIN FORMAT=JSON`
  * (and MariaDB's `ANALYZE FORMAT=JSON`), MySQL's `EXPLAIN ANALYZE` tree
- * text, and SQLite's `EXPLAIN QUERY PLAN` rows.
+ * text, SQLite's `EXPLAIN QUERY PLAN` rows, DuckDB's JSON plans and
+ * SQL Server's XML showplans.
  */
 
 export interface PlanNode {
@@ -70,7 +71,19 @@ export function explainSql(engine: Engine, statement: string, analyze: boolean):
       return `EXPLAIN QUERY PLAN ${stmt}`;
     case "duckdb":
       return `EXPLAIN ${analyze ? "ANALYZE " : ""}(FORMAT JSON) ${stmt}`;
+    case "mssql":
+      // Wrapped in SET SHOWPLAN_XML / STATISTICS XML by mssqlPlanStatements.
+      return stmt;
   }
+}
+
+/**
+ * SQL Server returns plans as XML when SHOWPLAN_XML (estimated, without running)
+ * or STATISTICS XML (measured) is on. Each SET must be a batch of its own.
+ */
+export function mssqlPlanStatements(analyze: boolean): { before: string; after: string } {
+  const option = analyze ? "STATISTICS XML" : "SHOWPLAN_XML";
+  return { before: `SET ${option} ON`, after: `SET ${option} OFF` };
 }
 
 export function canAnalyze(engine: Engine): boolean {
@@ -421,4 +434,108 @@ export function hottest(root: PlanNode): PlanNode | null {
   };
   visit(root);
   return best;
+}
+
+// ---------------------------------------------------------------------------
+// SQL Server: showplan XML
+// ---------------------------------------------------------------------------
+
+interface XmlNode {
+  name: string;
+  attrs: Record<string, string>;
+  children: XmlNode[];
+}
+
+const ENTITIES: Record<string, string> = { lt: "<", gt: ">", amp: "&", quot: '"', apos: "'" };
+
+function decodeXml(text: string): string {
+  return text.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e: string) => {
+    if (e[0] === "#") return String.fromCodePoint(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10));
+    return ENTITIES[e] ?? m;
+  });
+}
+
+/** Just enough XML for showplans: elements and attributes; text content is ignored. */
+export function parseXml(text: string): XmlNode {
+  const root: XmlNode = { name: "#document", attrs: {}, children: [] };
+  const stack = [root];
+  const tag = /<(\/?)([\w:.-]+)((?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>|<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>/g;
+  for (const m of text.matchAll(tag)) {
+    if (!m[2]) continue;
+    const [, closing, name, attrText, selfClosing] = m;
+    if (closing) {
+      while (stack.length > 1 && stack.pop()!.name !== name) {
+        /* unwind to the matching element */
+      }
+      continue;
+    }
+    const attrs: Record<string, string> = {};
+    for (const a of attrText.matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) attrs[a[1]] = decodeXml(a[2] ?? a[3] ?? "");
+    const el: XmlNode = { name: name.replace(/^\w+:/, ""), attrs, children: [] };
+    stack[stack.length - 1].children.push(el);
+    if (!selfClosing) stack.push(el);
+  }
+  return root;
+}
+
+function* descendants(n: XmlNode, stopAt?: string): Generator<XmlNode> {
+  for (const c of n.children) {
+    yield c;
+    if (c.name !== stopAt) yield* descendants(c, stopAt);
+  }
+}
+
+/** RelOps directly under this one, not those nested deeper in a child RelOp. */
+function childOps(op: XmlNode): XmlNode[] {
+  return [...descendants(op, "RelOp")].filter((n) => n.name === "RelOp");
+}
+
+const SCANS = new Set(["Table Scan", "Clustered Index Scan", "Index Scan", "Columnstore Index Scan"]);
+
+function mssqlNode(op: XmlNode): PlanNode {
+  const a = op.attrs;
+  const physical = a.PhysicalOp ?? "Operator";
+  const logical = a.LogicalOp;
+  const label = logical && logical !== physical && !physical.includes(logical) ? `${physical} (${logical})` : physical;
+  const own = [...descendants(op, "RelOp")].filter((n) => n.name !== "RelOp");
+  const details: string[] = [];
+  const object = own.find((n) => n.name === "Object" && (n.attrs.Table || n.attrs.Index));
+  if (object) {
+    const strip = (v?: string) => (v ?? "").replace(/^\[|\]$/g, "");
+    if (object.attrs.Table) details.push(`on ${[object.attrs.Schema, object.attrs.Table].filter(Boolean).map(strip).join(".")}`);
+    if (object.attrs.Index) details.push(`using ${strip(object.attrs.Index)}`);
+  }
+  for (const kind of ["SeekPredicates", "Predicate"]) {
+    const holder = own.find((n) => n.name === kind);
+    const scalar = holder && [...descendants(holder)].find((n) => n.name === "ScalarOperator" && n.attrs.ScalarString);
+    if (scalar) details.push(`${kind === "Predicate" ? "filter" : "seek"}: ${scalar.attrs.ScalarString}`);
+  }
+  const threads = own.filter((n) => n.name === "RunTimeCountersPerThread");
+  const sum = (key: string) => (threads.length ? threads.reduce((t, n) => t + (num(n.attrs[key]) ?? 0), 0) : null);
+  const max = (key: string) => (threads.length ? Math.max(...threads.map((n) => num(n.attrs[key]) ?? 0)) : null);
+  return node(label, {
+    details,
+    rows: num(a.EstimateRows),
+    cost: num(a.EstimatedTotalSubtreeCost),
+    actualRows: sum("ActualRows"),
+    timeMs: threads.some((n) => n.attrs.ActualElapsedms != null) ? max("ActualElapsedms") : null,
+    loops: sum("ActualExecutions"),
+    fullScan: SCANS.has(physical),
+    children: childOps(op).map(mssqlNode),
+  });
+}
+
+export function parseMssql(xml: string): Plan {
+  const doc = parseXml(xml);
+  const statements = [...descendants(doc)].filter((n) => n.name.startsWith("Stmt"));
+  const withPlan = statements.find((s) => s.children.some((c) => c.name === "QueryPlan")) ?? statements[0];
+  if (!withPlan) throw new Error("The server returned no plan.");
+  const queryPlan = withPlan.children.find((c) => c.name === "QueryPlan");
+  const top = queryPlan ? childOps(queryPlan)[0] : undefined;
+  const root = top
+    ? mssqlNode(top)
+    : node(withPlan.attrs.StatementType ?? "Statement", { details: withPlan.attrs.StatementText ? [withPlan.attrs.StatementText.trim()] : [] });
+  const analyzed = [...descendants(doc)].some((n) => n.name === "RunTimeInformation");
+  const times = queryPlan && [...descendants(queryPlan, "RelOp")].find((n) => n.name === "QueryTimeStats");
+  return { root, analyzed, totalMs: num(times?.attrs.ElapsedTime) ?? (analyzed ? root.timeMs : null) };
 }

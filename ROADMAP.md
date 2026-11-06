@@ -286,8 +286,7 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
   - brings folders as groups, SSH tunnels, certificate files, read-only, and DBeaver's prod / test colours;
     passwords go to Credential Manager (DBeaver's `credentials-config.json` is decrypted with its published
     key; HeidiSQL's obfuscation is undone), with a switch to leave them out
-  - connections that are already here are shown and unticked; engines that aren't supported yet (SQL Server,
-    Oracle…) are listed but can't be ticked; notes for PuTTY keys, proxies and other sign-in methods
+  - connections that are already here are shown and unticked; engines that aren't supported yet (Oracle…) are listed but can't be ticked; notes for PuTTY keys, proxies and other sign-in methods
   - names that clash get " (2)"; parsers tested in `connectionImport.test.ts`, the decryption and file reading in
     `cargo test dbeaver_credentials`. Not tried against a real DBeaver / HeidiSQL install (neither is on this PC)
 - [x] DuckDB (2.0, compiled in with the `duckdb` crate's `bundled` feature, like SQLite)
@@ -304,6 +303,28 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
   - cancel interrupts the running statement; export streams batches; DBeaver DuckDB connections import too
   - `cargo test duckdb_roundtrip`, `duckdb.test.ts`; checked in the desktop app on a demo file: connect, explorer,
     grid, structure, DDL, a query with lists and structs, Analyze
+- [x] SQL Server (2012 and later, Azure SQL Database) with `tiberius`, vendored: upstream panics on `sql_variant`
+      and CLR-type columns (SERVERPROPERTY, table descriptions, geometry…); `vendor/tiberius/ATOMIQ.md` lists the changes
+  - Windows sign-in (SSPI, no password stored) or a SQL login; encryption Off / Prefer / Require / Verify with an
+    optional CA file; SSH tunnels; Azure's redirect is followed once
+  - statements run as plain batches, so `USE`, temp tables and SET options last; the tab's database is switched with
+    `USE`; `@@TRANCOUNT` says whether a transaction is open; changed-row counts come from `@@ROWCOUNT`
+  - scripts split on `GO` and `;`; procedure bodies run to `GO`, `BEGIN … END` / `IF` / `WHILE` blocks stay whole,
+    and a batch that uses `@variables` runs as one, so they survive
+  - values: decimals, money, every date / time type (to SQL Server's 7 digits), GUIDs, XML, binary, `sql_variant`;
+    a procedure's several result sets each get a tab
+  - dialect: `sys.*` catalog views for browsing and structure (FOR XML PATH, so 2012 works), DDL built from them,
+    descriptions as `MS_Description` extended properties, `IDENTITY`, defaults unwrapped from their brackets,
+    OFFSET / FETCH paging, keyless rows matched on every column with `UPDATE TOP (1)`, `sp_rename`
+  - plans from SHOWPLAN_XML / STATISTICS XML on a connection of their own, read into the plan view
+  - server overview: sizes, owners, uptime, sessions, `sys.dm_exec_sessions` activity, `sys.configurations`
+  - Stop ends the statement with `KILL` from a second connection (SQL Server has no other way), so the tab
+    reconnects; Activity offers only "Disconnect session" for the same reason
+  - imports from DBeaver (incl. its Windows sign-in models) and HeidiSQL (`host,port`, named instances noted)
+  - `cargo test mssql_roundtrip` (types, `sql_variant`, row counts, transactions, several result sets, Stop,
+    export), `mssql.test.ts`; checked in the desktop app against SQL Server 2025 with Windows sign-in: connect,
+    explorer, grid, structure, DDL, a `GO` script with variables and a procedure, Explain / Analyze, a keyless
+    row edit, server overview and activity
 - [x] Checked in the browser preview: dialog sections, Browse alignment, groups. The desktop window wasn't
       driven this time (Windows was locked); the Rust paths are covered by the tests above
 
@@ -313,7 +334,10 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
 - [ ] SSH agent (Pageant / OpenSSH agent) and jump hosts
 - [ ] Try the import against real DBeaver and HeidiSQL installs; HeidiSQL's newer network types (e.g. its
       ProxySQL / RDS variants) are guessed from its source
-- [ ] More engines: SQL Server (tiberius), ClickHouse, libSQL / Turso (each needs a server to test against)
+- [ ] More engines: ClickHouse, libSQL / Turso (each needs a server to test against)
+- [ ] SQL Server: users and permissions page; named instances need their port (SQL Browser isn't asked);
+      read-only can't be enforced (no read-only session), so the app only stops its own edits; client
+      certificates don't apply; `IF … ELSE` without `BEGIN … END` and without variables is split at its `;`
 - [ ] DuckDB: "New database" attaches an in-memory database and "Delete database" detaches (the wording still
       says create / delete); no SSH or remote (MotherDuck) connections; the first build compiles DuckDB (~10 min)
 

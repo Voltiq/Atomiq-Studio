@@ -9,7 +9,7 @@ import { useServices } from "../app/services";
 import { api, errorText } from "../lib/api";
 import type { GridData } from "../lib/dialects/types";
 import type { DatabaseInfo, TableSummary } from "../lib/types";
-import { ENGINES, shortVersion } from "../lib/engines";
+import { ENGINES, shortVersion, displayUser } from "../lib/engines";
 import { connectionLabel, SQLITE_MAIN, type OpenSession, type ServerSection, type Tab } from "../lib/workspace";
 import { formatBytes, formatCount } from "../lib/format";
 import { cx } from "../lib/utils";
@@ -38,7 +38,9 @@ async function loadSummary(s: OpenSession): Promise<Summary> {
     return { uptime: null, sessions: null, fileBytes: info?.exists ? info.size : null };
   }
   const sql =
-    d.family === "mysql"
+    d.family === "mssql"
+      ? "SELECT DATEDIFF(second, sqlserver_start_time, GETDATE()) AS uptime, (SELECT COUNT(*) FROM sys.dm_exec_sessions WHERE is_user_process = 1) AS sessions FROM sys.dm_os_sys_info"
+      : d.family === "mysql"
       ? "SELECT (SELECT VARIABLE_VALUE FROM information_schema.GLOBAL_STATUS WHERE VARIABLE_NAME = 'UPTIME') AS uptime, (SELECT COUNT(*) FROM information_schema.PROCESSLIST) AS sessions"
       : "SELECT EXTRACT(EPOCH FROM now() - pg_postmaster_start_time())::bigint AS uptime, (SELECT COUNT(*) FROM pg_stat_activity WHERE backend_type = 'client backend') AS sessions";
   const [row] = await client.rows(sql, d.hasDatabases ? s.info.database : null).catch(() => [] as Record<string, string | null>[]);
@@ -73,7 +75,7 @@ export function ServerView({ tab, session, showSystemObjects, onSection, onNewQu
     void loadSummary(session).then(setSummary);
   }, [session]);
 
-  const where = !ENGINES[connection.engine].network ? connection.file : `${connection.user ? `${connection.user}@` : ""}${connection.host}:${connection.port}`;
+  const where = !ENGINES[connection.engine].network ? connection.file : `${displayUser(connection) ? `${displayUser(connection)}@` : ""}${connection.host}:${connection.port}`;
 
   return (
     <section className="server-view" aria-label="Server overview">
@@ -199,8 +201,8 @@ function DatabasesSection({
               <th className="is-num">Size</th>
               <th aria-label="Share" />
               {d.family === "mysql" && <th className="is-num">Tables</th>}
-              {d.family === "postgres" && <th>Owner</th>}
-              <th>{d.family === "postgres" ? "Encoding" : "Character set"}</th>
+              {(d.family === "postgres" || d.family === "mssql") && <th>Owner</th>}
+              {d.family !== "mssql" && <th>{d.family === "postgres" ? "Encoding" : "Character set"}</th>}
               <th>Collation</th>
               <th aria-label="Actions" />
             </tr>
@@ -217,8 +219,8 @@ function DatabasesSection({
                   <span className="share-bar" style={{ width: `${Math.round(((db.sizeBytes ?? 0) / biggest) * 100)}%` }} />
                 </td>
                 {d.family === "mysql" && <td className="is-num is-mono">{formatCount(db.tables ?? null)}</td>}
-                {d.family === "postgres" && <td>{db.owner ?? "—"}</td>}
-                <td className="is-mono">{db.charset ?? "—"}</td>
+                {(d.family === "postgres" || d.family === "mssql") && <td>{db.owner ?? "—"}</td>}
+                {d.family !== "mssql" && <td className="is-mono">{db.charset ?? "—"}</td>}
                 <td className="is-mono is-muted">{db.collation ?? "—"}</td>
                 <td className="dz-actions">
                   <IconButton icon={SquareTerminal} label={`New query in ${db.name}`} spacing="compact" onClick={() => onNewQuery(db.name)} />
@@ -364,7 +366,10 @@ function ActivitySection({ session }: { session: OpenSession }) {
               y: e.clientY,
               items: [
                 { type: "heading", label: `Session ${id}` },
-                { label: "Stop statement", icon: CircleStop, disabled: connection.readOnly || !d.killProcess, onSelect: () => void kill(id, true) },
+                // SQL Server's KILL always ends the whole session.
+                ...(d.family === "mssql"
+                  ? []
+                  : [{ label: "Stop statement", icon: CircleStop, disabled: connection.readOnly || !d.killProcess, onSelect: () => void kill(id, true) }]),
                 { label: "Disconnect session", icon: Unplug, danger: true, disabled: connection.readOnly || !d.killProcess, onSelect: () => void kill(id, false) },
               ],
             });

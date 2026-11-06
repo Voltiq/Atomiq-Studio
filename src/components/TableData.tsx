@@ -135,7 +135,7 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
     if (unique) return { kind: "columns", columns: unique.columns };
     const rowid = d.rowIdColumn(details);
     if (rowid) return { kind: "rowid", expr: rowid };
-    if (d.family === "mysql") return { kind: "all" };
+    if (d.family === "mysql" || d.family === "mssql") return { kind: "all" };
     return null;
   }, [d, details]);
 
@@ -448,7 +448,12 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
     const col = gridColumns[cell.col];
     const v = gridRows[cell.row][cell.col];
     const binary = v !== null && typeof v === "object" && "hex" in v;
-    const hexFn = d.family === "postgres" ? `encode(${d.quote(col.name)}, 'hex')` : `hex(${d.quote(col.name)})`;
+    const hexFn =
+      d.family === "postgres"
+        ? `encode(${d.quote(col.name)}, 'hex')`
+        : d.family === "mssql"
+          ? `CONVERT(varchar(max), ${d.quote(col.name)}, 2)`
+          : `hex(${d.quote(col.name)})`;
     const sql = `SELECT ${binary ? hexFn : d.quote(col.name)} FROM ${d.qualify(ref)} WHERE ${whereKey(d, key)}`;
     const res = await client.run([sql], { database: ref.database }, { maxRows: 1, textLimit: 64 * 1024 * 1024 });
     const r = res.results[0];

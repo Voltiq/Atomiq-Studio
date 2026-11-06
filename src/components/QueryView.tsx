@@ -29,10 +29,10 @@ import { ValueEditor } from "./ValueEditor";
 import { ExportDialog } from "./ExportDialog";
 import { HistoryDialog } from "./HistoryDialog";
 import { PlanView } from "./PlanView";
-import { canAnalyze, explainSql, parseMysqlJson, parseMysqlTree, parseDuckdb, parsePostgres, parseSqlite, type Plan } from "../lib/explain";
+import { canAnalyze, explainSql, mssqlPlanStatements, parseMssql, parseMysqlJson, parseMysqlTree, parseDuckdb, parsePostgres, parseSqlite, type Plan } from "../lib/explain";
 import { useServices } from "../app/services";
 import { api, errorText } from "../lib/api";
-import { isDestructive, isWriteStatement, splitStatements, statementAt, summarize, type StatementSpan } from "../lib/sql";
+import { beginSql, isDestructive, isWriteStatement, splitStatements, statementAt, summarize, type StatementSpan } from "../lib/sql";
 import { addHistory, newId } from "../lib/storage";
 import type { Settings, StatementResult } from "../lib/types";
 import type { OpenSession, Tab } from "../lib/workspace";
@@ -155,19 +155,33 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
     }
     const sql = explainSql(connection.engine, span.text, analyze);
     const queryId = newId();
+    const mssql = d.family === "mssql";
     // A write is measured on a connection of its own, so the rollback can't touch this tab's transaction.
-    const pin = analyze && write ? `explain-${queryId}` : tab.id;
-    const statements = analyze && write ? [d.family === "mysql" ? "START TRANSACTION" : "BEGIN", sql, "ROLLBACK"] : [sql];
+    // SQL Server's plan options stay on for the session, so its plans always get a connection of their own.
+    const pin = (analyze && write) || mssql ? `explain-${queryId}` : tab.id;
+    let statements = [sql];
+    if (mssql) {
+      const { before, after } = mssqlPlanStatements(analyze);
+      statements = [before, sql, after];
+    }
+    if (analyze && write) statements = [beginSql(d.family), ...statements, "ROLLBACK"];
     setRunning(queryId);
     try {
       const res = await client.run(statements, { database, pin }, { maxRows: 10_000, textLimit: 64 * 1024 * 1024 }, queryId);
-      const out = res.results[analyze && write ? 1 : 0];
+      // SQL Server sends the plan as an extra result set after the statement's own rows.
+      const out = mssql
+        ? [...res.results].reverse().find((r) => /showplan/i.test(r.columns[0]?.name ?? ""))
+        : res.results[analyze && write ? 1 : 0];
       const failed = res.results.find((r) => r.error);
       if (failed?.error) throw new Error(failed.error.message);
       if (!out) throw new Error("The server returned no plan.");
       let parsed: Plan;
       let raw: string;
-      if (d.family === "duckdb") {
+      if (mssql) {
+        const cell = out.rows[0]?.[0];
+        raw = typeof cell === "string" ? cell : cell && "text" in cell ? cell.text : "";
+        parsed = parseMssql(raw);
+      } else if (d.family === "duckdb") {
         raw = String(out.rows[0]?.[1] ?? "");
         parsed = parseDuckdb(raw);
         raw = JSON.stringify(JSON.parse(raw), null, 2);
