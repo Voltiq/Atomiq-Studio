@@ -11,6 +11,7 @@ pub enum Engine {
     Postgres,
     #[default]
     Sqlite,
+    Duckdb,
 }
 
 /// Engines that share a wire protocol and SQL dialect.
@@ -19,6 +20,7 @@ pub enum Family {
     Mysql,
     Postgres,
     Sqlite,
+    Duckdb,
 }
 
 impl Engine {
@@ -27,6 +29,7 @@ impl Engine {
             Engine::Mariadb | Engine::Mysql => Family::Mysql,
             Engine::Postgres => Family::Postgres,
             Engine::Sqlite => Family::Sqlite,
+            Engine::Duckdb => Family::Duckdb,
         }
     }
 }

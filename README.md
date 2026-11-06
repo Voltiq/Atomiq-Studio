@@ -1,6 +1,6 @@
 # Atomiq Studio
 
-**A fast, professional database client for Windows.** MariaDB, MySQL, PostgreSQL and SQLite in one app, built
+**A fast, professional database client for Windows.** MariaDB, MySQL, PostgreSQL, SQLite and DuckDB in one app, built
 with **Tauri 2**, **Rust** and **React**.
 
 Every edit you make in a grid is staged, highlighted and committed **atomically** — in one transaction, all of it
@@ -18,6 +18,7 @@ with a porcelain light twin, one violet accent, Geist and Geist Mono, and depth 
 | MySQL 5.7 / 8 (Percona, TiDB, Aurora MySQL) | `mysql` | |
 | PostgreSQL 12+ (CockroachDB, Supabase, Aurora PostgreSQL) | [`tokio-postgres`](https://crates.io/crates/tokio-postgres) | Databases and schemas |
 | SQLite | [`rusqlite`](https://crates.io/crates/rusqlite), compiled in | Open or create a file; nothing to install |
+| DuckDB 2 | [`duckdb`](https://crates.io/crates/duckdb), compiled in | Open or create a file; attached files are databases |
 
 ## Features
 
@@ -49,10 +50,10 @@ python scripts/make-demo-db.py test-data/demo-shop.db   # a SQLite database to t
 cd src-tauri && cargo test
 ```
 
-`cargo test` always runs the SQLite, Credential Manager and SSH tunnel tests (against an SSH server it starts
+`cargo test` always runs the SQLite, DuckDB, Credential Manager and SSH tunnel tests (against an SSH server it starts
 itself). Set `ATOMIQ_TEST_MYSQL=user:password@127.0.0.1:3306` (and `ATOMIQ_TEST_MYSQL_DB` to work in an existing
 database) or `ATOMIQ_TEST_PG` to also test against real servers; `scripts/demo-shop.mariadb.sql` fills a MariaDB
-database with the demo shop.
+database with the demo shop. `ATOMIQ_DUCKDB_DEMO=path cargo test duckdb_demo -- --ignored` writes a DuckDB demo file.
 
 The app icon's source is `src-tauri/icons/icon.svg`; regenerate the sizes with `npx tauri icon src-tauri/icons/icon.svg`.
 

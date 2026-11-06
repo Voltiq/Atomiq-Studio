@@ -17,7 +17,7 @@ interface Props {
 }
 
 function where(c: Connection): string {
-  if (c.engine === "sqlite") return c.file || "No file chosen";
+  if (!ENGINES[c.engine].network) return c.file || "No file chosen";
   const host = c.port && c.port !== ENGINES[c.engine].defaultPort ? `${c.host}:${c.port}` : c.host;
   return [c.user && `${c.user}@${host}`, c.database].filter(Boolean).join(" / ") || host;
 }

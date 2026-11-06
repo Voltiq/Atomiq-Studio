@@ -63,6 +63,7 @@ function dbeaverEngine(provider: string, driver: string): Engine | null {
   if (p === "mysql") return "mysql";
   if (p === "postgresql" || p === "postgres") return "postgres";
   if (d.includes("sqlite")) return "sqlite";
+  if (d.includes("duckdb") || p === "duckdb") return "duckdb";
   return null;
 }
 
@@ -73,7 +74,6 @@ function dbeaverEngineName(provider: string, driver: string): string {
     sqlserver: "SQL Server",
     oracle: "Oracle",
     clickhouse: "ClickHouse",
-    duckdb: "DuckDB",
     db2: "Db2",
     mongodb: "MongoDB",
     redis: "Redis",
@@ -83,8 +83,8 @@ function dbeaverEngineName(provider: string, driver: string): string {
   return driver || provider || "this engine";
 }
 
-function jdbcSqlitePath(url: string): string {
-  const m = /^jdbc:sqlite:(.*)$/i.exec(url.trim());
+function jdbcFilePath(url: string): string {
+  const m = /^jdbc:(?:sqlite|duckdb):(.*)$/i.exec(url.trim());
   return m ? m[1] : "";
 }
 
@@ -148,8 +148,8 @@ export function parseDbeaver(source: ImportSource): ImportCandidate[] {
       const c = base(engine, name);
       const secret: Json = creds[id] ?? {};
       const login: Json = secret["#connection"] ?? {};
-      if (engine === "sqlite") {
-        c.file = str(cfg.database) || jdbcSqlitePath(str(cfg.url));
+      if (!ENGINES[engine].network) {
+        c.file = str(cfg.database) || jdbcFilePath(str(cfg.url));
       } else {
         c.host = str(cfg.host) || "localhost";
         c.port = toPort(cfg.port, c.port);
@@ -410,7 +410,7 @@ const isLocal = (h: string) => ["localhost", "127.0.0.1", "::1", ""].includes(no
 /** Whether two connections reach the same database as the same user. */
 export function sameTarget(a: Connection, b: Connection): boolean {
   if (ENGINES[a.engine].family !== ENGINES[b.engine].family) return false;
-  if (a.engine === "sqlite") return norm(a.file).replace(/\//g, "\\") === norm(b.file).replace(/\//g, "\\");
+  if (!ENGINES[a.engine].network) return norm(a.file).replace(/\//g, "\\") === norm(b.file).replace(/\//g, "\\");
   const host = (c: Connection) => (isLocal(c.host) ? "localhost" : norm(c.host));
   const via = (c: Connection) => (c.ssh?.enabled ? `${norm(c.ssh.host)}:${c.ssh.port || 22}` : "");
   return (

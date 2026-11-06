@@ -64,7 +64,7 @@ const NOT_ROUTINES = new Set(["TABLE", "VIEW", "INDEX", "DATABASE", "SCHEMA", "U
  * semicolons, judged from its first words. Null while still unclear.
  */
 function compoundFrom(words: string[], family: Family): boolean | null {
-  if (family === "postgres" || words.length === 0) return false;
+  if (family === "postgres" || family === "duckdb" || words.length === 0) return false;
   if (words[0] === "BEGIN") {
     if (family !== "mysql") return false;
     if (words.length < 3) return null;
@@ -149,7 +149,7 @@ export function splitStatements(sql: string, family: Family): StatementSpan[] {
       const close = ch === "[" ? "]" : ch;
       const backslash =
         (family === "mysql" && ch !== "`") ||
-        (family === "postgres" && ch === "'" && /[eE]/.test(sql[i - 1] ?? "") && !IDENT.test(sql[i - 2] ?? ""));
+        ((family === "postgres" || family === "duckdb") && ch === "'" && /[eE]/.test(sql[i - 1] ?? "") && !IDENT.test(sql[i - 2] ?? ""));
       let j = i + 1;
       while (j < sql.length) {
         if (backslash && sql[j] === "\\") {
@@ -170,7 +170,7 @@ export function splitStatements(sql: string, family: Family): StatementSpan[] {
     }
 
     // Postgres dollar quoting: $$…$$ or $tag$…$tag$
-    if (family === "postgres" && ch === "$" && !IDENT.test(sql[i - 1] ?? "")) {
+    if ((family === "postgres" || family === "duckdb") && ch === "$" && !IDENT.test(sql[i - 1] ?? "")) {
       const m = /^\$([A-Za-z_][A-Za-z0-9_]*)?\$/.exec(sql.slice(i));
       if (m) {
         significant = true;

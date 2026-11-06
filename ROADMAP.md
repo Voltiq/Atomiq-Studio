@@ -290,6 +290,20 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
     Oracle…) are listed but can't be ticked; notes for PuTTY keys, proxies and other sign-in methods
   - names that clash get " (2)"; parsers tested in `connectionImport.test.ts`, the decryption and file reading in
     `cargo test dbeaver_credentials`. Not tried against a real DBeaver / HeidiSQL install (neither is on this PC)
+- [x] DuckDB (2.0, compiled in with the `duckdb` crate's `bundled` feature, like SQLite)
+  - a file connection; its catalog and any `ATTACH`ed files are databases (system / temp shown muted), with schemas
+  - results stream as Arrow batches and are formatted by `arrow-cast`: decimals, HUGEINT, timestamps, lists,
+    structs and maps show as text, BLOBs as binary; changed-row counts for INSERT / UPDATE / DELETE
+  - every connection to one file is cloned from one shared instance (DuckDB allows one per process); it closes
+    with the last connection. `USE` follows the database picked in a tab; transactions are tracked by hand
+    (duckdb-rs's `is_autocommit` always says true)
+  - dialect: `duckdb_tables/columns/constraints/indexes()` for browsing and structure, the table's own SQL for DDL,
+    `rowid` for keyless rows, sequences for auto-increment columns; DuckDB can't change keys on an existing
+    table, so the designer warns and leaves them out
+  - EXPLAIN / EXPLAIN ANALYZE in FORMAT JSON in the plan view (estimated and measured rows, time per step)
+  - cancel interrupts the running statement; export streams batches; DBeaver DuckDB connections import too
+  - `cargo test duckdb_roundtrip`, `duckdb.test.ts`; checked in the desktop app on a demo file: connect, explorer,
+    grid, structure, DDL, a query with lists and structs, Analyze
 - [x] Checked in the browser preview: dialog sections, Browse alignment, groups. The desktop window wasn't
       driven this time (Windows was locked); the Rust paths are covered by the tests above
 
@@ -299,7 +313,9 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
 - [ ] SSH agent (Pageant / OpenSSH agent) and jump hosts
 - [ ] Try the import against real DBeaver and HeidiSQL installs; HeidiSQL's newer network types (e.g. its
       ProxySQL / RDS variants) are guessed from its source
-- [ ] More engines: SQL Server (tiberius), ClickHouse, DuckDB, libSQL / Turso
+- [ ] More engines: SQL Server (tiberius), ClickHouse, libSQL / Turso (each needs a server to test against)
+- [ ] DuckDB: "New database" attaches an in-memory database and "Delete database" detaches (the wording still
+      says create / delete); no SSH or remote (MotherDuck) connections; the first build compiles DuckDB (~10 min)
 
 ## v0.5 — Insight
 - [ ] ER diagram of a schema (auto-layout, export as SVG/PNG)

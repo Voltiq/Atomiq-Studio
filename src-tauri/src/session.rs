@@ -12,12 +12,13 @@ use serde::Serialize;
 use crate::export::{ExportOptions, Writer};
 use crate::model::*;
 use crate::tunnel::{self, Tunnel};
-use crate::{mysql_db, off_thread, pg_db, sqlite_db};
+use crate::{duckdb_db, mysql_db, off_thread, pg_db, sqlite_db};
 
 enum Conn {
     My(mysql_db::MyConn),
     Pg(pg_db::PgConn),
     Lite(sqlite_db::LiteConn),
+    Duck(duckdb_db::DuckConn),
 }
 
 impl Conn {
@@ -25,7 +26,7 @@ impl Conn {
         match self {
             Conn::My(c) => c.is_broken(),
             Conn::Pg(c) => c.is_broken(),
-            Conn::Lite(_) => false,
+            Conn::Lite(_) | Conn::Duck(_) => false,
         }
     }
 
@@ -43,6 +44,13 @@ impl Conn {
         }
     }
 
+    fn into_duck(self) -> Option<duckdb_db::DuckConn> {
+        match self {
+            Conn::Duck(c) => Some(c),
+            _ => None,
+        }
+    }
+
     fn into_lite(self) -> Option<sqlite_db::LiteConn> {
         match self {
             Conn::Lite(c) => Some(c),
@@ -56,6 +64,7 @@ enum Cancel {
     My(u32),
     Pg(tokio_postgres::CancelToken, Option<postgres_native_tls::MakeTlsConnector>),
     Lite(rusqlite::InterruptHandle),
+    Duck(Arc<duckdb::InterruptHandle>),
 }
 
 struct Session {
@@ -149,13 +158,13 @@ fn default_port(engine: Engine) -> u16 {
     match engine.family() {
         Family::Mysql => 3306,
         Family::Postgres => 5432,
-        Family::Sqlite => 0,
+        Family::Sqlite | Family::Duckdb => 0,
     }
 }
 
 /// Starts the SSH tunnel, if the connection uses one, and points the config at it.
 async fn start_tunnel(config: &mut ConnectConfig) -> Result<Option<Tunnel>, String> {
-    let Some(ssh) = config.ssh.clone().filter(|_| config.engine.family() != Family::Sqlite) else {
+    let Some(ssh) = config.ssh.clone().filter(|_| !matches!(config.engine.family(), Family::Sqlite | Family::Duckdb)) else {
         return Ok(None);
     };
     let port = if config.port == 0 { default_port(config.engine) } else { config.port };
@@ -182,6 +191,11 @@ async fn hello(config: &ConnectConfig) -> Result<(Conn, ConnectResult), String> 
             let cfg = config.clone();
             let (c, version) = off_thread(move || sqlite_db::hello(&cfg)).await??;
             (Conn::Lite(c), version, Some("main".to_string()), false)
+        }
+        Family::Duckdb => {
+            let cfg = config.clone();
+            let (c, version, db) = off_thread(move || duckdb_db::hello(&cfg)).await??;
+            (Conn::Duck(c), version, db, false)
         }
     };
     Ok((
@@ -386,6 +400,20 @@ async fn run_once(
                 Err(e) => (None, Err(e)),
             }
         }
+        Family::Duckdb => {
+            let (s2, qid, db) = (s.clone(), query_id.clone(), target.database.clone());
+            let existing = existing.and_then(Conn::into_duck);
+            let out = off_thread(move || {
+                duckdb_db::run(&s2.config, existing, db, &statements, &opts, &|c| {
+                    s2.track(&qid, Cancel::Duck(c.interrupt_handle()))
+                })
+            })
+            .await;
+            match out {
+                Ok((c, r)) => (c.map(Conn::Duck), r),
+                Err(e) => (None, Err(e)),
+            }
+        }
     }
 }
 
@@ -401,6 +429,10 @@ pub async fn db_cancel(session_id: String, query_id: String) -> Result<(), Strin
         }
         Some(Cancel::Pg(token, tls)) => pg_db::cancel(token, tls).await,
         Some(Cancel::Lite(handle)) => {
+            handle.interrupt();
+            Ok(())
+        }
+        Some(Cancel::Duck(handle)) => {
             handle.interrupt();
             Ok(())
         }
@@ -467,6 +499,18 @@ pub async fn db_export(
             })
             .await?;
             (c.map(Conn::Lite), r)
+        }
+        Family::Duckdb => {
+            let (s2, qid, db) = (s.clone(), query_id.clone(), target.database.clone());
+            let existing = existing.and_then(Conn::into_duck);
+            let (c, r) = off_thread(move || {
+                let (c, r) = duckdb_db::export(&s2.config, existing, db, &sql, &mut writer, &|c| {
+                    s2.track(&qid, Cancel::Duck(c.interrupt_handle()))
+                });
+                (c, r.and_then(|_| writer.finish()))
+            })
+            .await?;
+            (c.map(Conn::Duck), r)
         }
     };
     s.untrack(&query_id);

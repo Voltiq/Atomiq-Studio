@@ -245,6 +245,7 @@ pub fn sql_literal(v: &Val, family: Family) -> String {
         Val::Text(s) => quote_string(s, family),
         Val::Bytes(b) => match family {
             Family::Postgres => format!("'\\x{}'::bytea", hex(b)),
+            Family::Duckdb => format!("'{}'::BLOB", b.iter().map(|x| format!("\\x{x:02X}")).collect::<String>()),
             _ => format!("X'{}'", hex(b)),
         },
     }

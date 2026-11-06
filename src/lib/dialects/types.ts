@@ -159,7 +159,7 @@ export interface Dialect {
   engine: Engine;
   family: Family;
   label: string;
-  /** False for SQLite, where the file is the database. */
+  /** False for SQLite, where the file is the database. DuckDB lists its attached files. */
   hasDatabases: boolean;
   /** True for Postgres. */
   hasSchemas: boolean;
@@ -184,7 +184,7 @@ export interface Dialect {
   maintenance: Maintenance[];
   /** CodeMirror dialect and sql-formatter language. */
   editorDialect: "MySQL" | "MariaSQL" | "PostgreSQL" | "SQLite";
-  formatterLanguage: "mysql" | "mariadb" | "postgresql" | "sqlite";
+  formatterLanguage: "mysql" | "mariadb" | "postgresql" | "sqlite" | "duckdb";
 
   quote(name: string): string;
   qualify(ref: ObjectRef): string;

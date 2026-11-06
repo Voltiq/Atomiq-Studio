@@ -672,3 +672,119 @@ fn dbeaver_credentials() {
     let missing = block(crate::conn_import::import_source("pgpass".into(), Some("Z:\\nope\\pgpass.conf".into())));
     assert!(missing.err().unwrap().contains("Couldn't read"));
 }
+
+#[test]
+fn duckdb_roundtrip() {
+    let file = temp_path("test.duckdb");
+    let _ = std::fs::remove_file(format!("{file}.wal"));
+    let cfg = ConnectConfig {
+        engine: Engine::Duckdb,
+        file: file.clone(),
+        create_file: true,
+        timeout_secs: 5,
+        ..Default::default()
+    };
+    let hello = block(db_connect(cfg.clone())).expect("connect");
+    assert_eq!(hello.database.as_deref(), Some("test"));
+    assert!(hello.server_version.starts_with(|c: char| c.is_ascii_digit()), "{}", hello.server_version);
+    let sid = hello.session_id.clone();
+    let r = run(
+        &sid,
+        None,
+        &[
+            "CREATE TABLE t (id INTEGER PRIMARY KEY, name VARCHAR NOT NULL, price DECIMAL(10,2), data BLOB, ts TIMESTAMP, tags VARCHAR[], ok BOOLEAN)",
+            "INSERT INTO t VALUES (1, 'a''b', 2.5, '\\xCA\\xFE'::BLOB, TIMESTAMP '2024-05-01 10:20:30', ['x', 'y'], true), (2, 'c', NULL, NULL, NULL, NULL, false)",
+            "SELECT id, name, price, data, ts, tags, ok, 1 + 1 AS two FROM t ORDER BY id",
+            "UPDATE t SET price = 3 WHERE id = 2",
+            "SELECT * FROM range(5000)",
+            "SELECT * FROM missing",
+        ],
+    );
+    let res = &r.results;
+    assert_eq!(res.len(), 6, "{res:?}");
+    assert!(res[0].error.is_none() && !res[0].has_rows, "{:?}", res[0]);
+    assert_eq!(res[1].affected_rows, Some(2));
+    let row = &res[2].rows[0];
+    assert_eq!(row[1], serde_json::json!("a'b"));
+    assert_eq!(row[2], serde_json::json!("2.50"));
+    assert_eq!(row[3]["hex"], serde_json::json!("cafe"));
+    assert_eq!(row[4], serde_json::json!("2024-05-01 10:20:30"));
+    assert_eq!(row[5], serde_json::json!("[x, y]"));
+    assert_eq!(res[2].rows[1][5], serde_json::Value::Null);
+    assert_eq!(res[2].columns[2].kind, Kind::Number);
+    assert_eq!(res[2].columns[4].kind, Kind::Date);
+    assert_eq!(res[2].columns[6].kind, Kind::Bool);
+    assert_eq!(res[2].rows[1][2], serde_json::Value::Null);
+    assert_eq!(res[3].affected_rows, Some(1));
+    assert!(res[5].error.as_ref().unwrap().message.contains("missing"));
+    assert_eq!(res[5].error.as_ref().unwrap().code.as_deref(), Some("Catalog"));
+    assert_eq!(res[4].row_count, 5000);
+    assert_eq!(res[4].rows.len(), 1000);
+    assert!(res[4].truncated);
+
+    // A second session on the same file shares the open instance.
+    let other = block(db_connect(cfg)).expect("second connect");
+    let seen = run(&other.session_id, None, &["SELECT count(*) FROM t"]);
+    assert_eq!(seen.results[0].rows[0][0], serde_json::json!("2"));
+
+    // Transactions stay open in a pinned tab, and an attached file is another database.
+    let attached = temp_path("other.duckdb");
+    let pinned = |sql: &str| {
+        block(db_run(
+            sid.clone(),
+            Target { database: None, pin: Some("tab".into()) },
+            vec![sql.into()],
+            None,
+            None,
+        ))
+        .unwrap()
+    };
+    assert!(pinned("BEGIN TRANSACTION").in_transaction);
+    assert!(!pinned("ROLLBACK").in_transaction);
+    let att = pinned(&format!("ATTACH '{}' AS other", attached.replace('\'', "''")));
+    assert!(att.results[0].error.is_none(), "{:?}", att.results[0]);
+    let used = pinned("USE other");
+    assert_eq!(used.database.as_deref(), Some("other"));
+    let back = block(db_run(
+        sid.clone(),
+        Target { database: Some("test".into()), pin: Some("tab".into()) },
+        vec!["SELECT current_database()".into()],
+        None,
+        None,
+    ))
+    .unwrap();
+    assert_eq!(back.results[0].rows[0][0], serde_json::json!("test"));
+
+    block(db_disconnect(other.session_id)).unwrap();
+    block(db_disconnect(sid)).unwrap();
+    // Once every session is closed, the file can be opened again from scratch.
+    assert!(block(db_test(ConnectConfig {
+        engine: Engine::Duckdb,
+        file,
+        read_only: true,
+        ..Default::default()
+    }))
+    .is_ok());
+}
+
+/// Writes a small demo database for trying DuckDB in the app: `ATOMIQ_DUCKDB_DEMO=path`.
+#[test]
+#[ignore]
+fn duckdb_demo() {
+    let Ok(file) = std::env::var("ATOMIQ_DUCKDB_DEMO") else { return };
+    let _ = std::fs::remove_file(&file);
+    let h = block(db_connect(ConnectConfig { engine: Engine::Duckdb, file, create_file: true, ..Default::default() })).unwrap();
+    let r = run(&h.session_id, None, &[
+        "CREATE SEQUENCE customers_id_seq",
+        "CREATE TABLE customers (id BIGINT PRIMARY KEY DEFAULT nextval('customers_id_seq'), name VARCHAR NOT NULL, country VARCHAR, tags VARCHAR[], joined DATE)",
+        "CREATE TABLE orders (id BIGINT PRIMARY KEY, customer_id BIGINT REFERENCES customers(id), total DECIMAL(10,2), placed_at TIMESTAMP, meta STRUCT(channel VARCHAR, coupon VARCHAR))",
+        "CREATE INDEX orders_customer ON orders (customer_id)",
+        "COMMENT ON TABLE customers IS 'People who bought something'",
+        "INSERT INTO customers (name, country, tags, joined) SELECT 'Customer ' || i, ['NL','DE','FR','US'][1 + i % 4], ['vip'], DATE '2024-01-01' + i::INTEGER FROM range(200) t(i)",
+        "INSERT INTO orders SELECT i, 1 + i % 200, round(random() * 500, 2), TIMESTAMP '2024-03-01 09:00:00' + INTERVAL (i) HOUR, {'channel': 'web', 'coupon': NULL} FROM range(5000) t(i)",
+        "CREATE VIEW revenue_by_country AS SELECT c.country, count(*) AS orders, sum(o.total) AS revenue FROM orders o JOIN customers c ON c.id = o.customer_id GROUP BY ALL",
+        "CHECKPOINT",
+    ]);
+    for x in &r.results { assert!(x.error.is_none(), "{:?}", x.error); }
+    block(db_disconnect(h.session_id)).unwrap();
+}

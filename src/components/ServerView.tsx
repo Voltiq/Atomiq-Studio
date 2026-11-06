@@ -33,7 +33,7 @@ interface Summary {
 /** Uptime and session count, from whatever each engine offers. */
 async function loadSummary(s: OpenSession): Promise<Summary> {
   const { client, dialect: d, connection } = s;
-  if (d.family === "sqlite") {
+  if (d.family === "sqlite" || d.family === "duckdb") {
     const info = await api.fileInfo(connection.file).catch(() => null);
     return { uptime: null, sessions: null, fileBytes: info?.exists ? info.size : null };
   }
@@ -64,7 +64,7 @@ export function ServerView({ tab, session, showSystemObjects, onSection, onNewQu
   const sections = [
     { id: "databases" as const, label: d.hasDatabases ? "Databases" : "Tables", icon: Database },
     ...(hasActivity ? [{ id: "activity" as const, label: "Activity", icon: Activity }] : []),
-    ...(d.family !== "sqlite" ? [{ id: "users" as const, label: d.family === "postgres" ? "Roles" : "Users", icon: UserRound }] : []),
+    ...(d.supports.users ? [{ id: "users" as const, label: d.family === "postgres" ? "Roles" : "Users", icon: UserRound }] : []),
     ...(d.variables ? [{ id: "settings" as const, label: "Settings", icon: Settings2 }] : []),
   ];
   const section = sections.some((x) => x.id === tab.section) ? tab.section : "databases";
@@ -73,7 +73,7 @@ export function ServerView({ tab, session, showSystemObjects, onSection, onNewQu
     void loadSummary(session).then(setSummary);
   }, [session]);
 
-  const where = d.family === "sqlite" ? connection.file : `${connection.user ? `${connection.user}@` : ""}${connection.host}:${connection.port}`;
+  const where = !ENGINES[connection.engine].network ? connection.file : `${connection.user ? `${connection.user}@` : ""}${connection.host}:${connection.port}`;
 
   return (
     <section className="server-view" aria-label="Server overview">
@@ -111,7 +111,7 @@ export function ServerView({ tab, session, showSystemObjects, onSection, onNewQu
           <div>
             <dt>Connection</dt>
             <dd className="server-flags">
-              {d.family === "sqlite" ? "Local file" : info.encrypted ? "Encrypted" : "Not encrypted"}
+              {!ENGINES[connection.engine].network ? "Local file" : info.encrypted ? "Encrypted" : "Not encrypted"}
               {connection.readOnly && <Lozenge appearance="warning">read-only</Lozenge>}
             </dd>
           </div>

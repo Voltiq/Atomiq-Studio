@@ -139,12 +139,15 @@ export function ConnectionDialog({ initial, isNew, groups, onCancel, onSave }: P
   }
 
   async function browse(create: boolean) {
+    const duck = c.engine === "duckdb";
     const filters = [
-      { name: "SQLite database", extensions: ["db", "sqlite", "sqlite3", "db3"] },
+      duck
+        ? { name: "DuckDB database", extensions: ["duckdb", "ddb", "db"] }
+        : { name: "SQLite database", extensions: ["db", "sqlite", "sqlite3", "db3"] },
       { name: "All files", extensions: ["*"] },
     ];
     const path = create
-      ? await saveDialog({ filters, defaultPath: "database.db" })
+      ? await saveDialog({ filters, defaultPath: duck ? "database.duckdb" : "database.db" })
       : await openDialog({ filters, multiple: false, directory: false });
     if (typeof path === "string") {
       set({ file: path, name: c.name || path.split(/[\\/]/).pop() || "" });
@@ -387,7 +390,7 @@ export function ConnectionDialog({ initial, isNew, groups, onCancel, onSave }: P
               label="Database file"
               value={c.file}
               mono
-              placeholder={"C:\\path\\to\\database.db"}
+              placeholder={c.engine === "duckdb" ? "C:\\path\\to\\database.duckdb" : "C:\\path\\to\\database.db"}
               containerClassName="grow"
               onChange={(e) => {
                 set({ file: e.target.value });

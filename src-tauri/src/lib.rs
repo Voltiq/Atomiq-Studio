@@ -1,6 +1,7 @@
 use tauri::Manager;
 
 mod conn_import;
+mod duckdb_db;
 mod export;
 mod files;
 mod model;

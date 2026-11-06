@@ -7,7 +7,7 @@ let pgCache: PostgresAccounts | null = null;
 
 /** Account management for an engine. SQLite has no accounts. */
 export function accountsFor(engine: Engine): MysqlAccounts | PostgresAccounts | null {
-  if (engine === "sqlite") return null;
+  if (engine === "sqlite" || engine === "duckdb") return null;
   if (engine === "postgres") return (pgCache ??= postgresAccounts());
   let api = mysqlCache.get(engine);
   if (!api) {

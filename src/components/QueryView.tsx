@@ -29,7 +29,7 @@ import { ValueEditor } from "./ValueEditor";
 import { ExportDialog } from "./ExportDialog";
 import { HistoryDialog } from "./HistoryDialog";
 import { PlanView } from "./PlanView";
-import { canAnalyze, explainSql, parseMysqlJson, parseMysqlTree, parsePostgres, parseSqlite, type Plan } from "../lib/explain";
+import { canAnalyze, explainSql, parseMysqlJson, parseMysqlTree, parseDuckdb, parsePostgres, parseSqlite, type Plan } from "../lib/explain";
 import { useServices } from "../app/services";
 import { api, errorText } from "../lib/api";
 import { isDestructive, isWriteStatement, splitStatements, statementAt, summarize, type StatementSpan } from "../lib/sql";
@@ -167,7 +167,11 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
       if (!out) throw new Error("The server returned no plan.");
       let parsed: Plan;
       let raw: string;
-      if (d.family === "sqlite") {
+      if (d.family === "duckdb") {
+        raw = String(out.rows[0]?.[1] ?? "");
+        parsed = parseDuckdb(raw);
+        raw = JSON.stringify(JSON.parse(raw), null, 2);
+      } else if (d.family === "sqlite") {
         const col = (name: string) => out.columns.findIndex((c) => c.name === name);
         const [id, parent, detail] = [col("id"), col("parent"), col("detail")];
         const rows = out.rows.map((r) => ({ id: Number(r[id]), parent: Number(r[parent]), detail: String(r[detail] ?? "") }));

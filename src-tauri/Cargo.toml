@@ -31,6 +31,8 @@ postgres-native-tls = "0.5"
 native-tls = "0.2"
 # SQLite, compiled in so nothing needs to be installed
 rusqlite = { version = "0.40", features = ["bundled", "column_decltype"] }
+# DuckDB, compiled in like SQLite
+duckdb = { version = "1.20000.1", features = ["bundled"] }
 russh = { version = "0.65.1", default-features = false, features = ["flate2", "ring", "rsa"] }
 # Reading DBeaver's saved passwords when importing connections
 aes = "0.8"

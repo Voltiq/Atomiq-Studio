@@ -48,9 +48,18 @@ export const ENGINES: Record<Engine, EngineInfo> = {
     network: false,
     description: "A database in a single file on this PC. Nothing to install.",
   },
+  duckdb: {
+    label: "DuckDB",
+    short: "DuckDB",
+    family: "duckdb",
+    defaultPort: 0,
+    defaultUser: "",
+    network: false,
+    description: "Fast analytics in a single file on this PC, and queries over CSV and Parquet files. Nothing to install.",
+  },
 };
 
-export const ENGINE_ORDER: Engine[] = ["mariadb", "mysql", "postgres", "sqlite"];
+export const ENGINE_ORDER: Engine[] = ["mariadb", "mysql", "postgres", "sqlite", "duckdb"];
 
 export const SSL_MODES: { value: SslMode; label: string; description: string }[] = [
   { value: "prefer", label: "Prefer", description: "Encrypts when the server supports it, without checking its certificate." },

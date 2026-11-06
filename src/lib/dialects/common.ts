@@ -39,6 +39,7 @@ export function isTextType(type: string): boolean {
 }
 
 export function binaryLiteral(hex: string, family: Family): string {
+  if (family === "duckdb") return `'${hex.replace(/(..)/g, "\\x$1")}'::BLOB`;
   return family === "postgres" ? `'\\x${hex}'::bytea` : `X'${hex}'`;
 }
 
@@ -224,7 +225,7 @@ export function newColumn(d: Dialect, partial: Partial<ColumnDesign> = {}): Colu
     key: newKey(),
     original: null,
     name: "",
-    type: d.family === "postgres" ? "text" : d.family === "sqlite" ? "TEXT" : "varchar(255)",
+    type: d.family === "postgres" ? "text" : d.family === "sqlite" ? "TEXT" : d.family === "duckdb" ? "VARCHAR" : "varchar(255)",
     nullable: true,
     default: { kind: "none" },
     autoIncrement: false,
@@ -239,7 +240,7 @@ export function newColumn(d: Dialect, partial: Partial<ColumnDesign> = {}): Colu
 
 /** A new table starts with an auto-incrementing id. */
 export function emptyDesign(d: Dialect): TableDesign {
-  const idType = d.family === "postgres" ? "bigint" : d.family === "sqlite" ? "INTEGER" : "int unsigned";
+  const idType = d.family === "postgres" ? "bigint" : d.family === "sqlite" ? "INTEGER" : d.family === "duckdb" ? "BIGINT" : "int unsigned";
   return {
     name: "",
     comment: "",
@@ -267,7 +268,7 @@ export function validateDesign(design: TableDesign, d: Dialect): string[] {
   }
   const autos = design.columns.filter((c) => c.autoIncrement);
   if (autos.length > 1) problems.push("Only one column can auto-increment.");
-  if (autos.length === 1 && d.family !== "postgres" && !autos[0].primaryKey) {
+  if (autos.length === 1 && d.family !== "postgres" && d.family !== "duckdb" && !autos[0].primaryKey) {
     const inIndex = design.indexes.some((i) => i.columns[0] === autos[0].key);
     if (!inIndex) problems.push(`The auto-increment column “${autos[0].name}” must be part of the primary key.`);
   }

@@ -68,6 +68,8 @@ export function explainSql(engine: Engine, statement: string, analyze: boolean):
       return analyze ? `EXPLAIN ANALYZE ${stmt}` : `EXPLAIN FORMAT=JSON ${stmt}`;
     case "sqlite":
       return `EXPLAIN QUERY PLAN ${stmt}`;
+    case "duckdb":
+      return `EXPLAIN ${analyze ? "ANALYZE " : ""}(FORMAT JSON) ${stmt}`;
   }
 }
 
@@ -318,6 +320,72 @@ export function parseSqlite(rows: { id: number; parent: number; detail: string }
     byId.set(r.id, n);
   }
   return { root: root.children.length === 1 ? root.children[0] : root, analyzed: false, totalMs: null };
+}
+
+// ---------------------------------------------------------------------------
+// DuckDB EXPLAIN (FORMAT JSON) and EXPLAIN ANALYZE (FORMAT JSON)
+// ---------------------------------------------------------------------------
+
+/** Steps that only wrap the query when it's measured. */
+const DUCK_WRAPPERS = new Set(["RESULT_COLLECTOR", "EXECUTE", "EXPLAIN_ANALYZE", "QUERY"]);
+
+type DuckNode = {
+  name?: string;
+  type?: string;
+  operator_type?: string;
+  operator_name?: string;
+  extra_info?: Record<string, unknown>;
+  children?: DuckNode[];
+  timing?: number;
+  operator_timing?: number;
+  operator_cardinality?: number;
+  cardinality?: number;
+  /** DuckDB 2: rows out of this step, and rows a scan read. */
+  intermediate_rows?: number;
+  rows_scanned?: number;
+};
+
+/** "HASH_GROUP_BY" → "Hash group by". */
+function duckLabel(raw: string): string {
+  const words = raw.trim().replace(/_/g, " ").toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function duckNodes(n: DuckNode, analyzed: boolean): PlanNode[] {
+  const raw = n.name ?? n.operator_name ?? n.operator_type ?? n.type ?? "Step";
+  const kids = (n.children ?? []).flatMap((c) => duckNodes(c, analyzed));
+  if (DUCK_WRAPPERS.has(raw.trim().toUpperCase())) return kids;
+  const info = n.extra_info ?? {};
+  const details: string[] = [];
+  for (const [k, v] of Object.entries(info)) {
+    if (k === "Estimated Cardinality") continue;
+    const text = Array.isArray(v) ? v.join(", ") : String(v ?? "");
+    if (text.trim()) details.push(`${k}: ${text.length > 160 ? `${text.slice(0, 157)}…` : text}`);
+  }
+  if (analyzed && n.rows_scanned != null) details.push(`Rows read: ${n.rows_scanned}`);
+  const self = n.operator_timing ?? n.timing;
+  const timeMs = analyzed && self != null ? self * 1000 + kids.reduce((sum, c) => sum + (c.timeMs ?? 0), 0) : null;
+  const scan = /^(SEQ_SCAN|TABLE_SCAN)/i.test(raw.trim());
+  return [
+    node(duckLabel(raw), {
+      details,
+      rows: num(info["Estimated Cardinality"]),
+      actualRows: analyzed ? num(n.operator_cardinality ?? n.cardinality ?? n.intermediate_rows) : null,
+      timeMs,
+      fullScan: scan && !("Filters" in info) && !("Filter" in info),
+      children: kids,
+    }),
+  ];
+}
+
+export function parseDuckdb(text: string): Plan {
+  const doc = JSON.parse(text) as DuckNode[] | (DuckNode & { operator?: DuckNode[]; latency?: number; query?: { latency?: number } });
+  const analyzed = !Array.isArray(doc);
+  const tops: DuckNode[] = Array.isArray(doc) ? doc : (doc.operator ?? doc.children ?? []);
+  const nodes = tops.flatMap((t) => duckNodes(t, analyzed));
+  const root = nodes.length === 1 ? nodes[0] : node("Query", { children: nodes });
+  const latency = Array.isArray(doc) ? null : num(doc.latency ?? doc.query?.latency);
+  return { root, analyzed, totalMs: latency != null ? latency * 1000 : analyzed ? root.timeMs : null };
 }
 
 // ---------------------------------------------------------------------------

@@ -2,10 +2,10 @@
 // Connections
 // ---------------------------------------------------------------------------
 
-export type Engine = "mariadb" | "mysql" | "postgres" | "sqlite";
+export type Engine = "mariadb" | "mysql" | "postgres" | "sqlite" | "duckdb";
 
 /** Engines that share a dialect. */
-export type Family = "mysql" | "postgres" | "sqlite";
+export type Family = "mysql" | "postgres" | "sqlite" | "duckdb";
 
 /** libpq-style: "prefer" and "require" don't check the certificate. */
 export type SslMode = "disable" | "prefer" | "require" | "verify-full";
@@ -39,7 +39,7 @@ export interface Connection {
   /** Database to open first; empty for the server default. */
   database: string;
   ssl: SslMode;
-  /** SQLite database file. */
+  /** SQLite or DuckDB database file. */
   file: string;
   readOnly: boolean;
   /** MariaDB: sign in with the Windows account (GSSAPI over SSPI) instead of a password. */

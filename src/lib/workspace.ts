@@ -1,5 +1,6 @@
 import type { DbClient } from "./client";
 import type { Dialect } from "./dialects";
+import { ENGINES } from "./engines";
 import type { ConnectConfig, Connection, ConnectResult, ObjectRef, ObjectType, SshSettings } from "./types";
 
 /** A saved connection that is open right now. */
@@ -80,7 +81,7 @@ export function sshSecretKey(connId: string): string {
 }
 
 export function tunnelOn(c: Connection): boolean {
-  return c.engine !== "sqlite" && !!c.ssh?.enabled;
+  return ENGINES[c.engine].network && !!c.ssh?.enabled;
 }
 
 /** The database a SQLite file exposes; the dialects call it "main". */
@@ -139,6 +140,6 @@ export function blankSsh(): SshSettings {
 /** A readable name for a connection that has none. */
 export function connectionLabel(c: Connection): string {
   if (c.name.trim()) return c.name.trim();
-  if (c.engine === "sqlite") return c.file.split(/[\\/]/).pop() || "SQLite file";
+  if (!ENGINES[c.engine].network) return c.file.split(/[\\/]/).pop() || `${ENGINES[c.engine].label} file`;
   return c.user ? `${c.user}@${c.host}` : c.host || "New connection";
 }
