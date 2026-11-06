@@ -25,6 +25,7 @@ with a porcelain light twin, one violet accent, Geist and Geist Mono, and depth 
   passwords in Windows Credential Manager
 - SSH tunnels (password or key, checked against `known_hosts`), CA and client certificates, connection groups,
   and automatic reconnects after network drops
+- Import connections from DBeaver, HeidiSQL and pgpass, with their folders, tunnels and saved passwords
 - Explorer tree of databases, schemas, tables and views with filter and keyboard control
 - Virtualised data grid with sorting, `WHERE` filters, paging, resizable columns and copy as TSV
 - Staged editing — edit, add, delete and set NULL — then **Commit atomically** (`Ctrl+S`) or review the SQL first

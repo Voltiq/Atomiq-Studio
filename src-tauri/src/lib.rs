@@ -1,5 +1,6 @@
 use tauri::Manager;
 
+mod conn_import;
 mod export;
 mod files;
 mod model;
@@ -61,6 +62,7 @@ pub fn run() {
             files::write_text_file,
             files::file_info,
             winauth::windows_user,
+            conn_import::import_source,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

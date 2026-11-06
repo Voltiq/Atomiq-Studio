@@ -233,6 +233,65 @@ export async function installMockBackend() {
     secret_set: ({ key, value }) => void secrets.set(key, value),
     secret_get: ({ key }) => secrets.get(key) ?? null,
     secret_delete: ({ key }) => void secrets.delete(key),
+    import_source: ({ kind, path }) => {
+      // Sample settings, so the import dialog can be tried in a browser.
+      if (kind === "dbeaver")
+        return {
+          path: path ?? "C:\\Users\\you\\AppData\\Roaming\\DBeaverData\\workspace6\\General\\.dbeaver",
+          texts: [
+            JSON.stringify({
+              connections: {
+                "mariadb-1": {
+                  provider: "mysql",
+                  driver: "mariaDB",
+                  name: "Shop (production)",
+                  folder: "Production",
+                  "read-only": true,
+                  configuration: {
+                    host: "db.shop.internal",
+                    port: "3306",
+                    database: "shop",
+                    type: "prod",
+                    handlers: {
+                      ssh_tunnel: { enabled: true, properties: { host: "bastion.shop.example", port: 22, authType: "PASSWORD" } },
+                    },
+                  },
+                },
+                "postgres-2": {
+                  provider: "postgresql",
+                  driver: "postgres-jdbc",
+                  name: "Analytics",
+                  folder: "Production",
+                  configuration: { host: "pg.analytics.internal", port: "5432", database: "warehouse" },
+                },
+                "sqlite-3": { provider: "generic", driver: "sqlite_jdbc", name: "Demo file", configuration: { url: "jdbc:sqlite:demo.db" } },
+                "mssql-4": { provider: "sqlserver", driver: "mssql_jdbc", name: "Old ERP", configuration: { host: "erp01" } },
+              },
+            }),
+          ],
+          credentials: JSON.stringify({
+            "mariadb-1": { "#connection": { user: "shop_ro", password: "x" }, "network/ssh_tunnel": { user: "deploy", password: "y" } },
+            "postgres-2": { "#connection": { user: "analyst", password: "z" } },
+          }),
+          credentialsError: null,
+        };
+      if (kind === "heidisql")
+        return {
+          path: "HKEY_CURRENT_USER\\Software\\HeidiSQL\\Servers",
+          texts: [
+            [
+              "Servers\\Local MariaDB\\Host<|||>1<|||>127.0.0.1",
+              "Servers\\Local MariaDB\\User<|||>1<|||>root",
+              "Servers\\Local MariaDB\\NetType<|||>3<|||>0",
+              "Servers\\Local MariaDB\\LibraryOrProvider<|||>1<|||>libmariadb.dll",
+              "Servers\\Local MariaDB\\Password<|||>1<|||>7668667568773",
+            ].join("\n"),
+          ],
+          credentials: null,
+          credentialsError: null,
+        };
+      return path ? { path, texts: ["localhost:5432:*:postgres:secret"], credentials: null, credentialsError: null } : null;
+    },
     "plugin:dialog|open": () => null,
     "plugin:dialog|save": () => null,
   };

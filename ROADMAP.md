@@ -278,6 +278,18 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
 - [x] Connection groups: a "Group" field in the dialog (suggests existing groups), "Add to group…" in the
       connection menu; groups are folders at the top of the explorer with a connected/total count, and stay
       folded between runs; filtering looks inside folded groups
+- [x] Import connections from DBeaver, HeidiSQL and `pgpass` (Explorer's import button, the welcome screen,
+      or "Import connections…" in the command palette)
+  - each source is found in its usual place (DBeaver's workspace, HeidiSQL's registry sessions,
+    `%APPDATA%\postgresql\pgpass.conf` / `~/.pgpass` / `PGPASSFILE`), or a file can be chosen (a HeidiSQL
+    settings export or `portable_settings.txt`, any `data-sources.json`)
+  - brings folders as groups, SSH tunnels, certificate files, read-only, and DBeaver's prod / test colours;
+    passwords go to Credential Manager (DBeaver's `credentials-config.json` is decrypted with its published
+    key; HeidiSQL's obfuscation is undone), with a switch to leave them out
+  - connections that are already here are shown and unticked; engines that aren't supported yet (SQL Server,
+    Oracle…) are listed but can't be ticked; notes for PuTTY keys, proxies and other sign-in methods
+  - names that clash get " (2)"; parsers tested in `connectionImport.test.ts`, the decryption and file reading in
+    `cargo test dbeaver_credentials`. Not tried against a real DBeaver / HeidiSQL install (neither is on this PC)
 - [x] Checked in the browser preview: dialog sections, Browse alignment, groups. The desktop window wasn't
       driven this time (Windows was locked); the Rust paths are covered by the tests above
 
@@ -285,7 +297,8 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
 - [ ] Try SSH tunnels and client certificates against real servers (needs an SSH host / a server that asks for
       certificates); MySQL `verify-full` through a tunnel checks the name against 127.0.0.1
 - [ ] SSH agent (Pageant / OpenSSH agent) and jump hosts
-- [ ] Import from DBeaver, HeidiSQL and `pgpass`
+- [ ] Try the import against real DBeaver and HeidiSQL installs; HeidiSQL's newer network types (e.g. its
+      ProxySQL / RDS variants) are guessed from its source
 - [ ] More engines: SQL Server (tiberius), ClickHouse, DuckDB, libSQL / Turso
 
 ## v0.5 — Insight

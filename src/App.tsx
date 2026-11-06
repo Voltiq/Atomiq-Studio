@@ -4,6 +4,7 @@ import {
   Bookmark,
   Eye,
   FileCode2,
+  FileInput,
   Moon,
   PanelLeft,
   Plug,
@@ -21,6 +22,8 @@ import { TooltipLayer } from "./components/ui/Tooltip";
 import { TopBar, TabStrip } from "./components/Chrome";
 import { Explorer, objectKey } from "./components/Explorer";
 import { ConnectionDialog } from "./components/ConnectionDialog";
+import { ConnectionImportDialog, type ImportedConnection } from "./components/ConnectionImportDialog";
+import { uniqueName } from "./lib/connectionImport";
 import { initialSshSecret, withSshPrompts } from "./app/sshPrompts";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { TableView } from "./components/TableView";
@@ -73,7 +76,7 @@ const SQL_FILTERS = [
   { name: "All files", extensions: ["*"] },
 ];
 
-type Dialog = { kind: "connection"; conn: Connection; isNew: boolean } | { kind: "settings" } | null;
+type Dialog = { kind: "connection"; conn: Connection; isNew: boolean } | { kind: "settings" } | { kind: "import" } | null;
 
 function Workspace() {
   const services = useServices();
@@ -226,6 +229,27 @@ function Workspace() {
       }
     }
     if (andConnect) await connect(c, { password: password ?? (c.savePassword ? null : ""), createFile, sshSecret });
+  }
+
+  async function importConnections(items: ImportedConnection[]) {
+    setDialog(null);
+    const taken = new Set(connections.map((c) => c.name.trim().toLowerCase()));
+    const added = items.map((it) => ({ ...it, connection: { ...it.connection, name: uniqueName(it.connection.name, taken) } }));
+    let unsaved = 0;
+    for (const { connection: c, password, sshSecret } of added) {
+      try {
+        if (c.savePassword && password !== null) await api.secretSet(secretKey(c.id), password);
+        if (tunnelOn(c) && c.ssh?.savePassword && sshSecret !== null) await api.secretSet(sshSecretKey(c.id), sshSecret);
+      } catch {
+        unsaved++;
+      }
+    }
+    setConnections((all) => [...all, ...added.map((a) => a.connection)]);
+    services.toast({
+      appearance: unsaved ? "warning" : "success",
+      title: added.length === 1 ? "Imported 1 connection" : `Imported ${added.length} connections`,
+      description: unsaved ? `${unsaved} of their passwords couldn't be saved; you'll be asked for them.` : undefined,
+    });
   }
 
   async function deleteConnection(c: Connection) {
@@ -425,6 +449,7 @@ function Workspace() {
 
   const editDialog = (c: Connection) => setDialog({ kind: "connection", conn: c, isNew: false });
   const newConnection = () => setDialog({ kind: "connection", conn: emptyConnection(), isNew: true });
+  const openImport = () => setDialog({ kind: "import" });
 
   // ----- Command palette -----
   // Opening it loads each connection's tables, so they can be found without expanding the tree.
@@ -512,6 +537,7 @@ function Workspace() {
       items.push(cmd("server", "Server overview", <ServerIcon size={14} />, () => openServer()));
     }
     items.push(cmd("conn", "New connection…", <Plus size={14} />, newConnection, "Ctrl+N"));
+    items.push(cmd("import", "Import connections…", <FileInput size={14} />, openImport));
     items.push(
       cmd("sidebar", prefs.sidebarOpen ? "Hide explorer" : "Show explorer", <PanelLeft size={14} />, () =>
         setPrefs((p) => ({ ...p, sidebarOpen: !p.sidebarOpen })), "Ctrl+B"),
@@ -556,6 +582,7 @@ function Workspace() {
               onConnect={(c) => void connect(c)}
               onDisconnect={disconnect}
               onNewConnection={newConnection}
+              onImportConnections={openImport}
               onEditConnection={editDialog}
               onSetGroup={(c, group) =>
                 setConnections((all) => all.map((x) => (x.id === c.id ? { ...x, group: group || undefined } : x)))
@@ -704,6 +731,7 @@ function Workspace() {
                 connecting={connecting}
                 onConnect={(c) => void connect(c)}
                 onNewConnection={newConnection}
+                onImportConnections={openImport}
                 onNewQuery={(connId) => newQuery(connId)}
               />
             )}
@@ -720,6 +748,13 @@ function Workspace() {
           onSave={(c, password, andConnect, createFile, sshSecret) =>
             void saveConnection(c, password, andConnect, createFile, sshSecret)
           }
+        />
+      )}
+      {dialog?.kind === "import" && (
+        <ConnectionImportDialog
+          existing={connections}
+          onCancel={() => setDialog(null)}
+          onImport={(items) => void importConnections(items)}
         />
       )}
       {palette && (

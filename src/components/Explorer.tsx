@@ -28,6 +28,7 @@ import {
   Unplug,
   X,
   CopyPlus,
+  FileInput,
 } from "lucide-react";
 import { IconButton } from "./ui/Button";
 import { Spinner } from "./ui/Feedback";
@@ -52,6 +53,7 @@ interface Props {
   onConnect: (c: Connection) => void;
   onDisconnect: (connId: string) => void;
   onNewConnection: () => void;
+  onImportConnections: () => void;
   onEditConnection: (c: Connection) => void;
   onDuplicateConnection: (c: Connection) => void;
   /** Put a connection in a group; empty to take it out. */
@@ -644,7 +646,10 @@ export function Explorer(props: Props) {
     <aside className="explorer panel" aria-label="Explorer">
       <div className="explorer-head">
         <h2 className="explorer-title">Explorer</h2>
-        <IconButton icon={Plus} label="New connection" shortcut="Ctrl+N" spacing="compact" onClick={live.current.onNewConnection} />
+        <div className="explorer-actions">
+          <IconButton icon={FileInput} label="Import connections" spacing="compact" onClick={() => live.current.onImportConnections()} />
+          <IconButton icon={Plus} label="New connection" shortcut="Ctrl+N" spacing="compact" onClick={live.current.onNewConnection} />
+        </div>
       </div>
       <div className="explorer-filter">
         <Search size={14} aria-hidden="true" />
@@ -671,6 +676,9 @@ export function Explorer(props: Props) {
             <p>No connections yet.</p>
             <button type="button" className="link-button" onClick={live.current.onNewConnection}>
               Add your first connection
+            </button>
+            <button type="button" className="link-button" onClick={() => live.current.onImportConnections()}>
+              Import from DBeaver, HeidiSQL or pgpass
             </button>
           </div>
         )}

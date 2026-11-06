@@ -636,3 +636,39 @@ fn mysql_reconnect() {
     block(db_disconnect(other.session_id)).unwrap();
     block(db_disconnect(hello.session_id)).unwrap();
 }
+
+#[test]
+fn dbeaver_credentials() {
+    use cbc::cipher::{block_padding::Pkcs7, BlockEncryptMut, KeyIvInit};
+    // Encrypted the way DBeaver writes credentials-config.json.
+    let key: [u8; 16] = [
+        0xba, 0xbb, 0x4a, 0x9f, 0x77, 0x4a, 0xb8, 0x53, 0xc9, 0x6c, 0x2d, 0x65, 0x3d, 0xfe, 0x54, 0x4a,
+    ];
+    let iv = [7u8; 16];
+    let plain = br##"{"mysql8-1":{"#connection":{"user":"app","password":"s3cret"}}}"##;
+    let mut buf = vec![0u8; plain.len() + 16];
+    buf[..plain.len()].copy_from_slice(plain);
+    let body = cbc::Encryptor::<aes::Aes128>::new(&key.into(), &iv.into())
+        .encrypt_padded_mut::<Pkcs7>(&mut buf, plain.len())
+        .unwrap();
+    let file = [iv.as_slice(), body].concat();
+    let json = crate::conn_import::decrypt_dbeaver(&file).unwrap();
+    assert_eq!(json.as_bytes(), plain);
+    assert!(crate::conn_import::decrypt_dbeaver(&file[..20]).is_err());
+
+    // A chosen data-sources.json picks up the credentials next to it.
+    let dir = std::path::PathBuf::from(temp_path("dbeaver-import"));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("data-sources.json"), b"\xEF\xBB\xBF{\"connections\":{}}").unwrap();
+    std::fs::write(dir.join("credentials-config.json"), &file).unwrap();
+    let chosen = dir.join("data-sources.json").display().to_string();
+    let source = block(crate::conn_import::import_source("dbeaver".into(), Some(chosen))).unwrap().unwrap();
+    let json = serde_json::to_value(&source).unwrap();
+    assert_eq!(json["texts"][0], "{\"connections\":{}}");
+    assert_eq!(json["credentials"].as_str().unwrap().as_bytes(), plain);
+    std::fs::remove_dir_all(&dir).unwrap();
+
+    let missing = block(crate::conn_import::import_source("pgpass".into(), Some("Z:\\nope\\pgpass.conf".into())));
+    assert!(missing.err().unwrap().contains("Couldn't read"));
+}

@@ -1621,3 +1621,135 @@
   overflow-wrap: anywhere;
   user-select: text;
 }
+
+/* ----- Explorer header actions ----- */
+.explorer-actions {
+  display: flex;
+  gap: var(--space-025);
+}
+
+/* ----- Import connections ----- */
+.conn-import {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-150);
+  min-height: 18rem;
+}
+
+.conn-import-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-150);
+}
+
+.conn-import-path {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.conn-import-empty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-100);
+  padding: var(--space-300);
+  color: var(--text-subtle);
+  text-align: center;
+}
+
+.conn-import-empty p {
+  margin: 0;
+  max-width: 28rem;
+}
+
+.conn-import-all {
+  padding: 0 var(--space-100);
+}
+
+.conn-import-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  max-height: 22rem;
+  overflow-y: auto;
+}
+
+.conn-import-list li {
+  padding: var(--space-100);
+  border-bottom: 1px solid var(--border);
+}
+
+.conn-import-list li:last-child {
+  border-bottom: 0;
+}
+
+.conn-import-list li.is-disabled {
+  opacity: 0.7;
+}
+
+.conn-import-list .checkbox {
+  align-items: flex-start;
+  width: 100%;
+}
+
+.conn-import-list .checkbox-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.conn-import-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-100);
+  min-width: 0;
+}
+
+.conn-import-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.conn-import-name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-100);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.conn-import-group {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--text-subtlest);
+}
+
+.conn-import-where {
+  font-size: 12px;
+  color: var(--text-subtle);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conn-import-notes {
+  font-size: 12px;
+  color: var(--text-warning, var(--text-subtle));
+}
+
+.conn-import-list li.is-disabled .conn-import-notes {
+  color: var(--text-subtlest);
+}
+
+.conn-import-tags {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--space-050);
+}

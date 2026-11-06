@@ -1,4 +1,4 @@
-import { Plus, Plug } from "lucide-react";
+import { FileInput, Plus, Plug } from "lucide-react";
 import { Kbd, Spinner } from "./ui/Feedback";
 import { EngineMark } from "./EngineMark";
 import { ENGINES } from "../lib/engines";
@@ -12,6 +12,7 @@ interface Props {
   connecting: Set<string>;
   onConnect: (c: Connection) => void;
   onNewConnection: () => void;
+  onImportConnections: () => void;
   onNewQuery: (connId: string) => void;
 }
 
@@ -21,7 +22,7 @@ function where(c: Connection): string {
   return [c.user && `${c.user}@${host}`, c.database].filter(Boolean).join(" / ") || host;
 }
 
-export function Welcome({ connections, sessions, connecting, onConnect, onNewConnection, onNewQuery }: Props) {
+export function Welcome({ connections, sessions, connecting, onConnect, onNewConnection, onImportConnections, onNewQuery }: Props) {
   const recent = [...connections].sort((a, b) => (b.lastUsed ?? 0) - (a.lastUsed ?? 0)).slice(0, 6);
   return (
     <div className="welcome">
@@ -64,6 +65,17 @@ export function Welcome({ connections, sessions, connecting, onConnect, onNewCon
             <span className="conn-card-where">Server or SQLite file</span>
           </span>
         </button>
+        {connections.length === 0 && (
+          <button type="button" className="conn-card is-new" onClick={onImportConnections}>
+            <span className="conn-card-plus" aria-hidden="true">
+              <FileInput size={18} />
+            </span>
+            <span className="conn-card-text">
+              <span className="conn-card-name">Import connections</span>
+              <span className="conn-card-where">From DBeaver, HeidiSQL or pgpass</span>
+            </span>
+          </button>
+        )}
       </div>
 
       <dl className="shortcuts">

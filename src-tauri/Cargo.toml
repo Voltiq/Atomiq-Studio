@@ -32,10 +32,15 @@ native-tls = "0.2"
 # SQLite, compiled in so nothing needs to be installed
 rusqlite = { version = "0.40", features = ["bundled", "column_decltype"] }
 russh = { version = "0.65.1", default-features = false, features = ["flate2", "ring", "rsa"] }
+# Reading DBeaver's saved passwords when importing connections
+aes = "0.8"
+cbc = { version = "0.1", features = ["block-padding"] }
 
 [target.'cfg(windows)'.dependencies]
 # Saved passwords go to Windows Credential Manager.
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Credentials", "Win32_Security_Authentication_Identity"] }
+# Reading HeidiSQL's sessions when importing connections
+winreg = "0.55"
 
 [profile.release]
 lto = true

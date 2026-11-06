@@ -1,3 +1,4 @@
+import type { ImportKind, ImportSource } from "./connectionImport";
 import { invoke } from "@tauri-apps/api/core";
 import type {
   ConnectConfig,
@@ -46,6 +47,9 @@ export const api = {
   writeTextFile: (path: string, contents: string, append = false) =>
     invoke<void>("write_text_file", { path, contents, append }),
   fileInfo: (path: string) => invoke<{ exists: boolean; size: number }>("file_info", { path }),
+
+  /** Another client's saved connections: its usual place, or a chosen file. Null when there's nothing there. */
+  importSource: (kind: ImportKind, path: string | null) => invoke<ImportSource | null>("import_source", { kind, path }),
 
   /** The Windows account Windows sign-in presents, e.g. "AzureAD\\Name". */
   windowsUser: () => invoke<string | null>("windows_user"),
