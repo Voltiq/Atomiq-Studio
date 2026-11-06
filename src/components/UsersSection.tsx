@@ -19,7 +19,17 @@ import {
   type MyAccountDesign,
   type MyCatalog,
 } from "../lib/accounts/mysql";
-import { DATABASE_PRIVILEGES, PREDEFINED_ROLES, ROLE_ATTRIBUTES, type PgCatalog, type PgRoleDesign } from "../lib/accounts/postgres";
+import {
+  DATABASE_PRIVILEGES,
+  PREDEFINED_ROLES,
+  ROLE_ATTRIBUTES,
+  SCHEMA_PRIVILEGES,
+  SEQUENCE_PRIVILEGES,
+  tablePrivileges,
+  type PgCatalog,
+  type PgObjects,
+  type PgRoleDesign,
+} from "../lib/accounts/postgres";
 import {
   DATABASE_ROLES,
   OBJECT_PERMISSIONS,
@@ -374,7 +384,7 @@ function useApply(session: OpenSession, onSaved: (name: string) => void) {
     setApplying(true);
     setFailure(null);
     try {
-      await runPlan(session, review.plan, db);
+      await runPlan(session, review.plan, review.plan.database ?? db);
       const name = review.name;
       setReview(null);
       onSaved(name);
@@ -1037,7 +1047,14 @@ function PgEditor({
               })}
             </tbody>
           </table>
-          <p className="dz-hint users-hint">Privileges on schemas, tables and sequences: grant them in SQL for now.</p>
+          <PgObjectGrants
+            session={session}
+            role={dz.original?.name ?? null}
+            cat={cat}
+            objects={dz.objects}
+            readOnly={readOnly}
+            onObjects={(objects) => setDz((prev) => prev && { ...prev, objects })}
+          />
         </section>
 
         {(regular.length > 0 || predefined.length > 0) && (
@@ -1611,4 +1628,176 @@ function MsObjectGrants({
       )}
     </div>
   );
+}
+
+/** Every privilege column the Postgres panel can show, in order. */
+const PG_COLUMNS = ["USAGE", "CREATE", "SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER", "MAINTAIN"];
+
+/**
+ * Privileges on schemas, tables, views and sequences, in one database at a
+ * time (Postgres keeps them per database). Loaded when a database is picked.
+ */
+function PgObjectGrants({
+  session,
+  role,
+  cat,
+  objects,
+  readOnly,
+  onObjects,
+}: {
+  session: OpenSession;
+  /** Null for a role that doesn't exist yet. */
+  role: string | null;
+  cat: PgCatalog;
+  objects: PgObjects | null;
+  readOnly: boolean;
+  onObjects: (objects: PgObjects | null) => void;
+}) {
+  const api = postgresAccountsFor();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState("");
+  const [onlySet, setOnlySet] = useState(false);
+  const tablePrivs = tablePrivileges(cat.version);
+  const columns = PG_COLUMNS.filter((c) => c !== "MAINTAIN" || tablePrivs.includes("MAINTAIN"));
+  const changed =
+    !!objects &&
+    (objects.schemas.some((s) => !sameItems(s.privileges, s.original)) || objects.objects.some((x) => !sameItems(x.privileges, x.original)));
+
+  async function pick(database: string) {
+    if (!database) return onObjects(null);
+    setLoading(true);
+    setError(null);
+    try {
+      const loaded = await api.objects(session.client, role, database);
+      onObjects(loaded);
+      setOnlySet(loaded.schemas.some((s) => s.original.length > 0) || loaded.objects.some((x) => x.original.length > 0));
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = (text: string, has: boolean) => (!onlySet || has) && words.every((w) => text.toLowerCase().includes(w));
+  const schemas = (objects?.schemas ?? []).filter((s) => matches(`${s.name} schema`, s.privileges.length > 0 || s.original.length > 0));
+  const rows = (objects?.objects ?? []).filter((x) => matches(`${x.schema}.${x.name} ${x.kind}`, x.privileges.length > 0 || x.original.length > 0));
+  const allowed = (kind: "schema" | "table" | "view" | "sequence") =>
+    kind === "schema" ? SCHEMA_PRIVILEGES : kind === "sequence" ? SEQUENCE_PRIVILEGES : tablePrivs;
+
+  const setSchema = (name: string, privileges: string[]) =>
+    objects && onObjects({ ...objects, schemas: objects.schemas.map((s) => (s.name === name ? { ...s, privileges } : s)) });
+  const setObject = (key: string, privileges: string[]) =>
+    objects && onObjects({ ...objects, objects: objects.objects.map((x) => (x.key === key ? { ...x, privileges } : x)) });
+
+  const cell = (kind: "schema" | "table" | "view" | "sequence", label: string, held: string[], original: string[], set: (p: string[]) => void) =>
+    columns.map((p) => {
+      if (!allowed(kind).includes(p)) return <td key={p} className="dz-check" />;
+      const on = held.includes(p);
+      return (
+        <td key={p} className="dz-check">
+          <input
+            type="checkbox"
+            className={cx(on !== original.includes(p) && "is-changed")}
+            checked={on}
+            disabled={readOnly}
+            aria-label={`${p} on ${label}`}
+            onChange={(e) => set(toggle(held, p, e.target.checked))}
+          />
+        </td>
+      );
+    });
+
+  return (
+    <div className="obj-grants users-pad">
+      <div className="obj-grants-bar">
+        <span className="field-label">Tables and schemas in</span>
+        <select
+          className="dz-input"
+          value={objects?.database ?? ""}
+          disabled={loading || changed}
+          aria-label="Database to show tables and schemas from"
+          title={changed ? "Apply or undo the changes in this database first" : undefined}
+          onChange={(e) => void pick(e.target.value)}
+        >
+          <option value="">Choose a database</option>
+          {cat.databases.map((d) => (
+            <option key={d.name} value={d.name}>
+              {d.name}
+            </option>
+          ))}
+        </select>
+        {loading && <Spinner size={14} label="Loading objects" />}
+        {changed && <span className="dz-hint">Apply these changes before switching database.</span>}
+      </div>
+      {error && <p className="inline-error-body">{error}</p>}
+      {objects && (
+        <>
+          <div className="obj-grants-bar">
+            <input
+              className="dz-input"
+              value={filter}
+              placeholder="Filter schemas, tables, sequences…"
+              aria-label={`Filter objects in ${objects.database}`}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+            <label className="users-inline">
+              <input type="checkbox" checked={onlySet} onChange={(e) => setOnlySet(e.target.checked)} />
+              Only with privileges
+            </label>
+            <span className="toolbar-spacer" />
+            <span className="dz-hint">Tables need USAGE on their schema too.</span>
+          </div>
+          {schemas.length + rows.length === 0 ? (
+            <p className="struct-empty">
+              {objects.schemas.length + objects.objects.length === 0 ? "This database has no schemas or tables of its own yet." : "Nothing matches."}
+            </p>
+          ) : (
+            <div className="obj-grants-scroll">
+              <table className="struct-table">
+                <thead>
+                  <tr>
+                    <th>Object</th>
+                    {columns.map((p) => (
+                      <th key={p} className="dz-check">
+                        {p}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {schemas.map((s) => (
+                    <tr key={`schema:${s.name}`}>
+                      <td className="is-name">
+                        <b>{s.name}</b> <span className="obj-kind">schema</span>
+                      </td>
+                      {cell("schema", `schema ${s.name}`, s.privileges, s.original, (p) => setSchema(s.name, p))}
+                    </tr>
+                  ))}
+                  {rows.slice(0, OBJECT_ROWS).map((x) => (
+                    <tr key={x.key}>
+                      <td className="is-name">
+                        {x.schema}.{x.name} <span className="obj-kind">{x.kind}</span>
+                      </td>
+                      {cell(x.kind, `${x.schema}.${x.name}`, x.privileges, x.original, (p) => setObject(x.key, p))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {rows.length > OBJECT_ROWS && (
+            <p className="dz-hint">
+              Showing {OBJECT_ROWS} of {rows.length}. Filter to find the rest.
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function sameItems(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((x) => b.includes(x));
 }

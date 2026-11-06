@@ -221,8 +221,12 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
   - every change is reviewed as SQL with passwords masked, then runs on its own connection; "SQL" shows the
     account as the server writes it
   - on MariaDB with an account that may not read `mysql.*`, the section explains why and shows the
-    account's own `SHOW GRANTS` (hash masked); editing accounts still **not tried live** (needs CREATE USER). Schema, table and sequence
-    privileges on Postgres aren't in the editor yet (the logic for them is there)
+    account's own `SHOW GRANTS` (hash masked); editing accounts still **not tried live** (needs CREATE USER)
+  - Postgres schema, table, view and sequence privileges (2026-11-06): pick a database under the role's
+    database privileges; USAGE / CREATE on schemas, the table privileges (MAINTAIN on 17+) and sequence
+    privileges as checkboxes, filterable. The plan then runs in that database (Postgres can't reach another
+    database's tables; roles are cluster-wide), one database per apply; warns when a table's schema lacks
+    USAGE. `postgres.test.ts`; **not tried against a real Postgres server** (none on this PC)
 - [x] EXPLAIN / EXPLAIN ANALYZE viewer (2026-11-05): **Explain** (`Ctrl+Shift+E`) and **Analyze**
       (`Ctrl+Shift+Alt+E`, not on SQLite) in query tabs, for the statement at the cursor; the plan opens in a
       "Plan" results tab:

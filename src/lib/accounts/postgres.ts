@@ -445,6 +445,19 @@ export function postgresAccounts() {
     for (const db of dz.databases) diff(`DATABASE ${qi(db.name)}`, db.original, db);
 
     if (dz.objects) {
+      // Postgres can't reach another database's tables, so the whole plan runs there; roles are cluster-wide.
+      p.database = dz.objects.database;
+      const usable = new Set(dz.objects.schemas.filter((s) => s.privileges.includes("USAGE")).map((s) => s.name));
+      const blocked = new Set(
+        dz.objects.objects
+          .filter((x) => x.schema !== "public" && !usable.has(x.schema) && x.privileges.some((pr) => !x.original.includes(pr)))
+          .map((x) => x.schema),
+      );
+      if (blocked.size) {
+        p.warnings.push(
+          `Privileges on tables in ${[...blocked].map((s) => `“${s}”`).join(", ")} only work with USAGE on the schema, unless the role gets it another way.`,
+        );
+      }
       for (const s of dz.objects.schemas) {
         if (!sameSet(s.privileges, s.original)) diff(`SCHEMA ${qi(s.name)}`, { privileges: s.original, grantOption: false }, { privileges: s.privileges, grantOption: false });
       }

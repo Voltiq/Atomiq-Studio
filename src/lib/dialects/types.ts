@@ -94,6 +94,8 @@ export interface Plan {
   before: string[];
   after: string[];
   warnings: string[];
+  /** Where it must run, when that isn't the connection's own database (Postgres grants on tables). */
+  database?: string;
 }
 
 // ---------------------------------------------------------------------------
