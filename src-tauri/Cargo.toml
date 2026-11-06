@@ -31,6 +31,7 @@ postgres-native-tls = "0.5"
 native-tls = "0.2"
 # SQLite, compiled in so nothing needs to be installed
 rusqlite = { version = "0.40", features = ["bundled", "column_decltype"] }
+russh = { version = "0.65.1", default-features = false, features = ["flate2", "ring", "rsa"] }
 
 [target.'cfg(windows)'.dependencies]
 # Saved passwords go to Windows Credential Manager.
@@ -45,3 +46,6 @@ strip = true
 # Upstream 28.0.4 plus vendor/mysql/src/conn/sspi.rs; see vendor/mysql/ATOMIQ.md.
 [patch.crates-io]
 mysql = { path = "vendor/mysql" }
+
+[dev-dependencies]
+rand = "0.10"

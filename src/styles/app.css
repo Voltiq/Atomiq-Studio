@@ -1602,3 +1602,22 @@
   grid-template-columns: 1fr 1fr;
   gap: var(--space-150);
 }
+
+/* Connection dialog: group, SSH tunnel, certificates */
+.conn-row .group-field {
+  width: 11rem;
+}
+
+.conn-note {
+  margin: 0;
+}
+
+.ssh-fingerprint {
+  margin: var(--space-100) 0;
+  padding: var(--space-100) var(--space-150);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  font: 500 13px/1.5 var(--font-code);
+  overflow-wrap: anywhere;
+  user-select: text;
+}

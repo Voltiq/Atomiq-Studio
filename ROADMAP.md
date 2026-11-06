@@ -250,10 +250,42 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
 - [ ] Not covered by this account: creating / dropping databases, user editing, killing other sessions
 
 ## v0.4 — Connections everywhere
-- [ ] SSH tunnels (password and key, with known-hosts checking)
-- [ ] Client certificates and custom CA files for TLS
-- [ ] Connection groups / folders, import from DBeaver, HeidiSQL and `pgpass`
-- [ ] Reconnect automatically after network drops, keep-alive
+
+### Done (2026-11-06)
+- [x] SSH tunnels: a "SSH tunnel" section in the connection dialog (host, port, user, password or key file
+      with optional passphrase, remembered in Credential Manager)
+  - pure Rust (`russh` with `ring`), no `ssh.exe` needed; a local port on 127.0.0.1 forwards each database
+    connection over the SSH session; if the session drops, the next connection signs in again on the same port
+  - host keys are checked against `~/.ssh/known_hosts` (the file OpenSSH uses): an unknown key shows its SHA256
+    fingerprint to accept, then it's saved there; a changed key is refused with a warning
+  - an encrypted key asks for its passphrase only when it needs one
+  - Postgres through a tunnel still checks the certificate against the real host name (`hostaddr`)
+  - `cargo test ssh_tunnel`: an in-process SSH server checks unknown / accepted host keys, password and key
+    sign-in, a wrong password, and a real MariaDB query through the tunnel
+- [x] Client certificates and custom CA files: a "Certificates" section (CA file, client certificate as PEM +
+      PKCS#8 key or a .p12 / .pfx bundle without a password)
+  - with a CA file, "Require" also checks the chain (like libpq's verify-ca); "Verify" checks the host name too
+  - the vendored mysql driver takes a PEM certificate and key (`ClientIdentity::new_pem`, see its ATOMIQ.md);
+    files are checked first, so a missing file or a PKCS#1 key gets a clear message with the fix
+- [x] Reconnect after drops
+  - a pooled connection idle for 10 s is pinged before use; a dead one is replaced
+  - a browsing read that fails because its connection died is run once more on a new connection (only
+    SELECT / SHOW / EXPLAIN-style statements, so nothing runs twice)
+  - a query tab whose connection dropped gets a new one and a "Reconnected" warning: session variables,
+    temporary tables and any open transaction are gone
+  - TCP keep-alive on MariaDB / MySQL (Postgres already had it), SSH keep-alive every 30 s
+  - `cargo test mysql_reconnect` kills the connections from another session and checks all three paths
+- [x] Connection groups: a "Group" field in the dialog (suggests existing groups), "Add to group…" in the
+      connection menu; groups are folders at the top of the explorer with a connected/total count, and stay
+      folded between runs; filtering looks inside folded groups
+- [x] Checked in the browser preview: dialog sections, Browse alignment, groups. The desktop window wasn't
+      driven this time (Windows was locked); the Rust paths are covered by the tests above
+
+### Still to do
+- [ ] Try SSH tunnels and client certificates against real servers (needs an SSH host / a server that asks for
+      certificates); MySQL `verify-full` through a tunnel checks the name against 127.0.0.1
+- [ ] SSH agent (Pageant / OpenSSH agent) and jump hosts
+- [ ] Import from DBeaver, HeidiSQL and `pgpass`
 - [ ] More engines: SQL Server (tiberius), ClickHouse, DuckDB, libSQL / Turso
 
 ## v0.5 — Insight

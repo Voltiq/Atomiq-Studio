@@ -8,6 +8,8 @@ mod pg_db;
 mod secrets;
 mod session;
 mod sqlite_db;
+mod tls;
+mod tunnel;
 mod winauth;
 #[cfg(test)]
 mod tests;

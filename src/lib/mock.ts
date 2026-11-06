@@ -201,7 +201,7 @@ export async function installMockBackend() {
     db_connect: ({ config }) => {
       if (config.engine !== "sqlite")
         throw "The browser preview can only open the demo SQLite database. Run the desktop app (npm run tauri dev) for servers.";
-      return { sessionId: "mock-session", serverVersion: "3.49 (WASM preview)", database: null, encrypted: false };
+      return { sessionId: "mock-session", serverVersion: "3.49 (WASM preview)", database: null, encrypted: false, tunneled: false };
     },
     db_test: (args) => handlers.db_connect(args),
     db_disconnect: () => null,

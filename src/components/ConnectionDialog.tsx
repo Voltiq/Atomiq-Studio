@@ -1,23 +1,30 @@
 import { useEffect, useState } from "react";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { CircleAlert, CircleCheck, FilePlus2, FolderOpen, Plug } from "lucide-react";
+import { CircleAlert, CircleCheck, FilePlus2, FolderOpen, Plug, ShieldCheck, Waypoints, type LucideIcon } from "lucide-react";
 import { Modal } from "./ui/Modal";
 import { Button } from "./ui/Button";
-import { Select, TextField, Toggle } from "./ui/Field";
+import { Segmented, Select, TextField, Toggle } from "./ui/Field";
 import { EngineMark } from "./EngineMark";
 import { api, errorText } from "../lib/api";
 import { COLORS, ENGINE_ORDER, ENGINES, SSL_MODES, shortVersion } from "../lib/engines";
-import type { Connection, Engine, SslMode } from "../lib/types";
-import { connectConfig, secretKey } from "../lib/workspace";
+import type { Connection, Engine, SshSettings, SslMode } from "../lib/types";
+import { blankSsh, connectConfig, secretKey, tunnelOn } from "../lib/workspace";
+import { useServices } from "../app/services";
+import { initialSshSecret, withSshPrompts } from "../app/sshPrompts";
 import { cx } from "../lib/utils";
+import { SshSection, TlsSection } from "./ConnectionSections";
 
 interface Props {
   initial: Connection;
   isNew: boolean;
+  /** Groups other connections use, offered as suggestions. */
+  groups: string[];
   onCancel: () => void;
-  /** `password` is null when it wasn't changed. */
-  onSave: (c: Connection, password: string | null, connect: boolean, createFile: boolean) => void;
+  /** `password` and `sshSecret` are null when they weren't changed. */
+  onSave: (c: Connection, password: string | null, connect: boolean, createFile: boolean, sshSecret: string | null) => void;
 }
+
+type Section = "server" | "ssh" | "tls";
 
 /** Fills the form from an address like postgres://user:pass@host:5432/db?sslmode=require. */
 function parseAddress(text: string): Partial<Connection> & { password?: string } | null {
@@ -53,9 +60,13 @@ function parseAddress(text: string): Partial<Connection> & { password?: string }
   }
 }
 
-export function ConnectionDialog({ initial, isNew, onCancel, onSave }: Props) {
+export function ConnectionDialog({ initial, isNew, groups, onCancel, onSave }: Props) {
+  const services = useServices();
   const [c, setC] = useState<Connection>(initial);
   const [password, setPassword] = useState<string | null>(null);
+  const [sshSecret, setSshSecret] = useState<string | null>(null);
+  const [section, setSection] = useState<Section>("server");
+  const ssh: SshSettings = c.ssh ?? blankSsh();
   const [createFile, setCreateFile] = useState(false);
   const [testing, setTesting] = useState(false);
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
@@ -71,6 +82,22 @@ export function ConnectionDialog({ initial, isNew, onCancel, onSave }: Props) {
     setC((prev) => ({ ...prev, ...patch }));
     setTest(null);
   };
+  const setSsh = (patch: Partial<SshSettings>) => {
+    setC((prev) => ({ ...prev, ssh: { ...(prev.ssh ?? blankSsh()), ...patch } }));
+    setTest(null);
+  };
+
+  async function pickFile(name: string, extensions: string[]): Promise<string | null> {
+    const path = await openDialog({
+      filters: [
+        { name, extensions },
+        { name: "All files", extensions: ["*"] },
+      ],
+      multiple: false,
+      directory: false,
+    });
+    return typeof path === "string" ? path : null;
+  }
 
   function setEngine(engine: Engine) {
     const was = ENGINES[c.engine];
@@ -93,10 +120,16 @@ export function ConnectionDialog({ initial, isNew, onCancel, onSave }: Props) {
     setTesting(true);
     setTest(null);
     try {
-      const res = await api.test(connectConfig(c, await effectivePassword(), createFile));
+      const pw = await effectivePassword();
+      // A new connection has nothing saved yet; an edited one may.
+      const secret = sshSecret ?? (await initialSshSecret({ ...c, ssh: { ...ssh, savePassword: !isNew && ssh.savePassword } }, services));
+      if (secret === null) return;
+      const res = await withSshPrompts(c, services, secret, (s) => api.test(connectConfig(c, pw, createFile, s)));
+      if (!res) return;
+      const extras = [res.encrypted && "encrypted", res.tunneled && "through the SSH tunnel"].filter(Boolean).join(", ");
       setTest({
         ok: true,
-        text: `Connected to ${ENGINES[c.engine].label} ${shortVersion(res.serverVersion)}${res.encrypted ? ", encrypted" : ""}.`,
+        text: `Connected to ${ENGINES[c.engine].label} ${shortVersion(res.serverVersion)}${extras ? `, ${extras}` : ""}.`,
       });
     } catch (e) {
       setTest({ ok: false, text: errorText(e) });
@@ -119,7 +152,16 @@ export function ConnectionDialog({ initial, isNew, onCancel, onSave }: Props) {
     }
   }
 
-  const missing = info.network ? !c.host.trim() : !c.file.trim();
+  const missing =
+    (info.network ? !c.host.trim() : !c.file.trim()) ||
+    (tunnelOn(c) && (!ssh.host.trim() || !ssh.user.trim() || (ssh.auth === "key" && !ssh.keyFile.trim())));
+  const save = (connect: boolean) =>
+    onSave({ ...c, group: c.group?.trim() || undefined }, password, connect, createFile, sshSecret);
+  const sectionTabs: { value: Section; label: string; icon: LucideIcon }[] = [
+    { value: "server", label: "Server", icon: Plug },
+    { value: "ssh", label: tunnelOn(c) ? "SSH tunnel · on" : "SSH tunnel", icon: Waypoints },
+    { value: "tls", label: c.ssl !== "disable" && (c.sslCa || c.sslCert) ? "Certificates · set" : "Certificates", icon: ShieldCheck },
+  ];
 
   return (
     <Modal
@@ -144,10 +186,10 @@ export function ConnectionDialog({ initial, isNew, onCancel, onSave }: Props) {
           <Button appearance="subtle" onClick={onCancel}>
             Cancel
           </Button>
-          <Button disabled={missing} onClick={() => onSave(c, password, false, createFile)}>
+          <Button disabled={missing} onClick={() => save(false)}>
             Save
           </Button>
-          <Button appearance="primary" disabled={missing} onClick={() => onSave(c, password, true, createFile)}>
+          <Button appearance="primary" disabled={missing} onClick={() => save(true)}>
             Save and connect
           </Button>
         </>
@@ -182,6 +224,20 @@ export function ConnectionDialog({ initial, isNew, onCancel, onSave }: Props) {
             onChange={(e) => set({ name: e.target.value })}
             containerClassName="grow"
           />
+          <TextField
+            label="Group"
+            value={c.group ?? ""}
+            placeholder="None"
+            list="connection-groups"
+            autoComplete="off"
+            containerClassName="group-field"
+            onChange={(e) => set({ group: e.target.value })}
+          />
+          <datalist id="connection-groups">
+            {groups.map((g) => (
+              <option key={g} value={g} />
+            ))}
+          </datalist>
           <fieldset className="color-picker">
             <legend className="field-label">Colour</legend>
             <div className="swatches" role="radiogroup" aria-label="Colour tag">
@@ -201,7 +257,39 @@ export function ConnectionDialog({ initial, isNew, onCancel, onSave }: Props) {
           </fieldset>
         </div>
 
-        {info.network ? (
+        {info.network && (
+          <Segmented label="Connection settings" value={section} options={sectionTabs} onChange={setSection} />
+        )}
+        {info.network && section === "ssh" ? (
+          <SshSection
+            ssh={ssh}
+            isNew={isNew}
+            secret={sshSecret}
+            onChange={setSsh}
+            onSecret={(v) => {
+              setSshSecret(v);
+              setTest(null);
+            }}
+            onBrowse={async () => {
+              const path = await pickFile("Private key", ["pem", "key"]);
+              if (path) setSsh({ keyFile: path });
+            }}
+          />
+        ) : info.network && section === "tls" ? (
+          <TlsSection
+            c={c}
+            onChange={set}
+            pick={async (field) => {
+              const path =
+                field === "sslCert"
+                  ? await pickFile("Certificate", ["pem", "crt", "cer", "p12", "pfx"])
+                  : field === "sslKey"
+                    ? await pickFile("Private key", ["pem", "key"])
+                    : await pickFile("CA certificate", ["pem", "crt", "cer"]);
+              if (path) set({ [field]: path });
+            }}
+          />
+        ) : info.network ? (
           <>
             <div className="conn-row">
               <TextField
@@ -314,12 +402,14 @@ export function ConnectionDialog({ initial, isNew, onCancel, onSave }: Props) {
             </Button>
           </div>
         )}
-        <Toggle
-          checked={c.readOnly}
-          onChange={(readOnly) => set({ readOnly })}
-          label="Read-only"
-          description="The database refuses every write. Safe for production."
-        />
+        {(section === "server" || !info.network) && (
+          <Toggle
+            checked={c.readOnly}
+            onChange={(readOnly) => set({ readOnly })}
+            label="Read-only"
+            description="The database refuses every write. Safe for production."
+          />
+        )}
         {test && !test.ok && (
           <div className="inline-error conn-error" role="alert">
             <p className="inline-error-title">The connection test failed</p>

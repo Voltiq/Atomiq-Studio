@@ -264,6 +264,7 @@ pub fn run(
             results,
             database: Some("main".into()),
             in_transaction,
+            reconnected: false,
         }),
     )
 }

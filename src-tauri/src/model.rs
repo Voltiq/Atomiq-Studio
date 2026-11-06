@@ -3,12 +3,13 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as Json};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Engine {
     Mariadb,
     Mysql,
     Postgres,
+    #[default]
     Sqlite,
 }
 
@@ -32,10 +33,11 @@ impl Engine {
 
 /// Mirrors libpq's modes: "prefer" and "require" encrypt without checking
 /// the certificate, "verify-full" also checks the certificate and host name.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Default)]
 #[serde(rename_all = "kebab-case")]
 pub enum SslMode {
     Disable,
+    #[default]
     Prefer,
     Require,
     VerifyFull,
@@ -49,7 +51,7 @@ fn default_timeout() -> u64 {
     10
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectConfig {
     pub engine: Engine,
@@ -66,6 +68,21 @@ pub struct ConnectConfig {
     pub database: String,
     #[serde(default = "default_ssl")]
     pub ssl: SslMode,
+    /// CA certificate file (PEM or DER) to check the server against.
+    #[serde(default)]
+    pub ssl_ca: String,
+    /// Client certificate: a .p12 / .pfx bundle, or a PEM certificate with `ssl_key`.
+    #[serde(default)]
+    pub ssl_cert: String,
+    /// PKCS#8 key for a PEM client certificate.
+    #[serde(default)]
+    pub ssl_key: String,
+    /// Reach the server through an SSH tunnel.
+    #[serde(default)]
+    pub ssh: Option<SshConfig>,
+    /// Set once the tunnel is up: connect to this port on 127.0.0.1 instead.
+    #[serde(skip)]
+    pub tunnel_port: Option<u16>,
     /// SQLite database file.
     #[serde(default)]
     pub file: String,
@@ -79,6 +96,38 @@ pub struct ConnectConfig {
     pub timeout_secs: u64,
 }
 
+fn default_ssh_port() -> u16 {
+    22
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SshAuth {
+    Password,
+    Key,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SshConfig {
+    pub host: String,
+    #[serde(default = "default_ssh_port")]
+    pub port: u16,
+    pub user: String,
+    pub auth: SshAuth,
+    #[serde(default)]
+    pub password: String,
+    /// Private key file (OpenSSH or PEM).
+    #[serde(default)]
+    pub key_file: String,
+    /// Passphrase for an encrypted key.
+    #[serde(default)]
+    pub passphrase: String,
+    /// The user accepted a host key that isn't in known_hosts yet: its SHA256 fingerprint.
+    #[serde(default)]
+    pub trust_host_key: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectResult {
@@ -87,6 +136,8 @@ pub struct ConnectResult {
     /// Database the connection opened in, if any.
     pub database: Option<String>,
     pub encrypted: bool,
+    /// Connected through an SSH tunnel.
+    pub tunneled: bool,
 }
 
 /// How the frontend should treat a column's values.
@@ -275,6 +326,9 @@ pub struct RunResponse {
     pub database: Option<String>,
     /// A transaction is still open on the connection.
     pub in_transaction: bool,
+    /// The query tab's own connection had dropped and a new one was opened, so
+    /// session state (variables, an open transaction) is gone.
+    pub reconnected: bool,
 }
 
 pub fn elapsed_ms(started: std::time::Instant) -> f64 {

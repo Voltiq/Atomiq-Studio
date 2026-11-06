@@ -1,6 +1,6 @@
 import type { DbClient } from "./client";
 import type { Dialect } from "./dialects";
-import type { ConnectConfig, Connection, ConnectResult, ObjectRef, ObjectType } from "./types";
+import type { ConnectConfig, Connection, ConnectResult, ObjectRef, ObjectType, SshSettings } from "./types";
 
 /** A saved connection that is open right now. */
 export interface OpenSession {
@@ -74,10 +74,27 @@ export function secretKey(connId: string): string {
   return `connection:${connId}`;
 }
 
+/** Where the SSH password or key passphrase is kept. */
+export function sshSecretKey(connId: string): string {
+  return `connection:${connId}:ssh`;
+}
+
+export function tunnelOn(c: Connection): boolean {
+  return c.engine !== "sqlite" && !!c.ssh?.enabled;
+}
+
 /** The database a SQLite file exposes; the dialects call it "main". */
 export const SQLITE_MAIN = "main";
 
-export function connectConfig(c: Connection, password: string, createFile = false): ConnectConfig {
+export interface SshSecret {
+  /** SSH password, or the key's passphrase. */
+  secret: string;
+  /** A host key fingerprint the user just accepted. */
+  trust?: string | null;
+}
+
+export function connectConfig(c: Connection, password: string, createFile = false, ssh: SshSecret = { secret: "" }): ConnectConfig {
+  const tunnel = tunnelOn(c) ? c.ssh! : null;
   return {
     engine: c.engine,
     host: c.host.trim(),
@@ -90,7 +107,33 @@ export function connectConfig(c: Connection, password: string, createFile = fals
     createFile,
     readOnly: c.readOnly,
     timeoutSecs: 10,
+    sslCa: c.ssl === "disable" ? "" : (c.sslCa ?? "").trim(),
+    sslCert: c.ssl === "disable" ? "" : (c.sslCert ?? "").trim(),
+    sslKey: c.ssl === "disable" ? "" : (c.sslKey ?? "").trim(),
+    ssh: tunnel
+      ? {
+          host: tunnel.host.trim(),
+          port: tunnel.port || 22,
+          user: tunnel.user.trim(),
+          auth: tunnel.auth,
+          password: tunnel.auth === "password" ? ssh.secret : "",
+          keyFile: tunnel.auth === "key" ? tunnel.keyFile.trim() : "",
+          passphrase: tunnel.auth === "key" ? ssh.secret : "",
+          trustHostKey: ssh.trust ?? null,
+        }
+      : null,
   };
+}
+
+/** The fingerprint in an "unknown SSH host key" error, if it is one. */
+export function unknownHostKey(error: string): string | null {
+  const m = /ssh-unknown-host:(\S+)/.exec(error);
+  return m ? m[1] : null;
+}
+
+/** A new connection's tunnel settings. */
+export function blankSsh(): SshSettings {
+  return { enabled: false, host: "", port: 22, user: "", auth: "password", keyFile: "", savePassword: true };
 }
 
 /** A readable name for a connection that has none. */

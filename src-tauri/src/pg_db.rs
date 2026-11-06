@@ -79,8 +79,12 @@ pub fn default_database(cfg: &ConnectConfig) -> String {
 pub async fn connect(cfg: &ConnectConfig, database: &str) -> Result<PgConn, String> {
     let mut pc = tokio_postgres::Config::new();
     let host = if cfg.host.trim().is_empty() { "localhost" } else { cfg.host.trim() };
-    pc.host(host)
-        .port(if cfg.port == 0 { 5432 } else { cfg.port })
+    pc.host(host).port(if cfg.port == 0 { 5432 } else { cfg.port });
+    if let Some(port) = cfg.tunnel_port {
+        // Through the tunnel, but TLS still checks the certificate against the real host name.
+        pc.hostaddr(std::net::IpAddr::from([127, 0, 0, 1])).port(port);
+    }
+    pc
         .user(&cfg.user)
         .password(cfg.password.as_bytes())
         .dbname(database)
@@ -106,12 +110,9 @@ pub async fn connect(cfg: &ConnectConfig, database: &str) -> Result<PgConn, Stri
         });
     }
 
-    let verify = cfg.ssl == SslMode::VerifyFull;
-    let connector = native_tls::TlsConnector::builder()
-        .danger_accept_invalid_certs(!verify)
-        .danger_accept_invalid_hostnames(!verify)
-        .build()
-        .map_err(|e| format!("Couldn't set up encryption: {e}"))?;
+    let mut builder = native_tls::TlsConnector::builder();
+    crate::tls::configure(&mut builder, cfg)?;
+    let connector = builder.build().map_err(|e| format!("Couldn't set up encryption: {e}"))?;
     let tls = MakeTlsConnector::new(connector);
     pc.ssl_mode(match cfg.ssl {
         SslMode::Prefer => tokio_postgres::config::SslMode::Prefer,
@@ -152,16 +153,19 @@ pub async fn hello(cfg: &ConnectConfig) -> Result<(PgConn, String, bool), String
     Ok((conn, version, encrypted))
 }
 
-async fn ready(cfg: &ConnectConfig, existing: Option<PgConn>, database: &str) -> Result<PgConn, String> {
+/// Reuses a connection if it still answers, or opens a new one. The flag says an
+/// existing connection had dropped and was replaced.
+async fn ready(cfg: &ConnectConfig, existing: Option<PgConn>, database: &str) -> Result<(PgConn, bool), String> {
+    let mut dropped = false;
     if let Some(c) = existing {
-        if !c.client.is_closed()
-            && c.database == database
-            && (c.last_used.elapsed() < Duration::from_secs(30) || c.client.simple_query("").await.is_ok())
-        {
-            return Ok(c);
+        let alive = !c.client.is_closed()
+            && (c.last_used.elapsed() < Duration::from_secs(10) || c.client.simple_query("").await.is_ok());
+        if alive && c.database == database {
+            return Ok((c, false));
         }
+        dropped = !alive;
     }
-    connect(cfg, database).await
+    connect(cfg, database).await.map(|c| (c, dropped))
 }
 
 fn kind_of(ty: &Type) -> Kind {
@@ -317,7 +321,7 @@ pub async fn run(
     opts: &RunOptions,
     on_start: impl Fn(&PgConn),
 ) -> (Option<PgConn>, Result<RunResponse, String>) {
-    let mut c = match ready(cfg, existing, &database).await {
+    let (mut c, reconnected) = match ready(cfg, existing, &database).await {
         Ok(c) => c,
         Err(e) => return (None, Err(e)),
     };
@@ -358,6 +362,7 @@ pub async fn run(
             results,
             database,
             in_transaction: false,
+            reconnected,
         }),
     )
 }
@@ -370,7 +375,7 @@ pub async fn export(
     writer: &mut Writer,
     on_start: impl Fn(&PgConn),
 ) -> (Option<PgConn>, Result<u64, String>) {
-    let mut c = match ready(cfg, existing, &database).await {
+    let mut c = match ready(cfg, existing, &database).await.map(|(c, _)| c) {
         Ok(c) => c,
         Err(e) => return (None, Err(e)),
     };

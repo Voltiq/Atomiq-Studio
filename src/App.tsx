@@ -21,6 +21,7 @@ import { TooltipLayer } from "./components/ui/Tooltip";
 import { TopBar, TabStrip } from "./components/Chrome";
 import { Explorer, objectKey } from "./components/Explorer";
 import { ConnectionDialog } from "./components/ConnectionDialog";
+import { initialSshSecret, withSshPrompts } from "./app/sshPrompts";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { TableView } from "./components/TableView";
 import { Designer } from "./components/Designer";
@@ -56,6 +57,8 @@ import {
   isDirty,
   sameRef,
   secretKey,
+  sshSecretKey,
+  tunnelOn,
   type OpenSession,
   type Tab,
   type TableSection,
@@ -75,6 +78,10 @@ type Dialog = { kind: "connection"; conn: Connection; isNew: boolean } | { kind:
 function Workspace() {
   const services = useServices();
   const [connections, setConnections] = useState<Connection[]>(loadConnections);
+  const groups = useMemo(
+    () => [...new Set(connections.map((c) => c.group?.trim() ?? "").filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+    [connections],
+  );
   const [sessions, setSessions] = useState<Record<string, OpenSession>>({});
   const [connecting, setConnecting] = useState<Set<string>>(new Set());
   const [restored] = useState(() => loadTabs(new Set(loadConnections().map((c) => c.id))));
@@ -124,7 +131,7 @@ function Workspace() {
 
   // ----- Connections -----
   const connect = useCallback(
-    async (c: Connection, opts: { password?: string | null; createFile?: boolean } = {}) => {
+    async (c: Connection, opts: { password?: string | null; createFile?: boolean; sshSecret?: string | null } = {}) => {
       if (sessionsRef.current[c.id]) {
         setFocusConn(c.id);
         return;
@@ -145,9 +152,14 @@ function Workspace() {
           password = typed;
         }
       }
+      const sshSecret = await initialSshSecret(c, services, opts.sshSecret);
+      if (sshSecret === null) return;
       setConnecting((all) => new Set(all).add(c.id));
       try {
-        const info = await api.connect(connectConfig(c, password, opts.createFile ?? false));
+        const info = await withSshPrompts(c, services, sshSecret, (ssh) =>
+          api.connect(connectConfig(c, password, opts.createFile ?? false, ssh)),
+        );
+        if (!info) return;
         const session: OpenSession = {
           connection: c,
           client: new DbClient(info.sessionId, c.engine),
@@ -189,10 +201,18 @@ function Workspace() {
     catalog.forget(connId);
   }, [catalog]);
 
-  async function saveConnection(c: Connection, password: string | null, andConnect: boolean, createFile: boolean) {
+  async function saveConnection(
+    c: Connection,
+    password: string | null,
+    andConnect: boolean,
+    createFile: boolean,
+    sshSecret: string | null,
+  ) {
     try {
       if (!c.savePassword) await api.secretDelete(secretKey(c.id)).catch(() => {});
       else if (password !== null) await api.secretSet(secretKey(c.id), password);
+      if (!tunnelOn(c) || !c.ssh?.savePassword) await api.secretDelete(sshSecretKey(c.id)).catch(() => {});
+      else if (sshSecret !== null) await api.secretSet(sshSecretKey(c.id), sshSecret);
     } catch (e) {
       services.toast({ appearance: "warning", title: "The password wasn't saved", description: errorText(e) });
     }
@@ -205,7 +225,7 @@ function Workspace() {
         return;
       }
     }
-    if (andConnect) await connect(c, { password: password ?? (c.savePassword ? null : ""), createFile });
+    if (andConnect) await connect(c, { password: password ?? (c.savePassword ? null : ""), createFile, sshSecret });
   }
 
   async function deleteConnection(c: Connection) {
@@ -218,6 +238,7 @@ function Workspace() {
     if (!ok) return;
     disconnect(c.id);
     await api.secretDelete(secretKey(c.id)).catch(() => {});
+    await api.secretDelete(sshSecretKey(c.id)).catch(() => {});
     setConnections((all) => all.filter((x) => x.id !== c.id));
   }
 
@@ -536,6 +557,9 @@ function Workspace() {
               onDisconnect={disconnect}
               onNewConnection={newConnection}
               onEditConnection={editDialog}
+              onSetGroup={(c, group) =>
+                setConnections((all) => all.map((x) => (x.id === c.id ? { ...x, group: group || undefined } : x)))
+              }
               onDuplicateConnection={(c) =>
                 setDialog({ kind: "connection", conn: { ...c, id: newId(), name: `${connectionLabel(c)} copy` }, isNew: true })
               }
@@ -692,7 +716,10 @@ function Workspace() {
           initial={dialog.conn}
           isNew={dialog.isNew}
           onCancel={() => setDialog(null)}
-          onSave={(c, password, andConnect, createFile) => void saveConnection(c, password, andConnect, createFile)}
+          groups={groups}
+          onSave={(c, password, andConnect, createFile, sshSecret) =>
+            void saveConnection(c, password, andConnect, createFile, sshSecret)
+          }
         />
       )}
       {palette && (

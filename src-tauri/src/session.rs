@@ -11,6 +11,7 @@ use serde::Serialize;
 
 use crate::export::{ExportOptions, Writer};
 use crate::model::*;
+use crate::tunnel::{self, Tunnel};
 use crate::{mysql_db, off_thread, pg_db, sqlite_db};
 
 enum Conn {
@@ -65,6 +66,10 @@ struct Session {
     pinned: Mutex<HashMap<String, Conn>>,
     /// Running statements by query id.
     running: Mutex<HashMap<String, Cancel>>,
+    /// Query tabs whose connection broke; their next run says it starts over.
+    lost_pins: Mutex<std::collections::HashSet<String>>,
+    /// The SSH tunnel every connection goes through, if any. Closed with the session.
+    _tunnel: Option<Tunnel>,
 }
 
 const MAX_IDLE: usize = 4;
@@ -140,6 +145,25 @@ impl Session {
     }
 }
 
+fn default_port(engine: Engine) -> u16 {
+    match engine.family() {
+        Family::Mysql => 3306,
+        Family::Postgres => 5432,
+        Family::Sqlite => 0,
+    }
+}
+
+/// Starts the SSH tunnel, if the connection uses one, and points the config at it.
+async fn start_tunnel(config: &mut ConnectConfig) -> Result<Option<Tunnel>, String> {
+    let Some(ssh) = config.ssh.clone().filter(|_| config.engine.family() != Family::Sqlite) else {
+        return Ok(None);
+    };
+    let port = if config.port == 0 { default_port(config.engine) } else { config.port };
+    let t = tunnel::open(&ssh, &config.host, port, config.timeout_secs).await?;
+    config.tunnel_port = Some(t.local_port);
+    Ok(Some(t))
+}
+
 /// Opens a connection and reports what's on the other end.
 async fn hello(config: &ConnectConfig) -> Result<(Conn, ConnectResult), String> {
     let (conn, server_version, database, encrypted) = match config.family_of() {
@@ -167,6 +191,7 @@ async fn hello(config: &ConnectConfig) -> Result<(Conn, ConnectResult), String> 
             server_version,
             database,
             encrypted,
+            tunneled: config.tunnel_port.is_some(),
         },
     ))
 }
@@ -186,7 +211,8 @@ async fn close(conns: Vec<Conn>) {
 }
 
 #[tauri::command]
-pub async fn db_connect(config: ConnectConfig) -> Result<ConnectResult, String> {
+pub async fn db_connect(mut config: ConnectConfig) -> Result<ConnectResult, String> {
+    let tunnel = start_tunnel(&mut config).await?;
     let (conn, mut result) = hello(&config).await?;
     let id = uuid::Uuid::new_v4().to_string();
     let session = Arc::new(Session {
@@ -194,6 +220,8 @@ pub async fn db_connect(config: ConnectConfig) -> Result<ConnectResult, String> 
         idle: Default::default(),
         pinned: Default::default(),
         running: Default::default(),
+        lost_pins: Default::default(),
+        _tunnel: tunnel,
     });
     session.put(&Target::default(), conn);
     SESSIONS.lock().unwrap().insert(id.clone(), session);
@@ -203,10 +231,25 @@ pub async fn db_connect(config: ConnectConfig) -> Result<ConnectResult, String> 
 
 /// Checks that the details work, without keeping the connection.
 #[tauri::command]
-pub async fn db_test(config: ConnectConfig) -> Result<ConnectResult, String> {
+pub async fn db_test(mut config: ConnectConfig) -> Result<ConnectResult, String> {
+    let tunnel = start_tunnel(&mut config).await?;
     let (conn, result) = hello(&config).await?;
     close(vec![conn]).await;
+    drop(tunnel);
     Ok(result)
+}
+
+/// Statements that only read, so running them again can't change anything twice.
+fn only_reads(statements: &[String]) -> bool {
+    statements.iter().all(|sql| {
+        let word: String = sql
+            .trim_start()
+            .chars()
+            .take_while(|c| c.is_ascii_alphabetic())
+            .collect::<String>()
+            .to_ascii_lowercase();
+        matches!(word.as_str(), "select" | "show" | "explain" | "describe" | "desc" | "pragma" | "values" | "table")
+    })
 }
 
 #[tauri::command]
@@ -240,6 +283,7 @@ pub async fn db_release(session_id: String, pin: String) -> Result<(), String> {
     let Ok(s) = session(&session_id) else {
         return Ok(());
     };
+    s.lost_pins.lock().unwrap().remove(&pin);
     let conn = s.pinned.lock().unwrap().remove(&pin);
     close(conn.into_iter().collect()).await;
     Ok(())
@@ -256,12 +300,52 @@ pub async fn db_run(
     let s = session(&session_id)?;
     let opts = options.unwrap_or_default();
     let existing = s.take(&target);
+    let reused = existing.is_some();
+    let (conn, result) = run_once(&s, &target, existing, statements.clone(), opts.clone(), &query_id).await;
+    s.untrack(&query_id);
 
-    let (conn, result) = match s.family() {
+    // A pooled connection that died since its last use (a network drop, a server restart, an idle
+    // timeout) fails on its first statement. Reads are safe to run again on a new connection.
+    let dropped = conn.as_ref().map_or(true, Conn::is_broken);
+    let first_failed = matches!(&result, Ok(r) if r.results.first().is_some_and(|x| x.error.is_some()));
+    if reused && dropped && first_failed && target.pin.is_none() && only_reads(&statements) {
+        let (conn, result) = run_once(&s, &target, None, statements, opts, &query_id).await;
+        s.untrack(&query_id);
+        if let Some(c) = conn {
+            s.put(&target, c);
+        }
+        return result;
+    }
+    let mut result = result;
+    if let Some(pin) = &target.pin {
+        let mut lost = s.lost_pins.lock().unwrap();
+        if dropped {
+            lost.insert(pin.clone());
+        } else if !reused && lost.remove(pin) {
+            if let Ok(r) = &mut result {
+                r.reconnected = true;
+            }
+        }
+    }
+    if let Some(c) = conn {
+        s.put(&target, c);
+    }
+    result
+}
+
+async fn run_once(
+    s: &Arc<Session>,
+    target: &Target,
+    existing: Option<Conn>,
+    statements: Vec<String>,
+    opts: RunOptions,
+    query_id: &Option<String>,
+) -> (Option<Conn>, Result<RunResponse, String>) {
+    match s.family() {
         Family::Mysql => {
             let (s2, t, qid) = (s.clone(), target.clone(), query_id.clone());
             let existing = existing.and_then(Conn::into_my);
-            let (c, r) = off_thread(move || {
+            let out = off_thread(move || {
                 mysql_db::run(
                     &s2.config,
                     existing,
@@ -272,15 +356,18 @@ pub async fn db_run(
                     t.pin.is_some(),
                 )
             })
-            .await?;
-            (c.map(Conn::My), r)
+            .await;
+            match out {
+                Ok((c, r)) => (c.map(Conn::My), r),
+                Err(e) => (None, Err(e)),
+            }
         }
         Family::Postgres => {
             let db = s.pool_key(target.database.as_deref());
             let existing = existing.and_then(Conn::into_pg);
             let (c, r) = pg_db::run(&s.config, existing, db, &statements, &opts, |c| {
                 let (token, tls) = c.cancel_handle();
-                s.track(&query_id, Cancel::Pg(token, tls));
+                s.track(query_id, Cancel::Pg(token, tls));
             })
             .await;
             (c.map(Conn::Pg), r)
@@ -288,20 +375,18 @@ pub async fn db_run(
         Family::Sqlite => {
             let (s2, qid) = (s.clone(), query_id.clone());
             let existing = existing.and_then(Conn::into_lite);
-            let (c, r) = off_thread(move || {
+            let out = off_thread(move || {
                 sqlite_db::run(&s2.config, existing, &statements, &opts, &|c| {
                     s2.track(&qid, Cancel::Lite(c.interrupt_handle()))
                 })
             })
-            .await?;
-            (c.map(Conn::Lite), r)
+            .await;
+            match out {
+                Ok((c, r)) => (c.map(Conn::Lite), r),
+                Err(e) => (None, Err(e)),
+            }
         }
-    };
-    s.untrack(&query_id);
-    if let Some(c) = conn {
-        s.put(&target, c);
     }
-    result
 }
 
 #[tauri::command]

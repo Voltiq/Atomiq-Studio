@@ -230,6 +230,14 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
       );
       setResults(res.results);
       setInTx(res.inTransaction);
+      if (res.reconnected) {
+        addLog(false, "The connection had dropped and was reopened: session variables, temporary tables and any open transaction are gone", "");
+        services.toast({
+          appearance: "warning",
+          title: "Reconnected",
+          description: "This tab's connection had dropped. Session variables, temporary tables and any open transaction were lost.",
+        });
+      }
       if (d.hasDatabases && res.database && res.database !== tab.database) onChange({ database: res.database });
       for (const r of res.results) {
         const sql = spans[r.index]?.text ?? "";

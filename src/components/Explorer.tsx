@@ -5,6 +5,8 @@ import {
   Copy,
   Database,
   Eye,
+  Folder,
+  FolderOpen as FolderOpenIcon,
   FolderTree,
   ListTree,
   Pencil,
@@ -37,7 +39,7 @@ import type { MenuItem } from "./ui/Menu";
 import type { Connection, ObjectRef, ObjectType } from "../lib/types";
 import { connectionLabel, SQLITE_MAIN, type OpenSession, type TableSection } from "../lib/workspace";
 import { formatBytes, formatCompact, formatCount } from "../lib/format";
-import { loadTree, saveTree } from "../lib/storage";
+import { loadCollapsedGroups, loadTree, saveCollapsedGroups, saveTree } from "../lib/storage";
 import { cx } from "../lib/utils";
 
 interface Props {
@@ -52,6 +54,8 @@ interface Props {
   onNewConnection: () => void;
   onEditConnection: (c: Connection) => void;
   onDuplicateConnection: (c: Connection) => void;
+  /** Put a connection in a group; empty to take it out. */
+  onSetGroup: (c: Connection, group: string) => void;
   onDeleteConnection: (c: Connection) => void;
   onOpenObject: (connId: string, ref: ObjectRef, type: ObjectType, section: TableSection) => void;
   onNewQuery: (connId: string, database: string | null, sql?: string) => void;
@@ -92,6 +96,14 @@ export function Explorer(props: Props) {
   const services = useServices();
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState("");
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set(loadCollapsedGroups()));
+  const toggleGroup = (name: string) =>
+    setCollapsedGroups((all) => {
+      const next = new Set(all);
+      if (!next.delete(name)) next.add(name);
+      saveCollapsedGroups([...next]);
+      return next;
+    });
   const [focus, setFocus] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const filterRef = useRef<HTMLInputElement>(null);
@@ -300,6 +312,20 @@ export function Explorer(props: Props) {
         { type: "separator" },
         { label: "Edit connection…", icon: Pencil, onSelect: () => live.current.onEditConnection(c) },
         { label: "Duplicate", icon: CopyPlus, onSelect: () => live.current.onDuplicateConnection(c) },
+        {
+          label: c.group ? "Move to group…" : "Add to group…",
+          icon: Folder,
+          onSelect: async () => {
+            const group = await services.prompt({
+              title: `Group for ${connectionLabel(c)}`,
+              label: "Group",
+              initial: c.group ?? "",
+              helper: "Connections with the same group share a folder. Leave empty for none.",
+              confirmLabel: "Save",
+            });
+            if (group !== null) live.current.onSetGroup(c, group.trim());
+          },
+        },
         { label: "Delete", icon: Trash2, danger: true, onSelect: () => live.current.onDeleteConnection(c) },
       ],
     });
@@ -392,14 +418,44 @@ export function Explorer(props: Props) {
       }
     };
 
-    for (const c of connections) {
+    // Groups first, alphabetically, then connections without one. A group folds away unless
+    // the filter is looking inside it.
+    const groupOf = (c: Connection) => c.group?.trim() ?? "";
+    const ordered = [...connections].sort((x, y) => {
+      const gx = groupOf(x);
+      const gy = groupOf(y);
+      if (!gx !== !gy) return gx ? -1 : 1;
+      return gx.localeCompare(gy);
+    });
+    let currentGroup: string | null = null;
+    for (const c of ordered) {
+      const group = groupOf(c);
+      const b = group ? 1 : 0;
+      if (group && group !== currentGroup) {
+        currentGroup = group;
+        const gOpen = !collapsedGroups.has(group) || !!needle;
+        const members = ordered.filter((x) => groupOf(x) === group);
+        const live_ = members.filter((x) => sessions[x.id]).length;
+        out.push({
+          key: "g" + SEP + group,
+          depth: 0,
+          label: group,
+          icon: gOpen ? <FolderOpenIcon size={16} /> : <Folder size={16} />,
+          meta: <span className="tree-count">{live_ ? `${live_}/${members.length}` : members.length}</span>,
+          expandable: true,
+          expanded: gOpen,
+          onToggle: () => toggleGroup(group),
+          onOpen: () => toggleGroup(group),
+        });
+      }
+      if (group && collapsedGroups.has(group) && !needle) continue;
       const s = sessions[c.id];
       const cKey = "c" + SEP + c.id;
       const open = !!s && expanded.has(cKey);
       const busy = connecting.has(c.id);
       out.push({
         key: cKey,
-        depth: 0,
+        depth: b,
         label: connectionLabel(c),
         icon: <EngineMark engine={c.engine} color={c.color} />,
         meta: busy ? (
@@ -416,11 +472,11 @@ export function Explorer(props: Props) {
       if (!s || !open) continue;
 
       if (!s.dialect.hasDatabases) {
-        pushObjects(c.id, SQLITE_MAIN, null, 1);
+        pushObjects(c.id, SQLITE_MAIN, null, b + 1);
         continue;
       }
       const dbLoad = databases[c.id];
-      if (statusRow(cKey, 1, dbLoad, () => void loadDatabases(c.id))) continue;
+      if (statusRow(cKey, b + 1, dbLoad, () => void loadDatabases(c.id))) continue;
       if (dbLoad?.status !== "ok") continue;
       for (const db of dbLoad.items) {
         if (db.isSystem && !showSystemObjects) continue;
@@ -428,7 +484,7 @@ export function Explorer(props: Props) {
         const dOpen = expanded.has(dKey);
         out.push({
           key: dKey,
-          depth: 1,
+          depth: b + 1,
           label: db.name,
           icon: <Database size={14} aria-hidden="true" />,
           expandable: true,
@@ -492,12 +548,12 @@ export function Explorer(props: Props) {
         });
         if (!dOpen) continue;
         if (!s.dialect.hasSchemas) {
-          pushObjects(c.id, db.name, null, 2);
+          pushObjects(c.id, db.name, null, b + 2);
           continue;
         }
         const sKey0 = schemasKey(c.id, db.name);
         const schemaLoad = schemas[sKey0];
-        if (statusRow(dKey, 2, schemaLoad, () => void loadSchemas(c.id, db.name))) continue;
+        if (statusRow(dKey, b + 2, schemaLoad, () => void loadSchemas(c.id, db.name))) continue;
         if (schemaLoad?.status !== "ok") continue;
         for (const sc of schemaLoad.items) {
           if (sc.isSystem && !showSystemObjects) continue;
@@ -505,7 +561,7 @@ export function Explorer(props: Props) {
           const sOpen = expanded.has(sKey);
           out.push({
             key: sKey,
-            depth: 2,
+            depth: b + 2,
             label: sc.name,
             icon: <FolderTree size={14} aria-hidden="true" />,
             expandable: true,
@@ -539,14 +595,14 @@ export function Explorer(props: Props) {
               });
             },
           });
-          if (sOpen) pushObjects(c.id, db.name, sc.name, 3);
+          if (sOpen) pushObjects(c.id, db.name, sc.name, b + 3);
         }
       }
     }
     return out;
     // Menus and handlers read the latest props; rows only need to follow the data.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connections, sessions, connecting, expanded, databases, schemas, objects, needle, showSystemObjects]);
+  }, [connections, sessions, connecting, expanded, databases, schemas, objects, needle, showSystemObjects, collapsedGroups]);
 
   const focusIndex = Math.min(focus, Math.max(0, rows.length - 1));
 

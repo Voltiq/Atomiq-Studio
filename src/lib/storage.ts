@@ -177,3 +177,16 @@ export function loadTree(): string[] {
 export function saveTree(keys: string[]) {
   write(TREE_KEY, keys.slice(0, 2000));
 }
+
+// ----- Connection groups folded away in the explorer -----
+
+const GROUPS_KEY = "atomiq-studio.collapsed-groups.v1";
+
+export function loadCollapsedGroups(): string[] {
+  const list = read<string[]>(GROUPS_KEY);
+  return Array.isArray(list) ? list.filter((k) => typeof k === "string") : [];
+}
+
+export function saveCollapsedGroups(names: string[]) {
+  write(GROUPS_KEY, names);
+}

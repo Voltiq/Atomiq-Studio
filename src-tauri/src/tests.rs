@@ -27,6 +27,7 @@ fn server(var: &str, engine: Engine) -> Option<ConnectConfig> {
         create_file: false,
         read_only: false,
         timeout_secs: 5,
+        ..Default::default()
     })
 }
 
@@ -342,6 +343,7 @@ fn sqlite_roundtrip() {
         create_file: true,
         read_only: false,
         timeout_secs: 5,
+        ..Default::default()
     };
     let hello = block(db_connect(cfg)).expect("connect");
     let sid = hello.session_id.clone();
@@ -391,6 +393,7 @@ fn server_like_sqlite() -> ConnectConfig {
         create_file: false,
         read_only: false,
         timeout_secs: 5,
+        ..Default::default()
     }
 }
 
@@ -403,4 +406,233 @@ fn secrets_roundtrip() {
     assert_eq!(secret_get(key.clone()).unwrap().as_deref(), Some("pässwörd"));
     secret_delete(key.clone()).unwrap();
     assert_eq!(secret_get(key).unwrap(), None);
+}
+
+// ---------------------------------------------------------------------------
+// SSH tunnels, against a small SSH server in this process
+// ---------------------------------------------------------------------------
+
+mod ssh {
+    use std::sync::Arc;
+
+    use russh::keys::{Algorithm, HashAlg, PrivateKey};
+    use russh::server::{self, Auth, ChannelOpenHandle, Msg, Session};
+    use russh::Channel;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
+
+    use super::*;
+
+    pub const USER: &str = "tester";
+    pub const PASSWORD: &str = "tunnel-pw";
+
+    struct Server {
+        client_key: russh::keys::PublicKey,
+    }
+
+    impl server::Handler for Server {
+        type Error = russh::Error;
+
+        async fn auth_password(&mut self, user: &str, password: &str) -> Result<Auth, Self::Error> {
+            Ok(if user == USER && password == PASSWORD { Auth::Accept } else { Auth::reject() })
+        }
+
+        async fn auth_publickey(&mut self, user: &str, key: server::VerifiedPublicKey<'_>) -> Result<Auth, Self::Error> {
+            Ok(if user == USER && *key.public_key == self.client_key { Auth::Accept } else { Auth::reject() })
+        }
+
+        async fn channel_open_direct_tcpip(
+            &mut self,
+            channel: Channel<Msg>,
+            host: &str,
+            port: u32,
+            _from: &str,
+            _from_port: u32,
+            reply: ChannelOpenHandle,
+            _session: &mut Session,
+        ) -> Result<(), Self::Error> {
+            let addr = format!("{host}:{port}");
+            tokio::spawn(async move {
+                let Ok(mut tcp) = TcpStream::connect(addr).await else { return };
+                reply.accept().await;
+                let mut stream = channel.into_stream();
+                let _ = tokio::io::copy_bidirectional(&mut tcp, &mut stream).await;
+            });
+            Ok(())
+        }
+    }
+
+    /// Starts the SSH server; returns its port, host key fingerprint and a client key file it accepts.
+    pub async fn start() -> (u16, String, String) {
+        let host_key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
+        let fingerprint = host_key.public_key().fingerprint(HashAlg::Sha256).to_string();
+        let client_key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
+        let key_file = temp_path("ssh-client-key");
+        client_key.write_openssh_file(std::path::Path::new(&key_file), russh::keys::ssh_key::LineEnding::LF).unwrap();
+        let config = Arc::new(server::Config {
+            keys: vec![host_key],
+            ..Default::default()
+        });
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let public = client_key.public_key().clone();
+        tokio::spawn(async move {
+            while let Ok((socket, _)) = listener.accept().await {
+                let handler = Server { client_key: public.clone() };
+                let config = config.clone();
+                tokio::spawn(async move {
+                    if let Ok(running) = server::run_stream(config, socket, handler).await {
+                        let _ = running.await;
+                    }
+                });
+            }
+        });
+        (port, fingerprint, key_file)
+    }
+
+    /// A TCP server that sends back what it receives.
+    pub async fn echo() -> u16 {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 1024];
+                    while let Ok(n) = socket.read(&mut buf).await {
+                        if n == 0 || socket.write_all(&buf[..n]).await.is_err() {
+                            break;
+                        }
+                    }
+                });
+            }
+        });
+        port
+    }
+
+    pub fn config(port: u16, auth: SshAuth) -> SshConfig {
+        SshConfig {
+            host: "127.0.0.1".into(),
+            port,
+            user: USER.into(),
+            auth,
+            password: PASSWORD.into(),
+            key_file: String::new(),
+            passphrase: String::new(),
+            trust_host_key: None,
+        }
+    }
+
+    pub async fn round_trip(local_port: u16) -> Vec<u8> {
+        let mut s = TcpStream::connect(("127.0.0.1", local_port)).await.unwrap();
+        s.write_all(b"through the tunnel").await.unwrap();
+        let mut buf = vec![0u8; 18];
+        s.read_exact(&mut buf).await.unwrap();
+        buf
+    }
+}
+
+#[test]
+fn ssh_tunnel() {
+    // A known_hosts of our own, so the real one isn't touched.
+    let known = temp_path("known_hosts");
+    std::env::set_var("ATOMIQ_KNOWN_HOSTS", &known);
+    block(async {
+        let (port, fingerprint, key_file) = ssh::start().await;
+        let echo = ssh::echo().await;
+
+        // An unknown host key: refused, with its fingerprint for the user to check.
+        let err = crate::tunnel::open(&ssh::config(port, SshAuth::Password), "127.0.0.1", echo, 5)
+            .await
+            .err()
+            .expect("unknown host key accepted");
+        assert_eq!(err, format!("{}{fingerprint}", crate::tunnel::UNKNOWN_HOST));
+
+        // Accepted: saved to known_hosts, and bytes flow both ways.
+        let mut cfg = ssh::config(port, SshAuth::Password);
+        cfg.trust_host_key = Some(fingerprint.clone());
+        let t = crate::tunnel::open(&cfg, "127.0.0.1", echo, 5).await.expect("tunnel");
+        assert_eq!(ssh::round_trip(t.local_port).await, b"through the tunnel");
+        assert!(std::fs::read_to_string(&known).unwrap().contains("ssh-ed25519"));
+        drop(t);
+
+        // Known now; signing in with a key works too.
+        let mut cfg = ssh::config(port, SshAuth::Key);
+        cfg.key_file = key_file;
+        let t = crate::tunnel::open(&cfg, "127.0.0.1", echo, 5).await.expect("key tunnel");
+        assert_eq!(ssh::round_trip(t.local_port).await, b"through the tunnel");
+        assert_eq!(ssh::round_trip(t.local_port).await, b"through the tunnel");
+
+        // A wrong password says so.
+        let mut cfg = ssh::config(port, SshAuth::Password);
+        cfg.password = "nope".into();
+        let err = crate::tunnel::open(&cfg, "127.0.0.1", echo, 5).await.err().expect("bad password accepted");
+        assert!(err.contains("didn't accept the password"), "{err}");
+
+        // A database through the tunnel, when a MariaDB / MySQL server is available.
+        if let Some(mut db) = server("ATOMIQ_TEST_MYSQL", Engine::Mariadb) {
+            db.ssh = Some(ssh::config(port, SshAuth::Password));
+            let hello = db_connect(db).await.expect("connect through the tunnel");
+            assert!(hello.tunneled);
+            let r = db_run(
+                hello.session_id.clone(),
+                Target::default(),
+                vec!["SELECT 41 + 1".into()],
+                None,
+                None,
+            )
+            .await
+            .expect("run");
+            assert_eq!(r.results[0].rows[0][0], serde_json::json!("42"));
+            db_disconnect(hello.session_id).await.unwrap();
+        }
+    });
+}
+
+#[test]
+fn mysql_reconnect() {
+    let Some(cfg) = server("ATOMIQ_TEST_MYSQL", Engine::Mariadb) else { return };
+    let hello = block(db_connect(cfg)).expect("connect");
+    let id = &hello.session_id;
+    let first = run(id, None, &["SELECT CONNECTION_ID()"]);
+    let conn_id = first.results[0].rows[0][0].as_str().unwrap().to_string();
+
+    // Something else ends the pooled connection (a server restart, an idle timeout, KILL).
+    let other = block(db_connect(server("ATOMIQ_TEST_MYSQL", Engine::Mariadb).unwrap())).unwrap();
+    run(&other.session_id, None, &[&format!("KILL {conn_id}")]);
+
+    // A read runs again on a new connection instead of failing.
+    let again = run(id, None, &["SELECT CONNECTION_ID()"]);
+    assert!(again.results[0].error.is_none(), "{:?}", again.results[0].error);
+    assert_ne!(again.results[0].rows[0][0].as_str().unwrap(), conn_id);
+
+    // A query tab's own connection: reopened, and the tab is told its session state is gone.
+    let pinned = |sql: &str| {
+        block(db_run(
+            id.clone(),
+            Target { database: None, pin: Some("tab".into()) },
+            vec![sql.into()],
+            None,
+            None,
+        ))
+        .unwrap()
+    };
+    let tab_conn = pinned("SELECT CONNECTION_ID()").results[0].rows[0][0].as_str().unwrap().to_string();
+    run(&other.session_id, None, &[&format!("KILL {tab_conn}")]);
+    std::thread::sleep(std::time::Duration::from_millis(10_500));
+    let after = pinned("SELECT 1");
+    assert!(after.reconnected);
+    assert!(after.results[0].error.is_none());
+
+    // Dropped while the tab isn't looking, and used again right away: that run fails, the next
+    // one starts over and says so.
+    let tab_conn = pinned("SELECT CONNECTION_ID()").results[0].rows[0][0].as_str().unwrap().to_string();
+    run(&other.session_id, None, &[&format!("KILL {tab_conn}")]);
+    let failed = pinned("SELECT 1");
+    assert!(failed.results[0].error.is_some() && !failed.reconnected);
+    let next = pinned("SELECT 1");
+    assert!(next.reconnected && next.results[0].error.is_none());
+    assert!(!pinned("SELECT 1").reconnected);
+
+    block(db_disconnect(other.session_id)).unwrap();
+    block(db_disconnect(hello.session_id)).unwrap();
 }

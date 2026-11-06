@@ -12,6 +12,21 @@ export type SslMode = "disable" | "prefer" | "require" | "verify-full";
 
 export type ConnectionColor = "none" | "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple";
 
+export type SshAuth = "password" | "key";
+
+/** Reaching the database through an SSH server. The password or key passphrase lives in Credential Manager. */
+export interface SshSettings {
+  enabled: boolean;
+  host: string;
+  port: number;
+  user: string;
+  auth: SshAuth;
+  /** Private key file, for `auth: "key"`. */
+  keyFile: string;
+  /** Remember the SSH password or key passphrase. */
+  savePassword: boolean;
+}
+
 /** A saved connection. Passwords live in Windows Credential Manager. */
 export interface Connection {
   id: string;
@@ -31,6 +46,26 @@ export interface Connection {
   windowsAuth?: boolean;
   color: ConnectionColor;
   lastUsed?: number;
+  /** Folder in the explorer; empty or missing for none. */
+  group?: string;
+  /** CA certificate file to check the server against. */
+  sslCa?: string;
+  /** Client certificate: .p12 / .pfx, or PEM with `sslKey`. */
+  sslCert?: string;
+  sslKey?: string;
+  ssh?: SshSettings;
+}
+
+export interface SshConfig {
+  host: string;
+  port: number;
+  user: string;
+  auth: SshAuth;
+  password: string;
+  keyFile: string;
+  passphrase: string;
+  /** A host key fingerprint the user accepted (not yet in known_hosts). */
+  trustHostKey?: string | null;
 }
 
 export interface ConnectConfig {
@@ -45,6 +80,10 @@ export interface ConnectConfig {
   createFile: boolean;
   readOnly: boolean;
   timeoutSecs: number;
+  sslCa: string;
+  sslCert: string;
+  sslKey: string;
+  ssh: SshConfig | null;
 }
 
 export interface ConnectResult {
@@ -52,6 +91,8 @@ export interface ConnectResult {
   serverVersion: string;
   database: string | null;
   encrypted: boolean;
+  /** Connected through an SSH tunnel. */
+  tunneled: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -109,6 +150,8 @@ export interface RunResponse {
   results: StatementResult[];
   database: string | null;
   inTransaction: boolean;
+  /** The tab's own connection had dropped and was reopened (session state is gone). */
+  reconnected?: boolean;
 }
 
 export interface Target {

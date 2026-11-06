@@ -23,6 +23,8 @@ with a porcelain light twin, one violet accent, Geist and Geist Mono, and depth 
 
 - Connection manager with colour tags, `postgres://…` address pasting, TLS modes, read-only connections, and
   passwords in Windows Credential Manager
+- SSH tunnels (password or key, checked against `known_hosts`), CA and client certificates, connection groups,
+  and automatic reconnects after network drops
 - Explorer tree of databases, schemas, tables and views with filter and keyboard control
 - Virtualised data grid with sorting, `WHERE` filters, paging, resizable columns and copy as TSV
 - Staged editing — edit, add, delete and set NULL — then **Commit atomically** (`Ctrl+S`) or review the SQL first
@@ -45,6 +47,11 @@ npm test               # TypeScript unit tests
 python scripts/make-demo-db.py test-data/demo-shop.db   # a SQLite database to try things on
 cd src-tauri && cargo test
 ```
+
+`cargo test` always runs the SQLite, Credential Manager and SSH tunnel tests (against an SSH server it starts
+itself). Set `ATOMIQ_TEST_MYSQL=user:password@127.0.0.1:3306` (and `ATOMIQ_TEST_MYSQL_DB` to work in an existing
+database) or `ATOMIQ_TEST_PG` to also test against real servers; `scripts/demo-shop.mariadb.sql` fills a MariaDB
+database with the demo shop.
 
 The app icon's source is `src-tauri/icons/icon.svg`; regenerate the sizes with `npx tauri icon src-tauri/icons/icon.svg`.
 

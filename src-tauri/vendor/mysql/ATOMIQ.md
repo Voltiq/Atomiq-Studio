@@ -13,3 +13,8 @@ doesn't support.
 
 Every change in `src/` is marked with an "Atomiq Studio" comment. To move to a newer upstream version, copy it
 here and apply those changes again.
+
+## Client certificates as PEM
+
+`src/conn/opts/native_tls_opts.rs`: `ClientIdentity::new_pem(cert, key)` takes a PEM certificate and its
+PKCS#8 key (native-tls `Identity::from_pkcs8`) besides the PKCS#12 archive upstream supports.

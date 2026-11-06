@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use mysql::consts::{ColumnFlags, ColumnType};
 use mysql::prelude::Queryable;
-use mysql::{Column, Conn, DriverError, Error, OptsBuilder, SslOpts, Value};
+use mysql::{ClientIdentity, Column, Conn, DriverError, Error, OptsBuilder, SslOpts, Value};
 
 use crate::export::Writer;
 use crate::model::*;
@@ -109,24 +109,57 @@ fn opts(cfg: &ConnectConfig, ssl: Option<SslOpts>) -> OptsBuilder {
     if cfg.read_only {
         init.push("SET SESSION TRANSACTION READ ONLY".into());
     }
-    let host = if cfg.host.trim().is_empty() { "localhost" } else { cfg.host.trim() };
+    let host = if cfg.tunnel_port.is_some() {
+        "127.0.0.1"
+    } else if cfg.host.trim().is_empty() {
+        "localhost"
+    } else {
+        cfg.host.trim()
+    };
     OptsBuilder::new()
         .ip_or_hostname(Some(host))
-        .tcp_port(if cfg.port == 0 { 3306 } else { cfg.port })
+        .tcp_port(cfg.tunnel_port.unwrap_or(if cfg.port == 0 { 3306 } else { cfg.port }))
         .user(Some(cfg.user.clone()))
         .pass(Some(cfg.password.clone()))
         .db_name((!cfg.database.is_empty()).then(|| cfg.database.clone()))
         .prefer_socket(false)
         .tcp_connect_timeout(Some(Duration::from_secs(cfg.timeout_secs.max(1))))
+        // Keep-alive probes notice a dead network path (and stop NAT and firewalls dropping idle connections).
+        .tcp_keepalive_time_ms(Some(60_000))
         .init(init)
         .ssl_opts(ssl)
 }
 
+/// Encryption settings, with the CA and client certificate files checked up front
+/// so a bad file gets a clear message rather than a TLS error.
+fn ssl_opts(cfg: &ConnectConfig) -> Result<SslOpts, String> {
+    let mut tls = SslOpts::default()
+        .with_danger_accept_invalid_certs(!crate::tls::verify_chain(cfg))
+        .with_danger_skip_domain_validation(cfg.ssl != SslMode::VerifyFull);
+    if cfg.ssl == SslMode::Disable {
+        return Ok(tls);
+    }
+    let ca = cfg.ssl_ca.trim();
+    if !ca.is_empty() {
+        crate::tls::load_ca(ca)?;
+        tls = tls.with_root_cert_path(Some(std::path::PathBuf::from(ca)));
+    }
+    let cert = cfg.ssl_cert.trim();
+    if !cert.is_empty() {
+        crate::tls::load_identity(cert, &cfg.ssl_key)?;
+        let lower = cert.to_ascii_lowercase();
+        let identity = if lower.ends_with(".p12") || lower.ends_with(".pfx") {
+            ClientIdentity::new(std::path::PathBuf::from(cert))
+        } else {
+            ClientIdentity::new_pem(std::path::PathBuf::from(cert), std::path::PathBuf::from(cfg.ssl_key.trim()))
+        };
+        tls = tls.with_client_identity(Some(identity));
+    }
+    Ok(tls)
+}
+
 pub fn connect(cfg: &ConnectConfig) -> Result<MyConn, String> {
-    let verify = cfg.ssl == SslMode::VerifyFull;
-    let tls = SslOpts::default()
-        .with_danger_accept_invalid_certs(!verify)
-        .with_danger_skip_domain_validation(!verify);
+    let tls = ssl_opts(cfg)?;
     let (conn, encrypted) = match cfg.ssl {
         SslMode::Disable => (Conn::new(opts(cfg, None)), false),
         SslMode::Prefer => match Conn::new(opts(cfg, Some(tls))) {
@@ -158,14 +191,16 @@ pub fn hello(cfg: &ConnectConfig) -> Result<(MyConn, String, bool), String> {
     Ok((c, version.unwrap_or_default(), encrypted))
 }
 
-/// Reuses a pooled connection if it still answers, or opens a new one.
-fn ready(cfg: &ConnectConfig, existing: Option<MyConn>) -> Result<MyConn, String> {
+/// Reuses a pooled connection if it still answers, or opens a new one. The flag
+/// says an existing connection had dropped and was replaced.
+fn ready(cfg: &ConnectConfig, existing: Option<MyConn>) -> Result<(MyConn, bool), String> {
+    let had = existing.is_some();
     if let Some(mut c) = existing {
-        if !c.broken && (c.last_used.elapsed() < Duration::from_secs(30) || c.conn.ping().is_ok()) {
-            return Ok(c);
+        if !c.broken && (c.last_used.elapsed() < Duration::from_secs(10) || c.conn.ping().is_ok()) {
+            return Ok((c, false));
         }
     }
-    connect(cfg)
+    connect(cfg).map(|c| (c, had))
 }
 
 fn use_database(c: &mut MyConn, database: Option<&str>) -> Result<(), String> {
@@ -364,7 +399,7 @@ pub fn run(
     on_start: &dyn Fn(u32),
     pinned: bool,
 ) -> (Option<MyConn>, Result<RunResponse, String>) {
-    let mut c = match ready(cfg, existing) {
+    let (mut c, reconnected) = match ready(cfg, existing) {
         Ok(c) => c,
         Err(e) => return (None, Err(e)),
     };
@@ -429,6 +464,7 @@ pub fn run(
             results,
             database,
             in_transaction,
+            reconnected: reconnected && pinned,
         }),
     )
 }
@@ -441,7 +477,7 @@ pub fn export(
     writer: &mut Writer,
     on_start: &dyn Fn(u32),
 ) -> (Option<MyConn>, Result<u64, String>) {
-    let mut c = match ready(cfg, existing) {
+    let mut c = match ready(cfg, existing).map(|(c, _)| c) {
         Ok(c) => c,
         Err(e) => return (None, Err(e)),
     };
