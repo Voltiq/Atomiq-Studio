@@ -98,6 +98,22 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
   const [inserts, setInserts] = useState<Map<number, CellValue>[]>([]);
   const [committing, setCommitting] = useState(false);
   const generation = useRef(0);
+  const root = useRef<HTMLDivElement>(null);
+
+  // Ctrl+S commits whenever this table is the tab on screen, wherever the focus is
+  // (after staging from the value panel it is on nothing in particular).
+  const commitRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== "s") return;
+      const el = root.current;
+      if (!el || el.offsetParent === null || document.querySelector(".blanket")) return;
+      e.preventDefault();
+      commitRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // Following a foreign key into an open tab filters it again.
   const lastNonce = useRef(filter?.nonce);
@@ -346,6 +362,10 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
     }
   }
 
+  commitRef.current = () => {
+    if (pending.total > 0 && !committing) void commit();
+  };
+
   function reviewSql() {
     onOpenQuery(buildStatements().map((s) => `${s};`).join("\n"));
   }
@@ -535,12 +555,10 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
 
   return (
     <div
+      ref={root}
       className="data-view"
       onKeyDown={(e) => {
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-          e.preventDefault();
-          if (pending.total > 0 && !committing) void commit();
-        } else if (e.key === "F5") {
+        if (e.key === "F5") {
           e.preventDefault();
           void load({ offset, where: applied, sort });
         }

@@ -12,6 +12,12 @@ interface Props {
   sql: string;
 }
 
+/** Engines' costs are often below 1 (MariaDB) or in the thousands (Postgres). */
+function formatCost(cost: number): string {
+  if (cost >= 100) return formatCount(Math.round(cost));
+  return cost.toFixed(cost >= 10 ? 1 : 2);
+}
+
 function countWhere(n: PlanNode, test: (n: PlanNode) => boolean): number {
   return (test(n) ? 1 : 0) + n.children.reduce((s, c) => s + countWhere(c, test), 0);
 }
@@ -86,7 +92,7 @@ export function PlanView({ plan, raw, sql }: Props) {
                 {n.actualRows != null && n.rows != null && <span className="is-muted" title="Estimated rows">est. {formatCount(Math.round(n.rows * (n.loops ?? 1)))}</span>}
                 {n.loops != null && n.loops > 1 && <span className="is-muted">{formatCount(n.loops)} loops</span>}
                 {n.timeMs != null && <span title="Time including the steps below">{formatDuration(n.timeMs)}</span>}
-                {n.timeMs == null && n.cost != null && <span className="is-muted" title="Estimated cost, in the engine's own units">cost {formatCount(Math.round(n.cost))}</span>}
+                {n.timeMs == null && n.cost != null && <span className="is-muted" title="Estimated cost, in the engine's own units">cost {formatCost(n.cost)}</span>}
               </span>
             </div>
             {n.details.length > 0 && (

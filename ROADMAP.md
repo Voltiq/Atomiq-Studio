@@ -60,8 +60,8 @@ of it, or none of it.
 - [x] `vitest`: 14 tests for statement splitting and quoting
 
 ### Known gaps in v0.1
-- [ ] Not yet tried against live MariaDB / MySQL / PostgreSQL servers from this UI (the engine code is DB
-      Studio's and was used there; the browser preview only covers SQLite)
+- [x] Tried against a live MariaDB 13.0.2 (2026-11-06, see "Live MariaDB pass" under v0.3); MySQL and
+      PostgreSQL still only through DB Studio's engine code
 - [x] Binary and cut-off long text cells are read-only in the grid → editable in the value panel (v0.2)
 - [x] No big-cell editor yet → value panel (v0.2)
 - [x] Main bundle was 1.1 MB → 293 KB; the SQL editor (419 KB) and formatter (402 KB) load on demand (v0.2)
@@ -160,7 +160,7 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
       because its `root` isn't tied to `AzureAD\NicolasBehan`, exactly as MariaDB's own `mariadb.exe` client
       does with the same login
 - [ ] A successful Windows sign-in still needs an account tied to the Windows identity on the server
-- [ ] Live MariaDB / MySQL / PostgreSQL browsing still untested from this UI
+- [x] Live MariaDB browsing checked (2026-11-06); MySQL / PostgreSQL still untested from this UI
 
 ## v0.3 — Structure and server
 - [x] Visual table designer (2026-11-05), in a table's Structure section and as a "New table" tab (explorer
@@ -220,7 +220,8 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
     everyone may do; membership in roles and built-in roles like `pg_read_all_data`
   - every change is reviewed as SQL with passwords masked, then runs on its own connection; "SQL" shows the
     account as the server writes it
-  - **not tried in the app yet**: needs a MySQL / MariaDB / Postgres sign-in. Schema, table and sequence
+  - on MariaDB with an account that may not read `mysql.*`, the section explains why and shows the
+    account's own `SHOW GRANTS` (hash masked); editing accounts still **not tried live** (needs CREATE USER). Schema, table and sequence
     privileges on Postgres aren't in the editor yet (the logic for them is there)
 - [x] EXPLAIN / EXPLAIN ANALYZE viewer (2026-11-05): **Explain** (`Ctrl+Shift+E`) and **Analyze**
       (`Ctrl+Shift+Alt+E`, not on SQLite) in query tabs, for the statement at the cursor; the plan opens in a
@@ -232,8 +233,21 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
   - flags: the slowest (or most expensive) step, full table scans, and row estimates off by 10× or more
   - Analyze runs the statement; statements that change data are run in a transaction on a separate connection
     and rolled back (after a warning; MySQL can't roll back structure changes)
-  - checked on SQLite in the desktop app; the Postgres, MySQL and MariaDB readers are covered by unit tests with
-    real plan output, not yet by a live server
+  - checked on SQLite and live MariaDB 13 (Explain and Analyze on a join); the Postgres and MySQL readers are
+    covered by unit tests with real plan output
+
+### Live MariaDB pass (2026-11-06, local MariaDB 13.0.2, an account with all privileges on `testdb` only)
+- [x] `scripts/demo-shop.mariadb.sql`: the demo shop for MariaDB (enum, blob, JSON, date/datetime, foreign keys,
+      a view), 240 customers / 60 products / 1,200 orders / 2,400 items
+- [x] `cargo test` MariaDB round trip: `ATOMIQ_TEST_MYSQL_DB` uses an existing database instead of creating one
+- [x] Connect (encrypted), explorer with row estimates, grid types (unsigned, enum, blob, datetime), date
+      picker → stage → commit, designer (add column AFTER), filter chips, rows that point here
+- [x] Explain and Analyze; table duplicate / rename / optimize / empty / delete; server overview databases,
+      activity (own sessions without PROCESS), settings
+- [x] Fixed on the way: Ctrl+S didn't commit after editing in the value panel (focus had left the grid);
+      MariaDB 11+ plans showed no loops and costs rounded to 0 / 1; Users showed a bare "SELECT command
+      denied" for accounts without access to `mysql.*`
+- [ ] Not covered by this account: creating / dropping databases, user editing, killing other sessions
 
 ## v0.4 — Connections everywhere
 - [ ] SSH tunnels (password and key, with known-hosts checking)

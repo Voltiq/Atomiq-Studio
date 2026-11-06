@@ -1,7 +1,8 @@
 //! Integration tests against real servers.
 //!
 //! MariaDB/MySQL tests run when ATOMIQ_TEST_MYSQL is set to
-//! "user:password@host:port", e.g. `root:root@127.0.0.1:3306`.
+//! "user:password@host:port", e.g. `root:root@127.0.0.1:3306`. They create and drop a database
+//! of their own, or, with ATOMIQ_TEST_MYSQL_DB set, work in that existing database.
 //! PostgreSQL tests use ATOMIQ_TEST_PG the same way.
 //! SQLite tests always run.
 
@@ -65,19 +66,25 @@ fn mysql_roundtrip() {
     assert!(!hello.server_version.is_empty());
     let sid = hello.session_id.clone();
 
-    let setup = run(
-        &sid,
-        None,
-        &[
-            "DROP DATABASE IF EXISTS dbstudio_test",
-            "CREATE DATABASE dbstudio_test CHARACTER SET utf8mb4",
-        ],
-    );
+    // ATOMIQ_TEST_MYSQL_DB names an existing database to work in (for an account that can't create
+    // databases); only the tables t and t2 are made and dropped there. Otherwise a database of its own.
+    let existing = std::env::var("ATOMIQ_TEST_MYSQL_DB").ok();
+    let db = existing.clone().unwrap_or_else(|| "atomiq_test".to_string());
+    let db = db.as_str();
+    let setup = if existing.is_some() {
+        run(&sid, Some(db), &["DROP TABLE IF EXISTS t, t2"])
+    } else {
+        run(
+            &sid,
+            None,
+            &[&format!("DROP DATABASE IF EXISTS {db}"), &format!("CREATE DATABASE {db} CHARACTER SET utf8mb4")],
+        )
+    };
     assert!(setup.results.iter().all(|r| r.error.is_none()), "{:?}", setup.results);
 
     let r = run(
         &sid,
-        Some("dbstudio_test"),
+        Some(db),
         &[
             "CREATE TABLE t (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, name VARCHAR(50), price DECIMAL(10,2), data BLOB, flag BIT(1), made DATETIME, doc JSON)",
             "INSERT INTO t (name, price, data, flag, made, doc) VALUES ('Ärger ''quoted''', 12.50, X'00FF10', b'1', '2024-02-29 13:45:00', '{\"a\": 1}'), (NULL, NULL, NULL, NULL, NULL, NULL)",
@@ -108,17 +115,17 @@ fn mysql_roundtrip() {
     assert!(res[3].rows.is_empty());
     let err = res[4].error.as_ref().expect("syntax error");
     assert!(err.code.as_deref().unwrap_or("").starts_with("1064"), "{err:?}");
-    assert_eq!(r.database.as_deref(), Some("dbstudio_test"));
+    assert_eq!(r.database.as_deref(), Some(db));
 
     // Stop on the first error by default.
-    let stopped = run(&sid, Some("dbstudio_test"), &["SELECT 1", "SELECT nope FROM t", "SELECT 2"]);
+    let stopped = run(&sid, Some(db), &["SELECT 1", "SELECT nope FROM t", "SELECT 2"]);
     assert_eq!(stopped.results.len(), 2);
 
     // Truncation keeps counting.
     let many = block(db_run(
         sid.clone(),
         Target {
-            database: Some("dbstudio_test".into()),
+            database: Some(db.into()),
             pin: None,
         },
         vec!["SELECT seq FROM seq_1_to_2500".into()],
@@ -140,7 +147,7 @@ fn mysql_roundtrip() {
     let tx = block(db_run(
         sid.clone(),
         Target {
-            database: Some("dbstudio_test".into()),
+            database: Some(db.into()),
             pin: None,
         },
         vec![
@@ -155,19 +162,19 @@ fn mysql_roundtrip() {
     ))
     .unwrap();
     assert!(tx.results.last().unwrap().error.is_some());
-    let count = run(&sid, Some("dbstudio_test"), &["SELECT COUNT(*) FROM t"]);
+    let count = run(&sid, Some(db), &["SELECT COUNT(*) FROM t"]);
     assert_eq!(count.results[0].rows[0][0], serde_json::json!("2"));
 
     // Pinned connections keep session state.
     let pin = Target {
-        database: Some("dbstudio_test".into()),
+        database: Some(db.into()),
         pin: Some("tab-1".into()),
     };
     block(db_run(sid.clone(), pin.clone(), vec!["SET @x = 42".into()], None, None)).unwrap();
     let again = block(db_run(sid.clone(), pin.clone(), vec!["SELECT @x".into()], None, None)).unwrap();
     assert_eq!(again.results[0].rows[0][0], serde_json::json!("42"));
-    let switched = block(db_run(sid.clone(), pin.clone(), vec!["USE mysql".into()], None, None)).unwrap();
-    assert_eq!(switched.database.as_deref(), Some("mysql"));
+    let switched = block(db_run(sid.clone(), pin.clone(), vec!["USE information_schema".into()], None, None)).unwrap();
+    assert_eq!(switched.database.as_deref(), Some("information_schema"));
     block(db_release(sid.clone(), "tab-1".into())).unwrap();
 
     // Export to CSV and SQL.
@@ -175,7 +182,7 @@ fn mysql_roundtrip() {
     let summary = block(db_export(
         sid.clone(),
         Target {
-            database: Some("dbstudio_test".into()),
+            database: Some(db.into()),
             pin: None,
         },
         "SELECT id, name, price, data FROM t ORDER BY id".into(),
@@ -200,7 +207,7 @@ fn mysql_roundtrip() {
     block(db_export(
         sid.clone(),
         Target {
-            database: Some("dbstudio_test".into()),
+            database: Some(db.into()),
             pin: None,
         },
         "SELECT id, name, price, data FROM t ORDER BY id".into(),
@@ -225,7 +232,7 @@ fn mysql_roundtrip() {
     // The dump loads back in.
     let reload = run(
         &sid,
-        Some("dbstudio_test"),
+        Some(db),
         &["CREATE TABLE t2 LIKE t", &dump, "SELECT name FROM t2 WHERE id = 1"],
     );
     assert!(reload.results.iter().all(|r| r.error.is_none()), "{:?}", reload.results);
@@ -250,7 +257,11 @@ fn mysql_roundtrip() {
     // MariaDB answers a killed SLEEP with 1 (interrupted) rather than an error.
     assert!(out.results[0].error.is_some() || out.results[0].rows[0][0] == serde_json::json!("1"));
 
-    run(&sid, None, &["DROP DATABASE dbstudio_test"]);
+    if existing.is_some() {
+        run(&sid, Some(db), &["DROP TABLE IF EXISTS t, t2"]);
+    } else {
+        run(&sid, None, &[&format!("DROP DATABASE {db}")]);
+    }
     block(db_disconnect(sid)).unwrap();
 }
 

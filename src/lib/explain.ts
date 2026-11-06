@@ -194,7 +194,8 @@ function mysqlTable(t: Json): PlanNode {
     // MariaDB ANALYZE: r_rows per loop, r_total_time_ms in total.
     actualRows: t.r_rows != null ? (num(t.r_rows) ?? 0) * (num(t.r_loops) ?? 1) : null,
     timeMs: num(t.r_total_time_ms),
-    loops: num(t.r_loops),
+    // MariaDB 11+ also estimates how often the table is read ("loops"), e.g. once per joined row.
+    loops: num(t.r_loops ?? t.loops),
     fullScan: access === "ALL",
     children,
   });

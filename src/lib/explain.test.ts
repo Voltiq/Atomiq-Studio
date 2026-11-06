@@ -184,3 +184,24 @@ describe("SQLite", () => {
     expect(p.root.children[1].details).toEqual(["on c", "using INTEGER PRIMARY KEY (rowid=?)"]);
   });
 });
+
+describe("MariaDB 11 estimates", () => {
+  it("reads per-table loops so joined lookups show how often they run", () => {
+    const p = parseMysqlJson(
+      JSON.stringify({
+        query_block: {
+          select_id: 1,
+          cost: 1.21,
+          nested_loop: [
+            { table: { table_name: "o", access_type: "ALL", loops: 1, rows: 1200, cost: 0.21 } },
+            { table: { table_name: "c", access_type: "eq_ref", key: "PRIMARY", loops: 1200, rows: 1, cost: 1.0 } },
+          ],
+        },
+      }),
+    );
+    const [o, c] = p.root.children[0].children;
+    expect(o.loops).toBe(1);
+    expect(c.loops).toBe(1200);
+    expect(c.cost).toBe(1.0);
+  });
+});

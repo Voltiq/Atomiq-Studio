@@ -1579,3 +1579,27 @@
   text-decoration: line-through;
   color: var(--text-subtlest);
 }
+
+/* Users: the account can't read the user tables */
+.users-denied {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-150);
+  max-width: 760px;
+}
+.users-denied-heading {
+  margin: var(--space-100) 0 0;
+  font: 600 11px/1.4 var(--font-sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-subtle);
+}
+.users-denied-grants {
+  align-self: stretch;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-sunken, var(--surface));
+  white-space: pre-wrap;
+}

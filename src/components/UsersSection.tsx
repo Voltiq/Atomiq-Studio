@@ -37,6 +37,8 @@ export function UsersSection({ session }: { session: OpenSession }) {
   const api = d.family === "postgres" ? postgresAccountsFor() : mysqlAccountsFor(connection.engine);
   const [list, setList] = useState<AccountSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // When the account may not read the user tables: what it can see of itself.
+  const [ownGrants, setOwnGrants] = useState<string[] | null>(null);
   const [filter, setFilter] = useState("");
   const [selected, setSelected] = useState<Selection>(null);
   const [showSystem, setShowSystem] = useState(false);
@@ -44,11 +46,20 @@ export function UsersSection({ session }: { session: OpenSession }) {
 
   const load = useCallback(() => {
     setError(null);
+    setOwnGrants(null);
     api
       .list(client)
       .then((l) => setList(sortAccounts(l)))
-      .catch((e) => setError(errorText(e)));
-  }, [api, client]);
+      .catch((e) => {
+        const text = errorText(e);
+        setError(text);
+        if (d.family !== "postgres" && /denied/i.test(text))
+          client
+            .rows("SHOW GRANTS")
+            .then((rows) => setOwnGrants(rows.map((r) => Object.values(r)[0] ?? "").filter(Boolean)))
+            .catch(() => setOwnGrants(null));
+      });
+  }, [api, client, d.family]);
   useEffect(load, [load]);
 
   const shown = useMemo(() => {
@@ -101,6 +112,23 @@ export function UsersSection({ session }: { session: OpenSession }) {
     }
   }
 
+  if (error && !list && ownGrants)
+    return (
+      <div className="users-denied">
+        <div className="inline-error dz-warning" role="note">
+          <p className="inline-error-title">This account can't manage users</p>
+          <p className="inline-error-body">
+            Listing accounts needs read access to the <code>mysql</code> system database (or the CREATE USER privilege). Here is what{" "}
+            {connection.user ? <strong>{connection.user}</strong> : "this account"} itself is allowed to do.
+          </p>
+        </div>
+        <p className="users-denied-heading">Your grants</p>
+        <pre className="plan-raw users-denied-grants">{ownGrants.map((g) => `${g.replace(/(IDENTIFIED (?:BY PASSWORD|VIA \w+ USING)\s+)'[^']*'/gi, `$1'${MASK}'`)};`).join("\n")}</pre>
+        <Button spacing="compact" iconBefore={RefreshCw} onClick={load}>
+          Try again
+        </Button>
+      </div>
+    );
   if (error && !list)
     return (
       <div className="inline-error" role="alert">
