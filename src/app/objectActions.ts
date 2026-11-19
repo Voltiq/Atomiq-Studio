@@ -1,3 +1,5 @@
+import { save as saveDialog } from "@tauri-apps/plugin-dialog";
+import type { SchemaItem } from "../lib/dialects/types";
 import type { Services } from "./services";
 import { errorText } from "../lib/api";
 import { cellText, SqlFailure } from "../lib/client";
@@ -129,6 +131,28 @@ export async function dropObject(ctx: Ctx, ref: ObjectRef, type: ObjectType): Pr
   return true;
 }
 
+/** Deletes a function, procedure, trigger, sequence, type or event. */
+export async function dropSchemaItem(ctx: Ctx, database: string, schema: string | null, item: SchemaItem): Promise<boolean> {
+  const statements = ctx.session.dialect.dropSchemaItem?.(database, schema, item) ?? [];
+  if (!statements.length) return false;
+  const what = item.kind === "macro" ? "macro" : item.kind;
+  // Overloaded functions share a name; the arguments say which one.
+  const label = (item.kind === "function" || item.kind === "procedure") && item.detail != null ? `${item.name}(${item.detail})` : item.name;
+  const ok = await confirmByName(
+    ctx,
+    `Delete the ${what} ${label}?`,
+    item.name,
+    item.kind === "type" || item.kind === "sequence" || item.kind === "function"
+      ? `Anything that still uses it makes this fail. This can't be undone.`
+      : "This can't be undone.",
+    `Delete ${what}`,
+  );
+  if (!ok) return false;
+  if (!(await run(ctx, statements, database, `delete ${item.name}`))) return false;
+  ctx.services.toast({ appearance: "success", title: `Deleted ${item.name}` });
+  return true;
+}
+
 /** Runs a maintenance job and shows what the server said about it. */
 export async function runMaintenance(ctx: Ctx, ref: ObjectRef, job: Maintenance): Promise<void> {
   try {
@@ -152,8 +176,36 @@ export async function runMaintenance(ctx: Ctx, ref: ObjectRef, job: Maintenance)
 
 // ----- Databases and schemas -----
 
+/** DuckDB: a "database" is an attached file, new or existing. */
+async function attachDuckdbFile(ctx: Ctx): Promise<string | null> {
+  const path = await saveDialog({
+    title: "Attach a DuckDB file (pick an existing one, or name a new one)",
+    filters: [
+      { name: "DuckDB database", extensions: ["duckdb", "ddb", "db"] },
+      { name: "All files", extensions: ["*"] },
+    ],
+  });
+  if (!path) return null;
+  const stem = (path.split(/[\\/]/).pop() ?? "db").replace(/\.[^.]*$/, "");
+  const name = await ctx.services.prompt({
+    title: "Attach database file",
+    label: "Name in this connection",
+    initial: stem.replace(/[^A-Za-z0-9_]/g, "_"),
+    helper: path,
+    confirmLabel: "Attach",
+    validate: validName,
+  });
+  if (name === null) return null;
+  const n = name.trim();
+  const d = ctx.session.dialect;
+  if (!(await run(ctx, [`ATTACH ${d.literal(path)} AS ${d.quote(n)}`], homeDatabase(ctx.session), `attach ${n}`))) return null;
+  ctx.services.toast({ appearance: "success", title: `Attached ${n}`, description: "It stays attached until this connection closes." });
+  return n;
+}
+
 export async function createDatabase(ctx: Ctx): Promise<string | null> {
   const d = ctx.session.dialect;
+  if (d.family === "duckdb") return attachDuckdbFile(ctx);
   const name = await ctx.services.prompt({
     title: "New database",
     label: "Name",
@@ -169,6 +221,17 @@ export async function createDatabase(ctx: Ctx): Promise<string | null> {
 }
 
 export async function dropDatabase(ctx: Ctx, name: string): Promise<boolean> {
+  if (ctx.session.dialect.family === "duckdb") {
+    const yes = await ctx.services.confirm({
+      title: `Detach ${name}?`,
+      body: "It disappears from this connection. Its file stays on disk and can be attached again.",
+      confirmLabel: "Detach",
+    });
+    if (!yes) return false;
+    if (!(await run(ctx, ctx.session.dialect.dropDatabase(name, ""), homeDatabase(ctx.session, name), `detach ${name}`))) return false;
+    ctx.services.toast({ appearance: "success", title: `Detached ${name}` });
+    return true;
+  }
   const ok = await confirmByName(
     ctx,
     `Delete the database ${name}?`,

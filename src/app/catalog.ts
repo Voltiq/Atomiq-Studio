@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { errorText } from "../lib/api";
+import type { SchemaItem } from "../lib/dialects/types";
 import type { DatabaseInfo, ObjectRef, SchemaInfo, TableSummary } from "../lib/types";
 import type { OpenSession } from "../lib/workspace";
 import { compareNames } from "../lib/utils";
@@ -32,6 +33,8 @@ export interface Catalog {
   databases: Record<string, Load<DatabaseInfo[]>>;
   schemas: Record<string, Load<SchemaInfo[]>>;
   objects: Record<string, Load<TableSummary[]>>;
+  /** Functions, procedures, triggers, sequences and types, by the same key as `objects`. */
+  items: Record<string, Load<SchemaItem[]>>;
   loadDatabases: (connId: string) => Promise<void>;
   loadSchemas: (connId: string, db: string) => Promise<void>;
   loadObjects: (connId: string, db: string, schema: string | null) => Promise<void>;
@@ -48,6 +51,7 @@ export function useCatalog(sessions: Record<string, OpenSession>): Catalog {
   const [databases, setDatabases] = useState<Record<string, Load<DatabaseInfo[]>>>({});
   const [schemas, setSchemas] = useState<Record<string, Load<SchemaInfo[]>>>({});
   const [objects, setObjects] = useState<Record<string, Load<TableSummary[]>>>({});
+  const [items, setItems] = useState<Record<string, Load<SchemaItem[]>>>({});
   const sessionsRef = useRef(sessions);
   sessionsRef.current = sessions;
 
@@ -83,6 +87,14 @@ export function useCatalog(sessions: Record<string, OpenSession>): Catalog {
     if (!s) return;
     const key = objectsKey(connId, db, schema);
     setObjects((all) => ({ ...all, [key]: { status: "loading" } }));
+    // The other objects load alongside; failing to read them doesn't hide the tables.
+    if (s.dialect.listSchemaItems) {
+      setItems((all) => ({ ...all, [key]: { status: "loading" } }));
+      s.dialect
+        .listSchemaItems(s.client, db, schema)
+        .then((list) => setItems((all) => ({ ...all, [key]: { status: "ok", items: list } })))
+        .catch((e) => setItems((all) => ({ ...all, [key]: { status: "error", message: errorText(e) } })));
+    }
     try {
       // MySQL and Postgres estimate rows from their statistics; SQLite would have to count every table.
       const items = await s.dialect.listObjects(s.client, db, schema, s.dialect.family !== "sqlite");
@@ -99,6 +111,7 @@ export function useCatalog(sessions: Record<string, OpenSession>): Catalog {
     setDatabases(drop);
     setSchemas(drop);
     setObjects(drop);
+    setItems(drop);
   }, []);
 
   const allObjects = useMemo(() => {
@@ -113,5 +126,5 @@ export function useCatalog(sessions: Record<string, OpenSession>): Catalog {
     return out;
   }, [objects]);
 
-  return { databases, schemas, objects, loadDatabases, loadSchemas, loadObjects, forget, allObjects };
+  return { databases, schemas, objects, items, loadDatabases, loadSchemas, loadObjects, forget, allObjects };
 }

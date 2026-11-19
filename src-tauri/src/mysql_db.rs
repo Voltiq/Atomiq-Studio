@@ -337,7 +337,7 @@ fn execute(c: &mut MyConn, index: usize, sql: &str, opts: &RunOptions, out: &mut
         if columns.is_empty() {
             // Statements without rows carry their counts in the OK packet,
             // which has to be read before moving on.
-            entry.affected_rows = Some(set.affected_rows());
+            entry.affected_rows = Some(set.affected_rows()).filter(|_| changes_rows(sql));
             entry.last_insert_id = set.last_insert_id().filter(|id| *id > 0);
             entry.warnings = set.warnings() as u32;
             let info = set.info_str();
@@ -381,7 +381,7 @@ fn execute(c: &mut MyConn, index: usize, sql: &str, opts: &RunOptions, out: &mut
     if !produced {
         out.push(StatementResult {
             index,
-            affected_rows: Some(result.affected_rows()),
+            affected_rows: Some(result.affected_rows()).filter(|_| changes_rows(sql)),
             duration_ms: elapsed_ms(started),
             ..Default::default()
         });

@@ -333,7 +333,7 @@ function Workspace() {
     setActiveId(tab.id);
   }
 
-  function newQuery(connId?: string | null, database?: string | null, sql = "", file?: { path: string }) {
+  function newQuery(connId?: string | null, database?: string | null, sql = "", file?: { path: string }, title?: string) {
     const id = connId ?? currentConnId;
     if (!id || !sessions[id]) {
       services.toast({ appearance: "info", title: "Connect to a database first" });
@@ -344,7 +344,7 @@ function Workspace() {
       id: newId(),
       kind: "query",
       connId: id,
-      title: file ? fileName(file.path) : `Query ${queryCounter.current++}`,
+      title: file ? fileName(file.path) : (title ?? `Query ${queryCounter.current++}`),
       sql,
       database: database !== undefined ? database : s.dialect.hasDatabases ? s.info.database : null,
       ...(file ? { path: file.path, savedSql: sql } : {}),
@@ -592,7 +592,7 @@ function Workspace() {
               }
               onDeleteConnection={(c) => void deleteConnection(c)}
               onOpenObject={openObject}
-              onNewQuery={(connId, database, sql) => newQuery(connId, database, sql)}
+              onNewQuery={(connId, database, sql, title) => newQuery(connId, database, sql, undefined, title)}
               onNewTable={newTable}
               onServerOverview={openServer}
               onRenamed={(connId, from, to) =>

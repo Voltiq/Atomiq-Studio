@@ -4,8 +4,11 @@
 -- columns, an enum, jsonb, arrays, bytea, comments and a materialized view.
 
 DROP SCHEMA IF EXISTS sales CASCADE;
-DROP TABLE IF EXISTS customers, products CASCADE;
-DROP TYPE IF EXISTS plan_kind;
+DROP TABLE IF EXISTS customers, products, audit_log CASCADE;
+DROP TYPE IF EXISTS plan_kind, money_range;
+DROP DOMAIN IF EXISTS email_address;
+DROP SEQUENCE IF EXISTS invoice_number;
+DROP FUNCTION IF EXISTS order_count(integer), order_count(integer, timestamptz);
 
 CREATE TYPE plan_kind AS ENUM ('free', 'pro', 'team');
 
@@ -108,5 +111,33 @@ CREATE VIEW sales.revenue_by_country AS
 CREATE MATERIALIZED VIEW sales.monthly_revenue AS
   SELECT date_trunc('month', placed_at) AS month, count(*) AS orders, sum(total) AS revenue
   FROM sales.orders GROUP BY 1 ORDER BY 1;
+
+-- Functions, a procedure, a trigger, a sequence and types, for the explorer's other groups.
+CREATE DOMAIN email_address AS varchar(190) CHECK (VALUE LIKE '%@%');
+CREATE TYPE money_range AS (low numeric(10,2), high numeric(10,2));
+CREATE SEQUENCE invoice_number START 10000 INCREMENT 1;
+
+CREATE FUNCTION order_count(customer integer) RETURNS bigint
+  LANGUAGE sql STABLE AS $$ SELECT count(*) FROM sales.orders WHERE customer_id = customer $$;
+
+CREATE FUNCTION order_count(customer integer, since timestamptz) RETURNS bigint
+  LANGUAGE sql STABLE AS $$ SELECT count(*) FROM sales.orders WHERE customer_id = customer AND placed_at >= since $$;
+
+CREATE PROCEDURE sales.mark_shipped(order_id bigint)
+  LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE sales.orders SET status = 'shipped' WHERE id = order_id;
+END $$;
+
+CREATE FUNCTION sales.log_status_change() RETURNS trigger
+  LANGUAGE plpgsql AS $$
+BEGIN
+  INSERT INTO public.audit_log (what, details)
+  VALUES ('order status', jsonb_build_object('order', NEW.id, 'from', OLD.status, 'to', NEW.status));
+  RETURN NEW;
+END $$;
+
+CREATE TRIGGER orders_status_audit AFTER UPDATE OF status ON sales.orders
+  FOR EACH ROW WHEN (OLD.status IS DISTINCT FROM NEW.status) EXECUTE FUNCTION sales.log_status_change();
 
 ANALYZE;

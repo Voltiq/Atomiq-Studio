@@ -149,7 +149,7 @@ fn execute(c: &LiteConn, index: usize, sql: &str, opts: &RunOptions, out: &mut V
         let dml = matches!(first.as_str(), "INSERT" | "UPDATE" | "DELETE" | "REPLACE" | "WITH");
         out.push(StatementResult {
             index,
-            affected_rows: Some(changed),
+            affected_rows: dml.then_some(changed),
             last_insert_id: (dml && first != "DELETE" && first != "UPDATE")
                 .then(|| c.conn.last_insert_rowid())
                 .and_then(|id| u64::try_from(id).ok())

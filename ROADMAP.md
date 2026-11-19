@@ -123,7 +123,7 @@ of it, or none of it.
   import, inviting a double import
 
 ### Still to do
-- [ ] Explorer: routines, sequences, triggers and enums (moved to v0.3 with the other structure work)
+- [x] Explorer: routines, sequences, triggers and enums (done in v0.4, 2026-11-19)
 - [x] Export from the desktop app hasn't been tried yet → tested, see below
 
 ### Desktop test pass (2026-11-05, `npm run tauri dev`, Windows 11)
@@ -205,7 +205,7 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
 - [x] Maintenance actions in the table menu, per engine (MySQL optimize / analyze / check / repair; Postgres
       vacuum / vacuum full / analyze / reindex; SQLite analyze / reindex / vacuum / integrity check); the toast
       shows what the server answered
-- [ ] Explorer: routines, sequences, triggers and enums (from v0.2)
+- [x] Explorer: routines, sequences, triggers and enums (from v0.2; done 2026-11-19, see v0.4)
 - [x] Server overview (2026-11-05), a "Server" tab from the connection menu or the palette, restored on start:
   - header: version, uptime, session count (MySQL / Postgres), file size (SQLite), encryption, read-only
   - Databases: size with a share bar, tables (MySQL), owner (Postgres), character set and collation, total,
@@ -368,8 +368,25 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
 - [ ] SQL Server: column-level permissions are shown but not edited; named instances need their port (SQL Browser isn't asked);
       read-only can't be enforced (no read-only session), so the app only stops its own edits; client
       certificates don't apply; `IF … ELSE` without `BEGIN … END` and without variables is split at its `;`
-- [ ] DuckDB: "New database" attaches an in-memory database and "Delete database" detaches (the wording still
-      says create / delete); no SSH or remote (MotherDuck) connections; the first build compiles DuckDB (~10 min)
+- [ ] DuckDB: no SSH or remote (MotherDuck) connections; the first build compiles DuckDB (~10 min)
+
+### Explorer: functions, procedures, triggers, sequences, types, events (2026-11-19)
+- [x] Under each schema (or MySQL database), after Tables and Views, a group per kind the engine has:
+      Functions, Procedures, Macros (DuckDB), Triggers, Events (MySQL), Sequences, Types; arguments, the table a
+      trigger is on, or the kind of type show after the name. MariaDB sequences moved out of Tables
+- [x] Clicking one opens its definition in a query tab named after it, ready to change and run: Postgres
+      `CREATE OR REPLACE` (pg_get_functiondef), SQL Server `CREATE OR ALTER`, MySQL / MariaDB and SQLite
+      `DROP … IF EXISTS` + `SHOW CREATE` / the stored SQL, DuckDB `CREATE OR REPLACE MACRO`; sequences and types
+      are rebuilt from the catalog (DuckDB enums from `enum_range`)
+- [x] Right-click: open definition, copy name, delete (overloaded functions by their signature)
+- [x] Checked live on PostgreSQL 18, SQL Server 2025, MariaDB 13, SQLite and DuckDB 2.0, including running
+      definitions again and deleting one Postgres overload; `schemaItems.test.ts`
+- [x] DuckDB's database menu: **Attach database file…** (pick a new or existing file, name it) and
+      **Detach database…** (the file stays on disk), instead of an in-memory "New database"
+- [x] Statements that change no rows (CREATE, ALTER, SET…) no longer report "0 rows affected" (Postgres, MySQL,
+      SQLite; SQL Server already didn't)
+- [x] `scripts/demo-shop.postgres.sql` loads twice in a row, and has functions, a procedure, a trigger, a
+      sequence, a domain and a composite type; the SQL Server demo (`mssql_demo`) gets the same kinds
 
 ## v0.5 — Insight
 - [ ] ER diagram of a schema (auto-layout, export as SVG/PNG)

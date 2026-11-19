@@ -396,26 +396,6 @@ fn columns_of(meta: &[tiberius::Column]) -> Vec<ColumnMeta> {
 // Running
 // ---------------------------------------------------------------------------
 
-fn first_word(sql: &str) -> String {
-    let mut rest = sql.trim_start();
-    // Skip leading comments.
-    loop {
-        if let Some(r) = rest.strip_prefix("--") {
-            rest = r.split_once('\n').map_or("", |(_, b)| b).trim_start();
-        } else if let Some(r) = rest.strip_prefix("/*") {
-            rest = r.split_once("*/").map_or("", |(_, b)| b).trim_start();
-        } else {
-            break;
-        }
-    }
-    rest.chars().take_while(|c| c.is_ascii_alphabetic()).collect::<String>().to_ascii_uppercase()
-}
-
-/// Statements whose changed-row count is worth showing.
-fn counts_rows(sql: &str) -> bool {
-    matches!(first_word(sql).as_str(), "INSERT" | "UPDATE" | "DELETE" | "MERGE" | "WITH")
-}
-
 async fn execute(c: &mut MsConn, index: usize, sql: &str, opts: &RunOptions, out: &mut Vec<StatementResult>) -> bool {
     let started = Instant::now();
     let mut stream = match c.client.simple_query(sql).await {
@@ -464,7 +444,7 @@ async fn execute(c: &mut MsConn, index: usize, sql: &str, opts: &RunOptions, out
     drop(stream);
     let ok = error.is_none();
     entry.error = error;
-    if ok && !entry.has_rows && counts_rows(sql) {
+    if ok && !entry.has_rows && changes_rows(sql) {
         if let Ok(row) = first_row(&mut c.client, "SELECT CAST(@@ROWCOUNT AS bigint)").await {
             entry.affected_rows = row.first().cloned().flatten().and_then(|n| n.parse().ok());
         }

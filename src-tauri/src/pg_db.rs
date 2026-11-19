@@ -295,7 +295,7 @@ async fn execute(c: &PgConn, index: usize, sql: &str, opts: &RunOptions, out: &m
                 }
             }
             Ok(SimpleQueryMessage::CommandComplete(n)) => {
-                if !entry.has_rows {
+                if !entry.has_rows && changes_rows(sql) {
                     entry.affected_rows = Some(n);
                 }
             }

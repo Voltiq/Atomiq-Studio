@@ -238,7 +238,7 @@ export function mysqlDialect(engine: "mariadb" | "mysql"): Dialect {
         ? ", TABLE_ROWS AS row_count, DATA_LENGTH AS data_bytes, INDEX_LENGTH AS index_bytes, ENGINE AS engine, TABLE_COLLATION AS collation, TABLE_COMMENT AS comment, COALESCE(UPDATE_TIME, CREATE_TIME) AS updated"
         : "";
       const rows = await r.rows(
-        `SELECT TABLE_NAME AS name, TABLE_TYPE AS type${stats} FROM information_schema.TABLES WHERE TABLE_SCHEMA = ${lit(database)} ORDER BY TABLE_NAME`,
+        `SELECT TABLE_NAME AS name, TABLE_TYPE AS type${stats} FROM information_schema.TABLES WHERE TABLE_SCHEMA = ${lit(database)} AND TABLE_TYPE <> 'SEQUENCE' ORDER BY TABLE_NAME`,
       );
       return rows.map((row): TableSummary => {
         const view = /view/i.test(row.type ?? "");

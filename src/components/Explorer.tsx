@@ -30,15 +30,24 @@ import {
   X,
   CopyPlus,
   FileInput,
+  SquareFunction,
+  Workflow,
+  Zap,
+  ListOrdered,
+  Shapes,
+  CalendarClock,
+  Braces,
 } from "lucide-react";
 import { IconButton } from "./ui/Button";
 import { Spinner } from "./ui/Feedback";
 import { EngineMark } from "./EngineMark";
 import { useServices } from "../app/services";
+import { errorText } from "../lib/api";
 import { objectsKey, schemasKey, SEP, type Catalog, type Load } from "../app/catalog";
 import * as actions from "../app/objectActions";
 import type { MenuItem } from "./ui/Menu";
 import type { Connection, ObjectRef, ObjectType } from "../lib/types";
+import { SCHEMA_ITEM_GROUPS, type SchemaItem, type SchemaItemKind } from "../lib/dialects/types";
 import { connectionLabel, SQLITE_MAIN, type OpenSession, type TableSection } from "../lib/workspace";
 import { formatBytes, formatCompact, formatCount } from "../lib/format";
 import { loadCollapsedGroups, loadTree, saveCollapsedGroups, saveTree } from "../lib/storage";
@@ -61,7 +70,7 @@ interface Props {
   onSetGroup: (c: Connection, group: string) => void;
   onDeleteConnection: (c: Connection) => void;
   onOpenObject: (connId: string, ref: ObjectRef, type: ObjectType, section: TableSection) => void;
-  onNewQuery: (connId: string, database: string | null, sql?: string) => void;
+  onNewQuery: (connId: string, database: string | null, sql?: string, title?: string) => void;
   onNewTable: (connId: string, database: string, schema: string | null) => void;
   onServerOverview: (connId: string) => void;
   /** A table or view was renamed here, so open tabs can follow it. */
@@ -85,6 +94,16 @@ interface Row {
   onOpen?: () => void;
   onMenu?: (e: React.MouseEvent) => void;
 }
+
+const ITEM_ICONS: Record<SchemaItemKind, ReactNode> = {
+  function: <SquareFunction size={14} aria-hidden="true" />,
+  procedure: <Workflow size={14} aria-hidden="true" />,
+  macro: <Braces size={14} aria-hidden="true" />,
+  trigger: <Zap size={14} aria-hidden="true" />,
+  event: <CalendarClock size={14} aria-hidden="true" />,
+  sequence: <ListOrdered size={14} aria-hidden="true" />,
+  type: <Shapes size={14} aria-hidden="true" />,
+};
 
 /** Key of the object row, shared with the tab strip to highlight the open table. */
 export function objectKey(connId: string, ref: ObjectRef): string {
@@ -111,7 +130,7 @@ export function Explorer(props: Props) {
   const listRef = useRef<HTMLDivElement>(null);
   const filterRef = useRef<HTMLInputElement>(null);
 
-  const { databases, schemas, objects, loadDatabases, loadSchemas, loadObjects } = props.catalog;
+  const { databases, schemas, objects, items: schemaItems, loadDatabases, loadSchemas, loadObjects } = props.catalog;
 
 
   // What was expanded last time, kept for connections that aren't open right now.
@@ -271,6 +290,46 @@ export function Explorer(props: Props) {
     return items;
   }
 
+  /** Opens a function, procedure, trigger… as SQL in a query tab, ready to change and run again. */
+  async function openSchemaItem(connId: string, db: string, schema: string | null, item: SchemaItem) {
+    const s = sessions[connId];
+    if (!s?.dialect.schemaItemDdl) return;
+    try {
+      const sql = await s.dialect.schemaItemDdl(s.client, db, schema, item);
+      live.current.onNewQuery(connId, s.dialect.hasDatabases ? db : null, sql, item.name);
+    } catch (e) {
+      services.toast({ appearance: "error", title: `Couldn't read ${item.name}`, description: errorText(e) });
+    }
+  }
+
+  function schemaItemMenu(e: React.MouseEvent, connId: string, db: string, schema: string | null, item: SchemaItem) {
+    e.preventDefault();
+    const s = sessions[connId];
+    if (!s) return;
+    const reload = () => void loadObjects(connId, db, schema);
+    services.openMenu({
+      x: e.clientX,
+      y: e.clientY,
+      items: [
+        { label: "Open definition", icon: Code2, onSelect: () => void openSchemaItem(connId, db, schema, item) },
+        { label: "Copy name", icon: Copy, onSelect: () => void navigator.clipboard.writeText(item.name) },
+        ...(s.connection.readOnly || !s.dialect.dropSchemaItem
+          ? []
+          : ([
+              { type: "separator" },
+              {
+                label: `Delete ${item.kind}…`,
+                icon: Trash2,
+                danger: true,
+                onSelect: async () => {
+                  if (await actions.dropSchemaItem({ session: s, services }, db, schema, item)) reload();
+                },
+              },
+            ] as MenuItem[])),
+      ],
+    });
+  }
+
   function connectionMenu(e: React.MouseEvent, c: Connection) {
     e.preventDefault();
     const open = !!sessions[c.id];
@@ -303,7 +362,7 @@ export function Explorer(props: Props) {
         ...(open && sessions[c.id]?.dialect.hasDatabases && !c.readOnly
           ? ([
               {
-                label: "New database…",
+                label: sessions[c.id]?.dialect.family === "duckdb" ? "Attach database file…" : "New database…",
                 icon: DatabaseZap,
                 onSelect: async () => {
                   const s = sessions[c.id];
@@ -419,6 +478,48 @@ export function Explorer(props: Props) {
           });
         }
       }
+      pushSchemaItems(connId, db, schema, depth);
+    };
+
+    /** Functions, procedures, triggers, sequences, types, events: a group each, when there are any. */
+    const pushSchemaItems = (connId: string, db: string, schema: string | null, depth: number) => {
+      const load = schemaItems[objectsKey(connId, db, schema)];
+      if (load?.status !== "ok") return;
+      for (const group of SCHEMA_ITEM_GROUPS) {
+        const list = load.items.filter((x) => x.kind === group.kind && (!needle || x.name.toLowerCase().includes(needle)));
+        if (list.length === 0) continue;
+        const gKey = ["g", connId, db, schema ?? "", group.kind].join(SEP);
+        const open = expanded.has(gKey) || !!needle;
+        out.push({
+          key: gKey,
+          depth,
+          label: group.label,
+          icon: <FolderTree size={14} aria-hidden="true" />,
+          meta: <span className="tree-count">{list.length}</span>,
+          expandable: true,
+          expanded: open,
+          muted: true,
+          onToggle: () => toggle(gKey),
+        });
+        if (!open) continue;
+        for (const item of list) {
+          out.push({
+            key: ["i", connId, db, schema ?? "", item.kind, item.id].join(SEP),
+            depth: depth + 1,
+            label: item.name,
+            icon: ITEM_ICONS[item.kind],
+            meta: item.detail ? (
+              <span className="tree-detail" data-tooltip={item.detail}>
+                {item.detail}
+              </span>
+            ) : undefined,
+            expandable: false,
+            expanded: false,
+            onOpen: () => void openSchemaItem(connId, db, schema, item),
+            onMenu: (e) => schemaItemMenu(e, connId, db, schema, item),
+          });
+        }
+      }
     };
 
     // Groups first, alphabetically, then connections without one. A group folds away unless
@@ -527,14 +628,14 @@ export function Explorer(props: Props) {
                           ]
                         : []),
                       {
-                        label: "New database…",
+                        label: sessions[c.id]?.dialect.family === "duckdb" ? "Attach database file…" : "New database…",
                         icon: DatabaseZap,
                         onSelect: async () => {
                           if (await actions.createDatabase({ session: s, services })) void loadDatabases(c.id);
                         },
                       },
                       {
-                        label: "Delete database…",
+                        label: s.dialect.family === "duckdb" ? "Detach database…" : "Delete database…",
                         icon: Trash2,
                         danger: true,
                         disabled: db.isSystem,
@@ -605,7 +706,7 @@ export function Explorer(props: Props) {
     return out;
     // Menus and handlers read the latest props; rows only need to follow the data.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connections, sessions, connecting, expanded, databases, schemas, objects, needle, showSystemObjects, collapsedGroups]);
+  }, [connections, sessions, connecting, expanded, databases, schemas, objects, schemaItems, needle, showSystemObjects, collapsedGroups]);
 
   const focusIndex = Math.min(focus, Math.max(0, rows.length - 1));
 

@@ -157,6 +157,35 @@ export interface TypeGroup {
 
 export type Runner = DbClient;
 
+// ---------------------------------------------------------------------------
+// Functions, procedures, sequences, triggers, types and events
+// ---------------------------------------------------------------------------
+
+export type SchemaItemKind = "function" | "procedure" | "trigger" | "sequence" | "type" | "event" | "macro";
+
+/** Something in a schema (or MySQL database) besides tables and views. */
+export interface SchemaItem {
+  kind: SchemaItemKind;
+  name: string;
+  /** Unique among items of its kind here: a signature for overloaded functions, the table for a trigger. */
+  id: string;
+  /** Shown after the name: arguments, "on orders", "enum"… */
+  detail: string | null;
+  /** The table a trigger belongs to. */
+  table?: string | null;
+}
+
+/** The order and names of the explorer's groups. */
+export const SCHEMA_ITEM_GROUPS: { kind: SchemaItemKind; label: string }[] = [
+  { kind: "function", label: "Functions" },
+  { kind: "procedure", label: "Procedures" },
+  { kind: "macro", label: "Macros" },
+  { kind: "trigger", label: "Triggers" },
+  { kind: "event", label: "Events" },
+  { kind: "sequence", label: "Sequences" },
+  { kind: "type", label: "Types" },
+];
+
 export interface Dialect {
   engine: Engine;
   family: Family;
@@ -203,6 +232,14 @@ export interface Dialect {
   listObjects(r: Runner, database: string, schema: string | null, withStats?: boolean): Promise<TableSummary[]>;
   describe(r: Runner, ref: ObjectRef, type: ObjectType): Promise<TableDetails>;
   ddl(r: Runner, ref: ObjectRef, type: ObjectType): Promise<string>;
+  /** Functions, procedures, triggers, sequences, types and events in a schema (or MySQL database). */
+  listSchemaItems?(r: Runner, database: string, schema: string | null): Promise<SchemaItem[]>;
+  /**
+   * The statement that creates it. Functions, procedures, triggers and events are written to replace
+   * the old one when run again; sequences and types aren't, as most engines can't replace them.
+   */
+  schemaItemDdl?(r: Runner, database: string, schema: string | null, item: SchemaItem): Promise<string>;
+  dropSchemaItem?(database: string, schema: string | null, item: SchemaItem): string[];
   /** Tables and their columns, for autocomplete. */
   completion(r: Runner, database: string): Promise<Record<string, string[]>>;
   charsets?(r: Runner): Promise<{ charset: string; collations: string[]; defaultCollation: string }[]>;

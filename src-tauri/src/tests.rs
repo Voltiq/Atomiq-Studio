@@ -360,7 +360,8 @@ fn sqlite_roundtrip() {
     );
     let res = &r.results;
     assert_eq!(res.len(), 5, "{res:?}");
-    assert_eq!(res[0].affected_rows, Some(0));
+    // CREATE changes no rows, so it reports no count rather than "0 rows affected".
+    assert_eq!(res[0].affected_rows, None);
     assert_eq!(res[1].affected_rows, Some(2));
     assert_eq!(res[1].last_insert_id, Some(2));
     assert_eq!(res[2].rows[0][1], serde_json::json!("a'b"));
@@ -971,6 +972,12 @@ fn mssql_demo() {
         "INSERT INTO dbo.audit_log (what, flag) VALUES (N'Demo created', 1), (NULL, NULL)",
         "CREATE VIEW sales.big_orders AS SELECT o.id, c.name, o.total FROM sales.orders o JOIN dbo.customers c ON c.id = o.customer_id WHERE o.total > 400",
         "CREATE PROCEDURE dbo.top_customers @n int = 5 AS BEGIN SET NOCOUNT ON; SELECT TOP (@n) c.name, SUM(o.total) AS spent FROM dbo.customers c JOIN sales.orders o ON o.customer_id = c.id GROUP BY c.name ORDER BY spent DESC; END",
+        "CREATE FUNCTION dbo.order_count (@customer int) RETURNS int AS BEGIN RETURN (SELECT COUNT(*) FROM sales.orders WHERE customer_id = @customer); END",
+        "CREATE FUNCTION sales.orders_of (@customer int) RETURNS TABLE AS RETURN (SELECT id, total, status FROM sales.orders WHERE customer_id = @customer)",
+        "CREATE TRIGGER sales.orders_status_audit ON sales.orders AFTER UPDATE AS BEGIN SET NOCOUNT ON; IF UPDATE(status) INSERT INTO dbo.audit_log (what) SELECT CONCAT(N'order ', i.id, N' is now ', i.status) FROM inserted i; END",
+        "CREATE SEQUENCE dbo.invoice_number AS bigint START WITH 10000 INCREMENT BY 1",
+        "CREATE TYPE dbo.email_address FROM varchar(190) NOT NULL",
+        "CREATE TYPE dbo.order_lines AS TABLE (product nvarchar(50) NOT NULL, quantity int NOT NULL, price decimal(10,2) NULL)",
     ]);
     for x in &r.results {
         assert!(x.error.is_none(), "statement {}: {:?}", x.index, x.error);

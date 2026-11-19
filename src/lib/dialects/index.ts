@@ -3,6 +3,7 @@ import { duckdbDialect } from "./duckdb";
 import { mssqlDialect } from "./mssql";
 import { mysqlDialect } from "./mysql";
 import { postgresDialect } from "./postgres";
+import { schemaItemsFor } from "./schemaItems";
 import { sqliteDialect } from "./sqlite";
 import type { Dialect } from "./types";
 
@@ -21,6 +22,7 @@ export function dialectFor(engine: Engine): Dialect {
             : engine === "mssql"
               ? mssqlDialect()
               : mysqlDialect(engine);
+    Object.assign(d, schemaItemsFor(d.family));
     cache.set(engine, d);
   }
   return d;
