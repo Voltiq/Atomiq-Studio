@@ -10,6 +10,7 @@ import {
   Sun,
   Table2,
   Server as ServerIcon,
+  Network,
   TableProperties as TablePlus,
   X,
 } from "lucide-react";
@@ -134,7 +135,9 @@ export function TabStrip({
               ? TablePlus
               : tab.kind === "server"
                 ? ServerIcon
-                : tab.objectType === "view"
+                : tab.kind === "diagram"
+                  ? Network
+                  : tab.objectType === "view"
                   ? Eye
                   : Table2;
         const active = tab.id === activeId;

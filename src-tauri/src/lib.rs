@@ -62,6 +62,7 @@ pub fn run() {
             secrets::secret_delete,
             files::read_text_file,
             files::write_text_file,
+            files::write_binary_file,
             files::file_info,
             winauth::windows_user,
             conn_import::import_source,

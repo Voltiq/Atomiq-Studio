@@ -37,6 +37,7 @@ import {
   Shapes,
   CalendarClock,
   Braces,
+  Network,
 } from "lucide-react";
 import { IconButton } from "./ui/Button";
 import { Spinner } from "./ui/Feedback";
@@ -73,6 +74,7 @@ interface Props {
   onNewQuery: (connId: string, database: string | null, sql?: string, title?: string) => void;
   onNewTable: (connId: string, database: string, schema: string | null) => void;
   onServerOverview: (connId: string) => void;
+  onDiagram: (connId: string, database: string, schema: string | null) => void;
   /** A table or view was renamed here, so open tabs can follow it. */
   onRenamed: (connId: string, from: ObjectRef, to: ObjectRef) => void;
   /** Something was deleted; tabs on anything inside `scope` should close. */
@@ -348,6 +350,9 @@ export function Explorer(props: Props) {
           onSelect: () => live.current.onNewQuery(c.id, null),
         },
         { label: "Server overview", icon: ServerIcon, disabled: !open, onSelect: () => live.current.onServerOverview(c.id) },
+        ...(open && !sessions[c.id]?.dialect.hasDatabases
+          ? ([{ label: "ER diagram", icon: Network, onSelect: () => live.current.onDiagram(c.id, SQLITE_MAIN, null) }] as MenuItem[])
+          : []),
         {
           label: "Refresh",
           icon: RefreshCw,
@@ -605,7 +610,10 @@ export function Explorer(props: Props) {
                 { label: "New query here", icon: SquareTerminal, onSelect: () => live.current.onNewQuery(c.id, db.name) },
                 ...(s.dialect.hasSchemas
                   ? []
-                  : [{ label: "New table…", icon: TablePlus, onSelect: () => live.current.onNewTable(c.id, db.name, null) }]),
+                  : [
+                      { label: "New table…", icon: TablePlus, onSelect: () => live.current.onNewTable(c.id, db.name, null) },
+                      { label: "ER diagram", icon: Network, onSelect: () => live.current.onDiagram(c.id, db.name, null) },
+                    ]),
                 {
                   label: "Refresh",
                   icon: RefreshCw,
@@ -681,6 +689,7 @@ export function Explorer(props: Props) {
                 y: e.clientY,
                 items: [
                   { label: "New table…", icon: TablePlus, disabled: c.readOnly, onSelect: () => live.current.onNewTable(c.id, db.name, sc.name) },
+                  { label: "ER diagram", icon: Network, onSelect: () => live.current.onDiagram(c.id, db.name, sc.name) },
                   { label: "Refresh", icon: RefreshCw, onSelect: () => void loadObjects(c.id, db.name, sc.name) },
                   { label: "Copy name", icon: Copy, onSelect: () => void navigator.clipboard.writeText(sc.name) },
                   { type: "separator" },

@@ -51,3 +51,9 @@ pub fn file_info(path: String) -> FileInfo {
         Err(_) => FileInfo { exists: false, size: 0 },
     }
 }
+
+/// Writes bytes, e.g. a PNG export.
+#[tauri::command]
+pub async fn write_binary_file(path: String, contents: Vec<u8>) -> Result<(), String> {
+    off_thread(move || std::fs::write(&path, contents).map_err(|e| format!("Couldn't write {path}: {e}"))).await?
+}

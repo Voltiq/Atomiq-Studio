@@ -389,7 +389,19 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
       sequence, a domain and a composite type; the SQL Server demo (`mssql_demo`) gets the same kinds
 
 ## v0.5 — Insight
-- [ ] ER diagram of a schema (auto-layout, export as SVG/PNG)
+- [x] ER diagram of a schema (2026-11-19): **ER diagram** in a schema's menu (a database's on MySQL, the
+      connection's on SQLite) or the command palette opens a Diagram tab
+  - every table with its columns (PK / FK marked, required columns brighter, types on the right), relations as
+    lines from the foreign key column to the referenced one: a crow's foot on the many side, a bar on the one
+    side, dashed when the foreign key may be NULL; tables in another schema appear as dashed placeholders
+  - auto-layout in columns, referenced tables left of the tables that use them and pulled next to them,
+    ordered to keep lines short; unrelated tables in a grid below; written for this app (no library)
+  - drag tables (kept per diagram), drag the background to pan, scroll to zoom, fit, lay out again; hover or
+    click a table to highlight its relations; double-click opens it; "Keys only" hides the other columns
+  - export as SVG (colours written out, so it stands alone) or PNG at twice the size; reads up to 250 tables,
+    six at a time, with progress
+  - `erd.test.ts`; checked in the desktop app on SQLite, PostgreSQL (two schemas) and SQL Server, including
+    both exports
 - [ ] Charts from query results (bar, line, scatter) in the Graphiq dataviz palette
 - [ ] Schema diff between two databases with a migration script
 - [ ] Data compare between two tables

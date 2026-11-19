@@ -28,6 +28,7 @@ with a porcelain light twin, one violet accent, Geist and Geist Mono, and depth 
 - SSH tunnels (password or key, checked against `known_hosts`), CA and client certificates, connection groups,
   and automatic reconnects after network drops
 - Import connections from DBeaver, HeidiSQL and pgpass, with their folders, tunnels and saved passwords
+- ER diagrams of a schema with auto-layout, draggable tables and SVG / PNG export
 - Explorer tree of databases, schemas, tables and views, plus functions, procedures, triggers, sequences,
   types and events (definitions open as runnable SQL), with filter and keyboard control
 - Virtualised data grid with sorting, `WHERE` filters, paging, resizable columns and copy as TSV

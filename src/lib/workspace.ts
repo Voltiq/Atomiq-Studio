@@ -49,6 +49,13 @@ export type Tab =
       kind: "server";
       connId: string;
       section: ServerSection;
+    }
+  | {
+      id: string;
+      kind: "diagram";
+      connId: string;
+      database: string;
+      schema: string | null;
     };
 
 /** A file-backed query with changes that aren't saved yet. */
@@ -64,6 +71,7 @@ export function tabTitle(tab: Tab): string {
   if (tab.kind === "query") return tab.title;
   if (tab.kind === "new-table") return "New table";
   if (tab.kind === "server") return "Server";
+  if (tab.kind === "diagram") return `Diagram · ${tab.schema ?? tab.database}`;
   return tab.ref.schema && tab.ref.schema !== "public" ? `${tab.ref.schema}.${tab.ref.name}` : tab.ref.name;
 }
 

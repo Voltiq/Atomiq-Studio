@@ -13,6 +13,7 @@ import {
   SquareTerminal,
   Table2,
   Server as ServerIcon,
+  Network,
   Unplug,
 } from "lucide-react";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
@@ -29,6 +30,7 @@ import { SettingsDialog } from "./components/SettingsDialog";
 import { TableView } from "./components/TableView";
 import { Designer } from "./components/Designer";
 import { ServerView } from "./components/ServerView";
+import { ErdView } from "./components/ErdView";
 import { Welcome } from "./components/Welcome";
 import { CommandPalette, type PaletteItem } from "./components/CommandPalette";
 import { EngineMark } from "./components/EngineMark";
@@ -60,6 +62,7 @@ import {
   isDirty,
   sameRef,
   secretKey,
+  SQLITE_MAIN,
   sshSecretKey,
   tunnelOn,
   type OpenSession,
@@ -310,6 +313,30 @@ function Workspace() {
     setActiveId(tab.id);
   }
 
+  /** The ER diagram of a schema (or database), reusing its tab when one is open. */
+  function openDiagram(connId?: string | null, database?: string | null, schema?: string | null) {
+    const id = connId ?? currentConnId;
+    const s = id ? sessions[id] : null;
+    if (!id || !s) {
+      services.toast({ appearance: "info", title: "Connect to a database first" });
+      return;
+    }
+    const db = database ?? (s.dialect.hasDatabases ? s.info.database || s.connection.database : SQLITE_MAIN);
+    if (!db) {
+      services.toast({ appearance: "info", title: "Choose a database first", description: "Right-click a schema or database in the explorer and choose ER diagram." });
+      return;
+    }
+    const sc = s.dialect.hasSchemas ? (schema ?? s.dialect.defaultSchema ?? "public") : null;
+    const existing = tabsRef.current.find((t) => t.kind === "diagram" && t.connId === id && t.database === db && t.schema === sc);
+    if (existing) {
+      setActiveId(existing.id);
+      return;
+    }
+    const tab: Tab = { id: newId(), kind: "diagram", connId: id, database: db, schema: sc };
+    setTabs((all) => [...all, tab]);
+    setActiveId(tab.id);
+  }
+
   function newTable(connId?: string | null, database?: string | null, schema?: string | null) {
     const id = connId ?? currentConnId;
     const s = id ? sessions[id] : null;
@@ -535,6 +562,7 @@ function Workspace() {
       items.push(cmd("open", "Open SQL file…", <FileCode2 size={14} />, () => void openSqlFile(), "Ctrl+O"));
       items.push(cmd("table", "New table…", <Table2 size={14} />, () => newTable()));
       items.push(cmd("server", "Server overview", <ServerIcon size={14} />, () => openServer()));
+      items.push(cmd("diagram", "ER diagram", <Network size={14} />, () => openDiagram()));
     }
     items.push(cmd("conn", "New connection…", <Plus size={14} />, newConnection, "Ctrl+N"));
     items.push(cmd("import", "Import connections…", <FileInput size={14} />, openImport));
@@ -595,6 +623,7 @@ function Workspace() {
               onNewQuery={(connId, database, sql, title) => newQuery(connId, database, sql, undefined, title)}
               onNewTable={newTable}
               onServerOverview={openServer}
+              onDiagram={(connId, database, schema) => openDiagram(connId, database, schema)}
               onRenamed={(connId, from, to) =>
                 setTabs((all) => all.map((t) => (t.kind === "table" && t.connId === connId && sameRef(t.ref, from) ? { ...t, ref: to } : t)))
               }
@@ -666,6 +695,8 @@ function Workspace() {
                         refreshObjects(tab.connId, ref);
                       }}
                     />
+                  ) : tab.kind === "diagram" ? (
+                    <ErdView tab={tab} session={s} onOpenTable={(ref) => openObject(tab.connId, ref, "table", "structure")} />
                   ) : tab.kind === "server" ? (
                     <ServerView
                       tab={tab}

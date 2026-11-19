@@ -46,6 +46,7 @@ export const api = {
   readTextFile: (path: string) => invoke<string>("read_text_file", { path }),
   writeTextFile: (path: string, contents: string, append = false) =>
     invoke<void>("write_text_file", { path, contents, append }),
+  writeBinaryFile: (path: string, contents: Uint8Array) => invoke<void>("write_binary_file", { path, contents: Array.from(contents) }),
   fileInfo: (path: string) => invoke<{ exists: boolean; size: number }>("file_info", { path }),
 
   /** Another client's saved connections: its usual place, or a chosen file. Null when there's nothing there. */
