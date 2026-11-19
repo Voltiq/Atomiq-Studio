@@ -81,7 +81,9 @@ export function UsersSection({ session }: { session: OpenSession }) {
       .catch((e) => {
         const text = errorText(e);
         setError(text);
-        if (d.family === "mysql" && /denied/i.test(text))
+        // Access denied: MySQL's codes are the same in every server language.
+        const code = e instanceof SqlFailure ? (e.error.code ?? "").split(" ")[0] : null;
+        if (d.family === "mysql" && (["1044", "1142", "1143", "1227", "1370"].includes(code ?? "") || /denied/i.test(text)))
           client
             .rows("SHOW GRANTS")
             .then((rows) => setOwnGrants(rows.map((r) => Object.values(r)[0] ?? "").filter(Boolean)))
@@ -114,7 +116,9 @@ export function UsersSection({ session }: { session: OpenSession }) {
       setSelected(null);
       load();
     } catch (e) {
-      const owned = d.family === "postgres" && /owned by|depend/i.test(errorText(e));
+      // 2BP01: other objects depend on the role. The message is in the server's language, the code isn't.
+      const owned =
+        d.family === "postgres" && ((e instanceof SqlFailure && e.error.code === "2BP01") || /owned by|depend/i.test(errorText(e)));
       services.toast({
         appearance: "error",
         title: `Couldn't delete ${label}`,

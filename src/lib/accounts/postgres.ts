@@ -142,6 +142,11 @@ function roleOid(name: string | null): string {
   return name == null ? "NULL::oid" : `(SELECT oid FROM pg_roles WHERE rolname = ${lit(name)})`;
 }
 
+function connects(databases: string[]): string {
+  if (databases.length === 0) return "";
+  return `Privileges on ${databases.length <= 2 ? databases.join(" and ") : `${databases.length} databases`}`;
+}
+
 // ---------------------------------------------------------------------------
 // The engine
 // ---------------------------------------------------------------------------
@@ -196,7 +201,8 @@ export function postgresAccounts() {
         plugin: null,
         superuser: bool(row.su),
         system: name.startsWith("pg_"),
-        summary: attributes.join(", "),
+        // Attributes first; otherwise where it may connect, so a plain login role doesn't read as "No privileges".
+        summary: attributes.join(", ") || connects(dbRows.filter((d) => d.role === name).map((d) => d.db ?? "")),
         databases: dbRows.filter((d) => d.role === name).map((d) => d.db ?? ""),
         memberOf: lines(row.memberof),
         validUntil: expiry(row.valid),

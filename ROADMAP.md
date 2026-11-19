@@ -160,7 +160,17 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
       because its `root` isn't tied to `AzureAD\NicolasBehan`, exactly as MariaDB's own `mariadb.exe` client
       does with the same login
 - [ ] A successful Windows sign-in still needs an account tied to the Windows identity on the server
-- [x] Live MariaDB browsing checked (2026-11-06); MySQL / PostgreSQL still untested from this UI
+- [x] Live MariaDB browsing checked (2026-11-06); MySQL still untested from this UI
+- [x] Live PostgreSQL 18 pass (2026-11-19) on `scripts/demo-shop.postgres.sql` (two schemas, identity, an enum,
+      arrays, jsonb, bytea, comments, a materialized view): connect, explorer with row counts, grid, Structure,
+      DDL, a join query, Analyze, a keyless row edit by `ctid`, adding a column with a comment in the designer,
+      server overview, Activity, Settings, and the Roles page (create a login role with database, schema and
+      table privileges, change them, delete it); `cargo test postgres_roundtrip` passes against it
+  - fixed: deleting a role that still holds privileges only offered "hand its objects to me" when the server
+    spoke English; it now goes by the error code (2BP01), and MySQL's "access denied" check by error number
+  - fixed: a table's DDL now starts with `CREATE TYPE … AS ENUM` for enum columns, so it runs on an empty
+    database (checked)
+  - fixed: login roles with only database privileges read "No privileges" in the list
 
 ## v0.3 — Structure and server
 - [x] Visual table designer (2026-11-05), in a table's Structure section and as a "New table" tab (explorer
@@ -226,7 +236,7 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
     database privileges; USAGE / CREATE on schemas, the table privileges (MAINTAIN on 17+) and sequence
     privileges as checkboxes, filterable. The plan then runs in that database (Postgres can't reach another
     database's tables; roles are cluster-wide), one database per apply; warns when a table's schema lacks
-    USAGE. `postgres.test.ts`; **not tried against a real Postgres server** (none on this PC)
+    USAGE. `postgres.test.ts`; tried live on PostgreSQL 18 (see the v0.2 live pass)
 - [x] EXPLAIN / EXPLAIN ANALYZE viewer (2026-11-05): **Explain** (`Ctrl+Shift+E`) and **Analyze**
       (`Ctrl+Shift+Alt+E`, not on SQLite) in query tabs, for the statement at the cursor; the plan opens in a
       "Plan" results tab:

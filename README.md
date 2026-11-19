@@ -54,7 +54,7 @@ cd src-tauri && cargo test
 `cargo test` always runs the SQLite, DuckDB, Credential Manager and SSH tunnel tests (against an SSH server it starts
 itself). Set `ATOMIQ_TEST_MYSQL=user:password@127.0.0.1:3306` (and `ATOMIQ_TEST_MYSQL_DB` to work in an existing
 database) or `ATOMIQ_TEST_PG` to also test against real servers; `scripts/demo-shop.mariadb.sql` fills a MariaDB
-database with the demo shop. `ATOMIQ_DUCKDB_DEMO=path cargo test duckdb_demo -- --ignored` writes a DuckDB demo file.
+database with the demo shop, `scripts/demo-shop.postgres.sql` a PostgreSQL one. `ATOMIQ_DUCKDB_DEMO=path cargo test duckdb_demo -- --ignored` writes a DuckDB demo file.
 `ATOMIQ_TEST_MSSQL=windows@localhost:1433` (or `user:password@host:port`) tests against SQL Server, and
 `ATOMIQ_MSSQL_DEMO=windows@localhost:1433 cargo test mssql_demo -- --ignored` creates an `atomiq_demo` database there.
 SQL Server needs TCP/IP turned on in SQL Server Configuration Manager.

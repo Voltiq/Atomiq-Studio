@@ -365,7 +365,18 @@ export function postgresDialect(): Dialect {
         return `  ${parts.join(" ")}`;
       });
       for (const con of constraints) body.push(`  CONSTRAINT ${q(con.name ?? "")} ${con.def}`);
-      const out = [`CREATE TABLE ${table} (\n${body.join(",\n")}\n);`];
+      // Enum types its columns use, so the DDL runs on a database that doesn't have them yet.
+      const enums = await r.rows(
+        `SELECT format_type(t.oid, NULL) AS name, string_agg(quote_literal(e.enumlabel), ', ' ORDER BY e.enumsortorder) AS labels
+         FROM pg_type t JOIN pg_enum e ON e.enumtypid = t.oid
+         WHERE t.oid IN (SELECT a.atttypid FROM pg_attribute a WHERE a.attrelid = ${regclass(ref)} AND a.attnum > 0 AND NOT a.attisdropped)
+         GROUP BY t.oid ORDER BY 1`,
+        ref.database,
+      );
+      const out = [
+        ...enums.map((e) => `CREATE TYPE ${e.name} AS ENUM (${e.labels});`),
+        `CREATE TABLE ${table} (\n${body.join(",\n")}\n);`,
+      ];
       for (const i of details.indexes) if (!i.constraint && i.definition) out.push(`${i.definition};`);
       if (details.options.comment) out.push(`COMMENT ON TABLE ${table} IS ${lit(details.options.comment)};`);
       for (const c of details.columns) {
