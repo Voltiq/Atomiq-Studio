@@ -55,12 +55,6 @@ export function TopBar({
           selected={sidebarOpen}
           onClick={onToggleSidebar}
         />
-        <div className="brand">
-          <img className="brand-glyph" src="/app-icon.svg" alt="" />
-          <span className="brand-name">
-            Atomiq <span className="brand-studio">Studio</span>
-          </span>
-        </div>
       </div>
 
       <div className="hud" aria-live="polite">

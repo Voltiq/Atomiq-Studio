@@ -420,6 +420,10 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
 - [ ] Schema diff between two databases with a migration script
 - [ ] Data compare between two tables
 
+- [x] Own title bar (2026-11-20), as in Logiq, Inq and Disq Studio: the native frame is off; icon and name on the
+      left, the connection and tab in view in the middle, minimise / maximise / close on the right; the bar
+      drags the window and a double click maximises it. Checked in the desktop app
+
 ## v1.0 — Release
 - [ ] NSIS installer with header / sidebar art, signed updates from GitHub Releases (like Disq Studio)
 - [ ] Single instance; open `.db` / `.sqlite` files with Atomiq Studio from Explorer

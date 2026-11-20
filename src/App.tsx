@@ -31,6 +31,7 @@ import { TableView } from "./components/TableView";
 import { Designer } from "./components/Designer";
 import { ServerView } from "./components/ServerView";
 import { ErdView } from "./components/ErdView";
+import { TitleBar } from "./components/TitleBar";
 import { Welcome } from "./components/Welcome";
 import { CommandPalette, type PaletteItem } from "./components/CommandPalette";
 import { EngineMark } from "./components/EngineMark";
@@ -64,6 +65,7 @@ import {
   secretKey,
   SQLITE_MAIN,
   sshSecretKey,
+  tabTitle,
   tunnelOn,
   type OpenSession,
   type Tab,
@@ -582,8 +584,15 @@ function Workspace() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [palette, catalog.allObjects, sessions, connections, prefs.sidebarOpen, theme, activeId, currentSession]);
 
+  // What the title bar shows in the middle: the active tab and its connection.
+  const titleConnection = activeTab ? connections.find((c) => c.id === activeTab.connId) : null;
+  const titleLocation = activeTab
+    ? [titleConnection ? connectionLabel(titleConnection) : null, tabTitle(activeTab)].filter(Boolean).join("  ·  ")
+    : null;
+
   return (
     <div className="app">
+      <TitleBar location={titleLocation} />
       <TopBar
         session={currentSession}
         database={hudDatabase}
