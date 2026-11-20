@@ -1,13 +1,14 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { ArrowLeftRight, ArrowRight, Copy, Eye, GitCompareArrows, SquareTerminal, Table2 } from "lucide-react";
 import { Button, IconButton } from "./ui/Button";
-import { Checkbox, Segmented, Select } from "./ui/Field";
+import { Checkbox, Segmented } from "./ui/Field";
 import { EmptyState, Lozenge, ProgressBar, SectionMessage, Spinner } from "./ui/Feedback";
 import { ITEM_ICONS } from "./Explorer";
+import { PlacePicker } from "./PlacePicker";
 import { useServices } from "../app/services";
 import { errorText } from "../lib/api";
 import { compareSnapshots, countChanges, migrationScript, readSnapshot, type DiffChange, type ObjectDiff } from "../lib/schemaDiff";
-import { connectionLabel, SQLITE_MAIN, type OpenSession, type Tab } from "../lib/workspace";
+import { connectionLabel, type OpenSession, type Tab } from "../lib/workspace";
 import type { Connection } from "../lib/types";
 import { plural } from "../lib/format";
 import { cx } from "../lib/utils";
@@ -50,109 +51,6 @@ const placeText = (p: DiffPlace, s: OpenSession | undefined, connections: Connec
   const where = [s?.dialect.hasDatabases ? p.database : null, p.schema].filter(Boolean).join(".");
   return `${conn ? connectionLabel(conn) : "?"}${where ? ` · ${where}` : ""}`;
 };
-
-/** Picks a connection, database and schema. Only open connections of the same kind can be compared. */
-function PlacePicker({
-  label,
-  place,
-  sessions,
-  connections,
-  family,
-  onChange,
-}: {
-  label: string;
-  place: DiffPlace | null;
-  sessions: Record<string, OpenSession>;
-  connections: Connection[];
-  family: OpenSession["dialect"]["family"];
-  onChange: (p: DiffPlace) => void;
-}) {
-  const open = connections.filter((c) => sessions[c.id]?.dialect.family === family);
-  const s = place ? sessions[place.connId] : undefined;
-  const [databases, setDatabases] = useState<string[]>([]);
-  const [schemas, setSchemas] = useState<string[]>([]);
-
-  useEffect(() => {
-    let live = true;
-    setDatabases([]);
-    if (!s || !s.dialect.hasDatabases) return;
-    s.dialect
-      .listDatabases(s.client, false)
-      .then((list) => live && setDatabases(list.map((x) => x.name).filter((n) => !s.dialect.systemDatabases.includes(n))))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [s]);
-
-  useEffect(() => {
-    let live = true;
-    setSchemas([]);
-    if (!s || !place || !s.dialect.hasSchemas) return;
-    s.dialect
-      .listSchemas(s.client, place.database)
-      .then((list) => live && setSchemas(list.map((x) => x.name)))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [s, place?.database]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const pickConnection = (connId: string) => {
-    const t = sessions[connId];
-    if (!t) return;
-    const d = t.dialect;
-    const database = d.hasDatabases ? t.info.database || t.connection.database || "" : SQLITE_MAIN;
-    onChange({
-      connId,
-      database,
-      schema: d.hasSchemas ? (d.defaultSchema ?? "public") : null,
-    });
-  };
-  const withCurrent = (list: string[], v: string | null | undefined) => (v && !list.includes(v) ? [v, ...list] : list);
-
-  return (
-    <div className="diff-place" role="group" aria-label={label}>
-      <span className="diff-place-label">{label}</span>
-      <div className="diff-place-fields">
-        <Select
-          label="Connection"
-          value={place?.connId ?? ""}
-          options={[...(place ? [] : [{ value: "", label: "Choose…" }]), ...open.map((c) => ({ value: c.id, label: connectionLabel(c) }))]}
-          onChange={pickConnection}
-        />
-        {s?.dialect.hasDatabases && place && (
-          <Select
-            label="Database"
-            value={place.database}
-            options={withCurrent(databases, place.database).map((n) => ({
-              value: n,
-              label: n,
-            }))}
-            onChange={(database) =>
-              onChange({
-                ...place,
-                database,
-                schema: s.dialect.hasSchemas ? (s.dialect.defaultSchema ?? "public") : null,
-              })
-            }
-          />
-        )}
-        {s?.dialect.hasSchemas && place && (
-          <Select
-            label="Schema"
-            value={place.schema ?? ""}
-            options={withCurrent(schemas, place.schema).map((n) => ({
-              value: n,
-              label: n,
-            }))}
-            onChange={(schema) => onChange({ ...place, schema })}
-          />
-        )}
-      </div>
-    </div>
-  );
-}
 
 interface Result {
   diffs: ObjectDiff[];

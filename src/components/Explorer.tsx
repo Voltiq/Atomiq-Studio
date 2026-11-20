@@ -77,6 +77,7 @@ interface Props {
   onServerOverview: (connId: string) => void;
   onDiagram: (connId: string, database: string, schema: string | null) => void;
   onCompare: (connId: string, database: string, schema: string | null) => void;
+  onCompareData: (connId: string, ref: ObjectRef) => void;
   /** A table or view was renamed here, so open tabs can follow it. */
   onRenamed: (connId: string, from: ObjectRef, to: ObjectRef) => void;
   /** Something was deleted; tabs on anything inside `scope` should close. */
@@ -228,6 +229,7 @@ export function Explorer(props: Props) {
           icon: SquareTerminal,
           onSelect: () => live.current.onNewQuery(connId, s.dialect.hasDatabases ? ref.database : null, sampleQuery(s.dialect, ref)),
         },
+        { label: "Compare data…", icon: Rows3, onSelect: () => live.current.onCompareData(connId, ref) },
         { label: "Copy name", icon: Copy, onSelect: () => void navigator.clipboard.writeText(ref.name) },
         { label: "Copy qualified name", onSelect: () => void navigator.clipboard.writeText(q) },
         ...changeItems(connId, ref, type),

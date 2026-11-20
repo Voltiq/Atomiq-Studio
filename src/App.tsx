@@ -16,6 +16,7 @@ import {
   Network,
   Unplug,
   GitCompareArrows,
+  Rows3,
 } from "lucide-react";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { ServicesProvider, useServices } from "./app/services";
@@ -33,6 +34,7 @@ import { Designer } from "./components/Designer";
 import { ServerView } from "./components/ServerView";
 import { ErdView } from "./components/ErdView";
 import { SchemaDiffView } from "./components/SchemaDiffView";
+import { DataCompareView } from "./components/DataCompareView";
 import { TitleBar } from "./components/TitleBar";
 import { Welcome } from "./components/Welcome";
 import { CommandPalette, type PaletteItem } from "./components/CommandPalette";
@@ -360,6 +362,21 @@ function Workspace() {
     setActiveId(tab.id);
   }
 
+  /** A data compare with this table as the source, or an empty one to pick both tables in. */
+  function openDataCompare(connId?: string | null, ref?: ObjectRef | null) {
+    const id = connId ?? currentConnId;
+    const s = id ? sessions[id] : null;
+    if (!id || !s) {
+      services.toast({ appearance: "info", title: "Connect to a database first" });
+      return;
+    }
+    const db = ref?.database ?? (s.dialect.hasDatabases ? s.info.database || s.connection.database : SQLITE_MAIN);
+    const sc = s.dialect.hasSchemas ? (ref?.schema ?? s.dialect.defaultSchema ?? "public") : null;
+    const tab: Tab = { id: newId(), kind: "data-compare", connId: id, database: db ?? "", schema: sc, table: ref?.name ?? "", target: null };
+    setTabs((all) => [...all, tab]);
+    setActiveId(tab.id);
+  }
+
   function newTable(connId?: string | null, database?: string | null, schema?: string | null) {
     const id = connId ?? currentConnId;
     const s = id ? sessions[id] : null;
@@ -587,6 +604,7 @@ function Workspace() {
       items.push(cmd("server", "Server overview", <ServerIcon size={14} />, () => openServer()));
       items.push(cmd("diagram", "ER diagram", <Network size={14} />, () => openDiagram()));
       items.push(cmd("diff", "Compare schema…", <GitCompareArrows size={14} />, () => openSchemaDiff()));
+      items.push(cmd("compare", "Compare data…", <Rows3 size={14} />, () => openDataCompare()));
     }
     items.push(cmd("conn", "New connection…", <Plus size={14} />, newConnection, "Ctrl+N"));
     items.push(cmd("import", "Import connections…", <FileInput size={14} />, openImport));
@@ -656,6 +674,7 @@ function Workspace() {
               onServerOverview={openServer}
               onDiagram={(connId, database, schema) => openDiagram(connId, database, schema)}
               onCompare={(connId, database, schema) => openSchemaDiff(connId, database, schema)}
+              onCompareData={(connId, ref) => openDataCompare(connId, ref)}
               onRenamed={(connId, from, to) =>
                 setTabs((all) => all.map((t) => (t.kind === "table" && t.connId === connId && sameRef(t.ref, from) ? { ...t, ref: to } : t)))
               }
@@ -726,6 +745,14 @@ function Workspace() {
                         if (!sameRef(ref, tab.ref)) patchTab(tab.id, { ref });
                         refreshObjects(tab.connId, ref);
                       }}
+                    />
+                  ) : tab.kind === "data-compare" ? (
+                    <DataCompareView
+                      tab={tab}
+                      sessions={sessions}
+                      connections={connections}
+                      onChange={(patch) => patchTab(tab.id, patch)}
+                      onOpenQuery={(connId, database, sql) => newQuery(connId, database, sql, undefined, "Data sync")}
                     />
                   ) : tab.kind === "schema-diff" ? (
                     <SchemaDiffView

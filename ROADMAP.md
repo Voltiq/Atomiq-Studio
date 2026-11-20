@@ -435,7 +435,21 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
   - `schemaDiff.test.ts`; checked in the desktop app on PostgreSQL (two schemas: tables, an index with DESC, a
     view, a materialized view, a procedure, a trigger) and SQLite (two files): after running the script,
     comparing again finds no differences
-- [ ] Data compare between two tables
+- [x] Data compare between two tables (2026-11-20): **Compare data…** on a table
+  - any two tables, on the same connection or two, of the same or different kinds of server; columns are
+    matched by name, and those on one side only are listed and left out
+  - rows are matched by the primary key, else a unique index both sides have; any columns can be chosen
+    instead; a WHERE filter narrows both sides; up to 200,000 rows a side
+  - values compared as data: 10.50 = 10.5, t = true = 1, dates with or without a T, JSON regardless of key
+    order and spacing
+  - different / only in source / only in target / same, each with a count; changed cells show the old value
+    struck through above the new one
+  - the script: deletes, then updates (only the columns that differ), then inserts, in one transaction; tick
+    which of the three to include. SQL Server gets IDENTITY_INSERT around inserts; Postgres gets OVERRIDING
+    SYSTEM VALUE for GENERATED ALWAYS columns and its sequences moved past the inserted ids; generated columns
+    are left to the server; rows with values too long to read whole are left out and counted
+  - `dataCompare.test.ts`; checked in the desktop app on PostgreSQL (two copies of orders: 38 different, 12 and
+    2 on one side only): after running the script, comparing again finds all 1,200 rows the same
 
 - [x] Own title bar (2026-11-20), as in Logiq, Inq and Disq Studio: the native frame is off; icon and name on the
       left, the connection and tab in view in the middle, minimise / maximise / close on the right; the bar

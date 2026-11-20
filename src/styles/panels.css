@@ -2225,3 +2225,144 @@
   color: var(--text-subtlest);
   font-size: 13px;
 }
+
+/* ----- Data compare ----- */
+.dc-options {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-150);
+  padding: var(--space-100) var(--space-200);
+  border-bottom: 1px solid var(--line);
+}
+.dc-key {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-050);
+  min-width: 0;
+  flex: 1 1 18rem;
+}
+.dc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.dc-chip {
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-full);
+  background: none;
+  color: var(--text-subtle);
+  font: 500 12px var(--font-code);
+  cursor: pointer;
+}
+.dc-chip:hover {
+  background: var(--bg-neutral-subtle-hovered);
+}
+.dc-chip.is-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.dc-chip:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+.dc-where {
+  flex: 0 1 22rem;
+}
+.dc-where .field {
+  margin: 0;
+}
+.dc-note {
+  margin: 0;
+  padding: var(--space-075) var(--space-200);
+  font-size: var(--font-size-small);
+  color: var(--text-subtlest);
+}
+.dc-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.dc-body > .section-message {
+  margin: var(--space-100) var(--space-200) 0;
+}
+.dc-body.is-stale .dc-grid-wrap {
+  opacity: 0.6;
+}
+.dc-toolbar {
+  padding: var(--space-100) var(--space-200);
+}
+.dc-grid-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+}
+.dc-grid {
+  border-collapse: collapse;
+  font: 400 12px var(--font-code);
+  min-width: 100%;
+}
+.dc-grid th,
+.dc-grid td {
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+  max-width: 24rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: top;
+}
+.dc-grid th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-2);
+  font-weight: 600;
+  color: var(--text-subtle);
+}
+.dc-grid .is-key {
+  color: var(--text);
+  font-weight: 600;
+}
+.dc-grid tr.is-source td {
+  background: color-mix(in oklab, var(--success) 7%, transparent);
+}
+.dc-grid tr.is-target td {
+  background: color-mix(in oklab, var(--danger) 7%, transparent);
+}
+.dc-grid td.is-changed {
+  background: color-mix(in oklab, var(--accent) 9%, transparent);
+}
+.dc-old,
+.dc-new {
+  display: block;
+}
+.dc-old {
+  color: var(--text-danger);
+  text-decoration: line-through;
+}
+.dc-new {
+  color: var(--text-success);
+}
+.dc-null {
+  color: var(--text-subtlest);
+  font-style: italic;
+}
+.dc-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-150);
+  padding: var(--space-100) var(--space-200);
+  border-top: 1px solid var(--line);
+}
+.dc-skipped {
+  font-size: var(--font-size-small);
+  color: var(--text-subtle);
+}
