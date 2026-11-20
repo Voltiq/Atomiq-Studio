@@ -13,6 +13,7 @@ import {
   Network,
   TableProperties as TablePlus,
   X,
+  GitCompareArrows,
 } from "lucide-react";
 import { IconButton } from "./ui/Button";
 import { Lozenge } from "./ui/Feedback";
@@ -131,6 +132,8 @@ export function TabStrip({
                 ? ServerIcon
                 : tab.kind === "diagram"
                   ? Network
+                  : tab.kind === "schema-diff"
+                  ? GitCompareArrows
                   : tab.objectType === "view"
                   ? Eye
                   : Table2;

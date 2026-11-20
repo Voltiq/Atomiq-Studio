@@ -38,6 +38,7 @@ import {
   CalendarClock,
   Braces,
   Network,
+  GitCompareArrows,
 } from "lucide-react";
 import { IconButton } from "./ui/Button";
 import { Spinner } from "./ui/Feedback";
@@ -75,6 +76,7 @@ interface Props {
   onNewTable: (connId: string, database: string, schema: string | null) => void;
   onServerOverview: (connId: string) => void;
   onDiagram: (connId: string, database: string, schema: string | null) => void;
+  onCompare: (connId: string, database: string, schema: string | null) => void;
   /** A table or view was renamed here, so open tabs can follow it. */
   onRenamed: (connId: string, from: ObjectRef, to: ObjectRef) => void;
   /** Something was deleted; tabs on anything inside `scope` should close. */
@@ -97,7 +99,7 @@ interface Row {
   onMenu?: (e: React.MouseEvent) => void;
 }
 
-const ITEM_ICONS: Record<SchemaItemKind, ReactNode> = {
+export const ITEM_ICONS: Record<SchemaItemKind, ReactNode> = {
   function: <SquareFunction size={14} aria-hidden="true" />,
   procedure: <Workflow size={14} aria-hidden="true" />,
   macro: <Braces size={14} aria-hidden="true" />,
@@ -351,7 +353,10 @@ export function Explorer(props: Props) {
         },
         { label: "Server overview", icon: ServerIcon, disabled: !open, onSelect: () => live.current.onServerOverview(c.id) },
         ...(open && !sessions[c.id]?.dialect.hasDatabases
-          ? ([{ label: "ER diagram", icon: Network, onSelect: () => live.current.onDiagram(c.id, SQLITE_MAIN, null) }] as MenuItem[])
+          ? ([
+              { label: "ER diagram", icon: Network, onSelect: () => live.current.onDiagram(c.id, SQLITE_MAIN, null) },
+              { label: "Compare schema…", icon: GitCompareArrows, onSelect: () => live.current.onCompare(c.id, SQLITE_MAIN, null) },
+            ] as MenuItem[])
           : []),
         {
           label: "Refresh",
@@ -613,6 +618,7 @@ export function Explorer(props: Props) {
                   : [
                       { label: "New table…", icon: TablePlus, onSelect: () => live.current.onNewTable(c.id, db.name, null) },
                       { label: "ER diagram", icon: Network, onSelect: () => live.current.onDiagram(c.id, db.name, null) },
+                      { label: "Compare schema…", icon: GitCompareArrows, onSelect: () => live.current.onCompare(c.id, db.name, null) },
                     ]),
                 {
                   label: "Refresh",
@@ -690,6 +696,7 @@ export function Explorer(props: Props) {
                 items: [
                   { label: "New table…", icon: TablePlus, disabled: c.readOnly, onSelect: () => live.current.onNewTable(c.id, db.name, sc.name) },
                   { label: "ER diagram", icon: Network, onSelect: () => live.current.onDiagram(c.id, db.name, sc.name) },
+                  { label: "Compare schema…", icon: GitCompareArrows, onSelect: () => live.current.onCompare(c.id, db.name, sc.name) },
                   { label: "Refresh", icon: RefreshCw, onSelect: () => void loadObjects(c.id, db.name, sc.name) },
                   { label: "Copy name", icon: Copy, onSelect: () => void navigator.clipboard.writeText(sc.name) },
                   { type: "separator" },

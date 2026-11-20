@@ -2005,3 +2005,223 @@
 .chart-empty p {
   margin: 0;
 }
+
+/* ----- Schema diff ----- */
+.schema-diff {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.diff-places {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-150);
+  padding: 0 var(--space-200) var(--space-150);
+  border-bottom: 1px solid var(--line);
+}
+.diff-place {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-050);
+  min-width: 0;
+}
+.diff-place-fields {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-100);
+}
+.diff-empty {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  padding: var(--space-200);
+}
+.diff-empty .empty-state {
+  max-width: 30rem;
+}
+.diff-place .field {
+  min-width: 9rem;
+  max-width: 16rem;
+}
+.diff-place-label {
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-subtle);
+}
+.diff-places-middle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-050);
+  padding-bottom: 4px;
+  color: var(--icon-subtle);
+}
+.diff-places-run {
+  margin-left: auto;
+}
+.diff-progress {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-100);
+  width: min(20rem, 80%);
+  color: var(--text-subtle);
+  font-size: var(--font-size-small);
+}
+.diff-progress .progress {
+  width: 100%;
+}
+.diff-message {
+  padding: var(--space-200);
+}
+.diff-body {
+  display: grid;
+  grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+.diff-body.is-stale .diff-list {
+  opacity: 0.6;
+}
+.diff-list {
+  overflow: auto;
+  border-right: 1px solid var(--line);
+  padding-bottom: var(--space-100);
+}
+.diff-list-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: var(--space-100) var(--space-150);
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--font-size-small);
+  color: var(--text-subtle);
+}
+.diff-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-100);
+  padding: 5px var(--space-150);
+  cursor: pointer;
+  font-size: 13px;
+}
+.diff-row:hover {
+  background: var(--bg-neutral-subtle-hovered);
+}
+.diff-row.is-selected {
+  background: var(--bg-selected);
+}
+.diff-row .checkbox-label:empty {
+  display: none;
+}
+.diff-row-icon {
+  display: inline-flex;
+  color: var(--icon-subtle);
+  flex: none;
+}
+.diff-row-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.diff-row-detail {
+  margin-left: var(--space-075);
+  font: 400 11px var(--font-code);
+  color: var(--text-subtlest);
+}
+.diff-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.diff-pane-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-100);
+  padding: var(--space-100) var(--space-150);
+  border-bottom: 1px solid var(--line);
+}
+.diff-pane-spacer {
+  flex: 1;
+}
+.diff-pane > .section-message {
+  margin: var(--space-100) var(--space-150) 0;
+}
+.diff-script {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.diff-script > .section-message {
+  margin: var(--space-100) var(--space-150);
+}
+.diff-script > .section-message p {
+  margin: 0;
+}
+.diff-object {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-100);
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-150) var(--space-200);
+}
+.diff-object-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-100);
+}
+.diff-object-name {
+  font-size: 15px;
+  font-weight: 600;
+}
+.diff-object-kind {
+  color: var(--text-subtlest);
+  font-size: var(--font-size-small);
+}
+.diff-notes {
+  margin: 0;
+  padding-left: 1.2em;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.diff-sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-150);
+}
+.diff-side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.diff-side .sql-editor,
+.diff-own .sql-editor {
+  height: auto;
+  max-height: 22rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  overflow: hidden;
+}
+.diff-side .sql-editor .cm-editor,
+.diff-own .sql-editor .cm-editor {
+  height: auto;
+  max-height: 22rem;
+}
+.diff-side-label {
+  margin: var(--space-100) 0 var(--space-050);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-subtle);
+}
+.diff-side-none {
+  margin: 0;
+  color: var(--text-subtlest);
+  font-size: 13px;
+}

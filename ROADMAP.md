@@ -417,7 +417,24 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
   - export as SVG or PNG; the grid is the chart's table view, one click away
   - `chart.test.ts`; checked in the desktop app on PostgreSQL (weekly revenue as a line, revenue by country as
     bars, scatter) including the PNG export
-- [ ] Schema diff between two databases with a migration script
+- [x] Schema diff with a migration script (2026-11-20): **Compare schema…** on a schema, database or SQLite file
+  - any two schemas (or databases) of the same kind of server: two schemas of one database, two databases, two
+    connections; source and target are picked in the tab and can be swapped
+  - compares tables (columns, primary key, indexes, foreign keys, comment, engine, collation), views, functions,
+    procedures, triggers, events, sequences and types; MySQL's DEFINER and sequences' current values don't count
+  - the script reuses each engine's ALTER TABLE builder from the structure editor, so it's what saving those
+    edits would run (SQLite rebuilds included); names are rewritten for the target's schema or database
+  - ordered so it runs: triggers, views and routines are dropped first; types and sequences come before tables;
+    new tables are created in an order their foreign keys allow and dropped ones in reverse; views and triggers
+    come back last. On Postgres, triggers and views that use a column whose type changes are dropped and
+    created again around the change
+  - all or nothing where the engine rolls DDL back (Postgres, SQL Server, SQLite, DuckDB); SQLite's pragmas stay
+    outside the transaction; T-SQL batches are split with GO
+  - tick which differences go into the script; each one shows what differs, both definitions side by side and
+    its own statements; **Open in query tab** puts the script on the target, nothing runs before that
+  - `schemaDiff.test.ts`; checked in the desktop app on PostgreSQL (two schemas: tables, an index with DESC, a
+    view, a materialized view, a procedure, a trigger) and SQLite (two files): after running the script,
+    comparing again finds no differences
 - [ ] Data compare between two tables
 
 - [x] Own title bar (2026-11-20), as in Logiq, Inq and Disq Studio: the native frame is off; icon and name on the

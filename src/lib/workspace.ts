@@ -56,6 +56,16 @@ export type Tab =
       connId: string;
       database: string;
       schema: string | null;
+    }
+  | {
+      id: string;
+      kind: "schema-diff";
+      /** The source: how the schema should be. */
+      connId: string;
+      database: string;
+      schema: string | null;
+      /** The target the script changes; chosen in the tab. */
+      target: { connId: string; database: string; schema: string | null } | null;
     };
 
 /** A file-backed query with changes that aren't saved yet. */
@@ -72,6 +82,7 @@ export function tabTitle(tab: Tab): string {
   if (tab.kind === "new-table") return "New table";
   if (tab.kind === "server") return "Server";
   if (tab.kind === "diagram") return `Diagram · ${tab.schema ?? tab.database}`;
+  if (tab.kind === "schema-diff") return `Diff · ${tab.schema ?? tab.database}`;
   return tab.ref.schema && tab.ref.schema !== "public" ? `${tab.ref.schema}.${tab.ref.name}` : tab.ref.name;
 }
 
