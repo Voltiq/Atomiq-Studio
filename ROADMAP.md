@@ -402,7 +402,21 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
     six at a time, with progress
   - `erd.test.ts`; checked in the desktop app on SQLite, PostgreSQL (two schemas) and SQL Server, including
     both exports
-- [ ] Charts from query results (bar, line, scatter) in the Graphiq dataviz palette
+- [x] Charts from query results (2026-11-20): a **Grid / Chart** switch on every result set
+  - starts sensibly: dates on x make a line, labels make bars, numbers against numbers a scatter; series of a
+    similar size to the first start on (no second axis, so 240 orders beside 49,000 in revenue would be a
+    sliver); every numeric column is a chip to switch on or off, x is a picker
+  - eight series colours validated with the dataviz checker against the app's own surfaces, both themes
+    (CVD ΔE ≥ 9.1 light / 8.4 dark); a colour belongs to its column, so turning series on and off never
+    repaints the rest; scatter is capped at three series, where the colours stay distinguishable
+  - marks per the dataviz spec: bars ≤ 24px with rounded data ends and a 2px gap, 2px lines with ringed dots,
+    hairline grid, round-number ticks (compact from 10,000, in the system language), date ticks on calendar
+    boundaries, legend for two or more series, text never in series colours
+  - hover: crosshair snapping to the nearest x with every series' value (the server's own text), the whole bar
+    group for bars, the nearest point within 24px for scatter
+  - export as SVG or PNG; the grid is the chart's table view, one click away
+  - `chart.test.ts`; checked in the desktop app on PostgreSQL (weekly revenue as a line, revenue by country as
+    bars, scatter) including the PNG export
 - [ ] Schema diff between two databases with a migration script
 - [ ] Data compare between two tables
 

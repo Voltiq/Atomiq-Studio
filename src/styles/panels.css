@@ -1832,3 +1832,176 @@
   fill: var(--text-subtle);
   font-weight: 500;
 }
+
+/* ----- Charts of query results ----- */
+.results-view .segment {
+  gap: 0.375rem;
+  padding-block: 2px;
+}
+.chart {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  background: var(--surface);
+}
+.chart-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-100);
+  padding: var(--space-100) var(--space-200);
+  border-bottom: 1px solid var(--line);
+}
+.chart-controls .segment {
+  gap: 0.375rem;
+}
+.chart-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 500 11.5px var(--font-code);
+  color: var(--text-subtle);
+}
+.chart-field .dz-input {
+  max-width: 14rem;
+}
+.chart-series {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.chart-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-subtle);
+  font: 500 11.5px var(--font-code);
+  cursor: pointer;
+}
+.chart-chip:hover {
+  background: var(--bg-neutral-subtle-hovered);
+}
+.chart-chip.is-on {
+  color: var(--text);
+  border-color: color-mix(in oklab, var(--text-subtlest) 60%, transparent);
+}
+.chart-chip-key {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  border: 1px solid var(--line);
+}
+.chart-chip.is-on .chart-chip-key {
+  border-color: transparent;
+}
+.chart-box {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--surface);
+}
+.chart-svg {
+  display: block;
+}
+.chart-grid {
+  stroke: color-mix(in oklab, var(--text-subtlest) 22%, transparent);
+  stroke-width: 1;
+}
+.chart-zero,
+.chart-baseline {
+  stroke: color-mix(in oklab, var(--text-subtlest) 55%, transparent);
+  stroke-width: 1;
+}
+.chart-axis {
+  fill: var(--text-subtlest);
+  font-family: var(--font-code);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.chart-legend-text {
+  fill: var(--text-subtle);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+}
+.chart-dot {
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+.chart-dot.is-hover {
+  stroke-width: 3;
+}
+.chart-bars {
+  transition: opacity 120ms ease;
+}
+.chart-bars.is-dim {
+  opacity: 0.45;
+}
+.chart-crosshair {
+  stroke: color-mix(in oklab, var(--text-subtle) 70%, transparent);
+  stroke-width: 1;
+  pointer-events: none;
+}
+.chart-tip {
+  position: absolute;
+  z-index: 2;
+  min-width: 140px;
+  max-width: 260px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+  font-size: 12px;
+}
+.chart-tip-title {
+  margin-bottom: 4px;
+  color: var(--text-subtle);
+  font: 500 11px var(--font-code);
+}
+.chart-tip-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  line-height: 20px;
+}
+.chart-tip-row b {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.chart-tip-row span:last-child {
+  color: var(--text-subtle);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chart-tip-key {
+  flex: none;
+  width: 12px;
+  height: 2px;
+  border-radius: 1px;
+}
+.chart-note {
+  margin: 0;
+  padding: 4px var(--space-200);
+  color: var(--text-subtlest);
+  font-size: 11px;
+}
+.chart-empty {
+  display: grid;
+  place-content: center;
+  gap: 4px;
+  flex: 1;
+  height: 100%;
+  text-align: center;
+  color: var(--text-subtle);
+}
+.chart-empty p {
+  margin: 0;
+}

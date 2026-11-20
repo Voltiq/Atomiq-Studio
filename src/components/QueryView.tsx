@@ -20,11 +20,26 @@ import {
   Undo2,
   Check,
   WandSparkles,
+  ChartColumn,
+  Table2,
 } from "lucide-react";
 import { Button, IconButton } from "./ui/Button";
 import { Lozenge } from "./ui/Feedback";
 import { SqlEditor, type EditorApi } from "./SqlEditor";
 import { DataGrid, type Cell } from "./DataGrid";
+import { ResultChart } from "./ResultChart";
+
+/** A stable id per result object, so a chart's settings belong to the result they were made for. */
+const resultIds = new WeakMap<object, number>();
+let nextResultId = 1;
+function resultKey(r: object): number {
+  let id = resultIds.get(r);
+  if (id == null) {
+    id = nextResultId++;
+    resultIds.set(r, id);
+  }
+  return id;
+}
 import { ValueEditor } from "./ValueEditor";
 import { ExportDialog } from "./ExportDialog";
 import { HistoryDialog } from "./HistoryDialog";
@@ -80,6 +95,8 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
   const [showHistory, setShowHistory] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [inspector, setInspector] = useState(false);
+  // Results as a grid or a chart; the grid stays one click away as the chart's table view.
+  const [view, setView] = useState<"grid" | "chart">("grid");
   const [cell, setCell] = useState<Cell | null>(null);
   const body = useRef<HTMLDivElement>(null);
 
@@ -559,6 +576,28 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
                     });
                   }}
                 />
+                <div className="segmented results-view" role="radiogroup" aria-label="Show results as">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={view === "grid"}
+                    className={cx("segment", view === "grid" && "is-selected")}
+                    onClick={() => setView("grid")}
+                  >
+                    <Table2 size={14} aria-hidden="true" />
+                    Grid
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={view === "chart"}
+                    className={cx("segment", view === "chart" && "is-selected")}
+                    onClick={() => setView("chart")}
+                  >
+                    <ChartColumn size={14} aria-hidden="true" />
+                    Chart
+                  </button>
+                </div>
                 <IconButton icon={Download} label="Export results…" spacing="compact" onClick={() => setExporting(true)} />
                 <IconButton
                   icon={PanelRight}
@@ -572,6 +611,9 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
           </div>
           {active === "plan" && plan ? (
             <PlanView plan={plan.plan} raw={plan.raw} sql={plan.sql} />
+          ) : current && view === "chart" ? (
+            // A new run is a new result object, so the chart starts from its own defaults.
+            <ResultChart key={resultKey(current)} result={current} />
           ) : current ? (
             <div className="results-body">
               <DataGrid

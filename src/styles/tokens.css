@@ -19,6 +19,15 @@
   --bg: #0d0e11;
   --bg-2: #101216;
   --surface-1: #15171c;
+  /* Chart series, in this order (validated on #15171c: CVD ΔE ≥ 8.4, contrast ≥ 3:1) */
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
+  --series-4: #c98500;
+  --series-5: #d55181;
+  --series-6: #0ca30c;
+  --series-7: #9085e9;
+  --series-8: #e66767;
   --surface-2: #1b1e24;
   --surface-3: #22262d;
   --surface-4: #2b3038;
@@ -255,6 +264,15 @@
   --bg: #eceef2;
   --bg-2: #e6e9ee;
   --surface-1: #ffffff;
+  /* Chart series on white (CVD ΔE ≥ 9.1; slots 3, 4, 5 are under 3:1, so the grid view stays one click away) */
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --series-3: #1baf7a;
+  --series-4: #eda100;
+  --series-5: #e87ba4;
+  --series-6: #008300;
+  --series-7: #6250d6;
+  --series-8: #e34948;
   --surface-2: #f5f6f8;
   --surface-3: #eceef2;
   --surface-4: #e2e5ea;
