@@ -30,7 +30,7 @@ export function Welcome({ connections, sessions, connecting, onConnect, onNewCon
         <p className="eyebrow">Atomiq Studio</p>
         <h1 className="welcome-title">Quiet chrome, loud data.</h1>
         <p className="welcome-sub">
-          MariaDB, MySQL, PostgreSQL and SQLite in one fast client. Every edit you make in a grid is staged, reviewed and
+          MariaDB, MySQL, PostgreSQL, SQL Server, SQLite and DuckDB in one fast client. Every edit you make in a grid is staged, reviewed and
           committed in a single transaction — all of it, or none of it.
         </p>
       </div>
@@ -62,7 +62,7 @@ export function Welcome({ connections, sessions, connecting, onConnect, onNewCon
           </span>
           <span className="conn-card-text">
             <span className="conn-card-name">New connection</span>
-            <span className="conn-card-where">Server or SQLite file</span>
+            <span className="conn-card-where">Server, SQLite or DuckDB file</span>
           </span>
         </button>
         {connections.length === 0 && (
