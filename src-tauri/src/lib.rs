@@ -1,10 +1,11 @@
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 mod conn_import;
 mod duckdb_db;
 mod mssql_db;
 mod export;
 mod files;
+mod launch;
 mod model;
 mod mysql_db;
 mod pg_db;
@@ -31,7 +32,17 @@ where
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    launch::allow_foreground_handoff();
     tauri::Builder::default()
+        // First, so a second launch hands its file to this window before anything else starts.
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            launch::bring_to_front(app);
+            if let Some(path) = launch::file_arg(&args, Some(std::path::Path::new(&cwd))) {
+                let _ = app.emit("open-file", path);
+            }
+        }))
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
@@ -66,6 +77,8 @@ pub fn run() {
             files::file_info,
             winauth::windows_user,
             conn_import::import_source,
+            launch::startup_file,
+            launch::database_kind,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

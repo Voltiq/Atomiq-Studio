@@ -1807,3 +1807,24 @@
   flex-shrink: 0;
   gap: var(--space-050);
 }
+
+.settings-update {
+  display: flex;
+  align-items: center;
+  gap: var(--space-150);
+}
+.settings-update-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.settings-update-label {
+  font-size: 13px;
+  font-weight: 500;
+}
+.settings-update-hint {
+  font-size: var(--font-size-small);
+  color: var(--text-subtle);
+}

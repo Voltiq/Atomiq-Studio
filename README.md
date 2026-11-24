@@ -45,6 +45,16 @@ with a porcelain light twin, one violet accent, Geist and Geist Mono, and depth 
 
 See [ROADMAP.md](ROADMAP.md) for what's done and what's next.
 
+## Install
+
+Download `Atomiq.Studio_<version>_x64-setup.exe` from the
+[latest release](https://github.com/Voltiq/Atomiq-Studio/releases/latest) and run it. It installs for your
+Windows account only, so it needs no administrator rights. It isn't code-signed yet: if SmartScreen warns,
+choose *More info › Run anyway*. Installed copies check for new versions once a day and update themselves.
+
+The installer adds **Open with Atomiq Studio** to the right-click menu of SQLite and DuckDB files (`.db`,
+`.sqlite`, `.sqlite3`, `.db3`, `.duckdb`, `.ddb`) without becoming their default app.
+
 ## Development
 
 ```bash
@@ -66,6 +76,19 @@ SQL Server needs TCP/IP turned on in SQL Server Configuration Manager.
 
 The app icon's source is `src-tauri/icons/icon.svg`; regenerate the sizes with `npx tauri icon src-tauri/icons/icon.svg`.
 
+### Releases
+
+```bash
+npm run installer      # release\Atomiq Studio Setup <version>.exe, signed for updates when the key is there
+```
+
+Update files are signed with the key in `%USERPROFILE%\.tauri\atomiq-studio.key` (never in the repository).
+To publish, add `CHANGELOG.md`'s section for the version, set the same version in `package.json`,
+`src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`, and push a tag `v<version>`:
+`.github/workflows/release.yml` builds the installer, signs the update files with the repository secrets
+`TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, and publishes the release with
+`latest.json`, which installed copies read.
+
 ## Project layout
 
 ```
@@ -85,7 +108,9 @@ src/
     api.ts, client.ts     Tauri command bindings
     mock.ts               Browser preview backend (dev only)
   styles/                 tokens.css (Graphiq), components.css, forms.css, app.css
+installer/                 NSIS artwork (make-images.ps1), Explorer menu entries (hooks.nsh), build.ps1
 src-tauri/src/
+  launch.rs               Opening database files from Explorer, single instance
   session.rs              Pooled and pinned connections, run / cancel / export commands
   mysql_db.rs, pg_db.rs, sqlite_db.rs
   secrets.rs              Windows Credential Manager

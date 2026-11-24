@@ -10,6 +10,10 @@ import type {
 } from "./types";
 
 export const api = {
+  /** The database file this copy was started with (from Explorer), if any. */
+  startupFile: () => invoke<string | null>("startup_file"),
+  /** "sqlite" or "duckdb" from the file's first bytes; rejects anything else. */
+  databaseKind: (path: string) => invoke<"sqlite" | "duckdb">("database_kind", { path }),
   connect: (config: ConnectConfig) => invoke<ConnectResult>("db_connect", { config }),
   test: (config: ConnectConfig) => invoke<ConnectResult>("db_test", { config }),
   disconnect: (sessionId: string) => invoke<void>("db_disconnect", { sessionId }),

@@ -1,0 +1,53 @@
+# Changelog
+
+## 0.5.0 — 2026-11-24
+
+The first release with an installer.
+
+### Added
+- **Installer and updates**: a Windows installer (no administrator rights needed) in the Graphiq style.
+  Installed copies check GitHub Releases once a day and offer new versions, which install on their own; only
+  versions signed with the project's key install. Settings › Updates checks on demand.
+- **Open database files from Explorer**: "Open with Atomiq Studio" on SQLite and DuckDB files (`.db`,
+  `.sqlite`, `.sqlite3`, `.db3`, `.duckdb`, `.ddb`) and in their "Open with" list, without becoming the default
+  app. The file's kind is read from its first bytes, so a DuckDB file named `.db` opens as DuckDB. A file
+  that already has a saved connection opens with it.
+- **One window**: starting Atomiq Studio again (or opening another file) brings the open window to the front
+  and opens the file there.
+- **Schema diff** between two schemas or databases, with a migration script that makes the target match:
+  tables, views, routines, triggers, sequences and types, in an order that runs, in one transaction where
+  the engine allows.
+- **Data compare** between two tables: rows matched by a key and compared as data, with an INSERT / UPDATE /
+  DELETE script that syncs the target.
+- **Charts** from query results: bar, line and scatter, with hover read-outs and SVG / PNG export.
+- **ER diagrams** of a schema, laid out automatically, with draggable tables and SVG / PNG export.
+- **Explorer**: functions, procedures, triggers, sequences, types and events under each schema.
+- **Own title bar**, as in Logiq, Inq and Disq Studio.
+
+## 0.4.0 — 2026-11-19
+
+### Added
+- **SQL Server** (2012 and later, Azure SQL Database), with Windows sign-in, logins, roles and permissions.
+- **DuckDB** files, with attached databases.
+- **SSH tunnels**, client certificates and custom CA files.
+- **Connection groups**, and importing connections from DBeaver, HeidiSQL and `pgpass`.
+- Reconnecting after a dropped connection.
+
+## 0.3.0 — 2026-11-06
+
+### Added
+- **Table designer**: columns, indexes and foreign keys, previewed as SQL before saving.
+- Create, drop and rename databases, schemas, tables and views; truncate, copy and maintain tables.
+- **Server overview**: databases, activity (with kill), users and roles, server settings.
+
+## 0.2.0 — 2026-11-05
+
+### Added
+- Value panel for long text, binary values, JSON and dates; export and import (CSV, TSV, JSON, SQL).
+- Query history, Explain and Analyze with a plan view, SQL formatting, open and save `.sql` files.
+
+## 0.1.0 — 2026-11-05
+
+### Added
+- MariaDB, MySQL, PostgreSQL and SQLite; explorer, data grid with staged edits committed in one transaction,
+  SQL editor with autocomplete, Graphite and Porcelain themes.

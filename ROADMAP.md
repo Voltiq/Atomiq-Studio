@@ -456,8 +456,20 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
       drags the window and a double click maximises it. Checked in the desktop app
 
 ## v1.0 — Release
-- [ ] NSIS installer with header / sidebar art, signed updates from GitHub Releases (like Disq Studio)
-- [ ] Single instance; open `.db` / `.sqlite` files with Atomiq Studio from Explorer
+- [x] NSIS installer with header / sidebar art, signed updates from GitHub Releases (2026-11-24, like Disq Studio)
+  - `installer/make-images.ps1` draws the Graphiq sidebar and header with the app's glyph; per-user install, no
+    administrator rights; `npm run installer` builds `release\Atomiq Studio Setup <version>.exe`
+  - updates: the updater plugin reads `latest.json` from the latest GitHub release, installs only versions
+    signed with the project's key (`%USERPROFILE%\.tauri\atomiq-studio.key`), passively, then restarts; a quiet
+    check at start at most once a day (a toast offers it), and Settings › Updates checks on demand
+  - `.github/workflows/release.yml` builds, signs and publishes on a `v*` tag with notes from `CHANGELOG.md`;
+    `ci.yml` type-checks, tests and builds every push
+- [x] Single instance; open SQLite and DuckDB files with Atomiq Studio from Explorer (2026-11-24)
+  - "Open with Atomiq Studio" on `.db`, `.sqlite`, `.sqlite3`, `.db3`, `.duckdb` and `.ddb` files and in their
+    "Open with" list, all under HKCU and removed on uninstall; the default app for those files isn't changed
+  - the kind comes from the file's first bytes (a DuckDB file named `.db` opens as DuckDB); a file with a
+    saved connection opens with it, otherwise a connection named after the file is added
+  - a second launch hands its file to the open window and brings it to the front
 - [ ] Keyboard shortcut sheet and full screen-reader pass (grid roles, live regions)
 - [ ] Integration tests against MariaDB, MySQL and PostgreSQL in Docker on CI
 - [ ] Performance targets: 1M-row tables page instantly, 100k-row result sets scroll at 60 fps

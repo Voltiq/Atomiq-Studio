@@ -18,6 +18,7 @@ import {
   GitCompareArrows,
   Rows3,
 } from "lucide-react";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { ServicesProvider, useServices } from "./app/services";
 import { objectsKey, schemasKey, useCatalog } from "./app/catalog";
@@ -34,6 +35,8 @@ import { Designer } from "./components/Designer";
 import { ServerView } from "./components/ServerView";
 import { ErdView } from "./components/ErdView";
 import { SchemaDiffView } from "./components/SchemaDiffView";
+import { connectionForFile } from "./lib/openFile";
+import { findUpdateQuietly, installUpdate } from "./lib/updates";
 import { DataCompareView } from "./components/DataCompareView";
 import { TitleBar } from "./components/TitleBar";
 import { Welcome } from "./components/Welcome";
@@ -113,6 +116,8 @@ function Workspace() {
   const catalog = useCatalog(sessions);
   const sessionsRef = useRef(sessions);
   sessionsRef.current = sessions;
+  const connectionsRef = useRef(connections);
+  connectionsRef.current = connections;
 
   // ----- Persistence, theme and window -----
   useEffect(() => saveConnections(connections), [connections]);
@@ -274,6 +279,57 @@ function Workspace() {
     await api.secretDelete(sshSecretKey(c.id)).catch(() => {});
     setConnections((all) => all.filter((x) => x.id !== c.id));
   }
+
+  // ----- Updates: a quiet check at start, at most once a day -----
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void findUpdateQuietly().then((update) => {
+        if (!update) return;
+        services.toast({
+          appearance: "info",
+          title: `Atomiq Studio ${update.version} is available`,
+          description: "It installs on its own and the app starts again.",
+          actions: [
+            {
+              label: "Install and restart",
+              onClick: () =>
+                void installUpdate(update).catch((e) =>
+                  services.toast({ appearance: "error", title: "Couldn't install the update", description: errorText(e) }),
+                ),
+            },
+          ],
+        });
+      });
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ----- Database files opened from Explorer -----
+  const openDatabaseFile = useCallback(
+    async (path: string) => {
+      let kind: "sqlite" | "duckdb";
+      try {
+        kind = await api.databaseKind(path);
+      } catch (e) {
+        services.toast({ appearance: "error", title: "Couldn't open the file", description: errorText(e) });
+        return;
+      }
+      const { connection, isNew } = connectionForFile(connectionsRef.current, path, kind);
+      if (isNew) setConnections((all) => [...all, connection]);
+      await connect(connection);
+    },
+    [connect, services],
+  );
+
+  // The file this copy was started with, and those later launches hand over (single instance).
+  useEffect(() => {
+    void api
+      .startupFile()
+      .then((path) => (path ? openDatabaseFile(path) : undefined))
+      .catch(() => {});
+    const un = listen<string>("open-file", (e) => void openDatabaseFile(e.payload));
+    return () => void un.then((f) => f()).catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ----- Tabs -----
   const activeTab = tabs.find((t) => t.id === activeId) ?? null;

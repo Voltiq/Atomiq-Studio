@@ -19,6 +19,8 @@
     "core:webview:allow-set-webview-background-color",
     "opener:default",
     "opener:allow-reveal-item-in-dir",
-    "dialog:default"
+    "dialog:default",
+    "updater:default",
+    "process:allow-restart"
   ]
 }

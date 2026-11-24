@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { connectionForFile } from "./openFile";
 import { emptyConnection } from "./storage";
 import { blankSsh, connectConfig, unknownHostKey } from "./workspace";
 
@@ -29,5 +30,15 @@ describe("unknownHostKey", () => {
   it("finds the fingerprint in the backend's error", () => {
     expect(unknownHostKey("ssh-unknown-host:SHA256:Zm9vYmFy+/=")).toBe("SHA256:Zm9vYmFy+/=");
     expect(unknownHostKey("Couldn't reach the SSH server")).toBeNull();
+  });
+});
+
+describe("opening a database file from Explorer", () => {
+  it("reuses the saved connection for that file, or makes one named after it", () => {
+    const saved = { ...emptyConnection(), engine: "sqlite" as const, name: "Shop", file: "C:/Data/shop.db" };
+    expect(connectionForFile([saved], "c:\\data\\SHOP.db", "sqlite")).toEqual({ connection: saved, isNew: false });
+    const made = connectionForFile([saved], "C:\\Data\\stats.duckdb", "duckdb");
+    expect(made.isNew).toBe(true);
+    expect(made.connection).toMatchObject({ engine: "duckdb", name: "stats.duckdb", file: "C:\\Data\\stats.duckdb" });
   });
 });
