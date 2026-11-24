@@ -122,25 +122,34 @@ fn mysql_roundtrip() {
     let stopped = run(&sid, Some(db), &["SELECT 1", "SELECT nope FROM t", "SELECT 2"]);
     assert_eq!(stopped.results.len(), 2);
 
-    // Truncation keeps counting.
-    let many = block(db_run(
-        sid.clone(),
-        Target {
-            database: Some(db.into()),
-            pin: None,
-        },
-        vec!["SELECT seq FROM seq_1_to_2500".into()],
-        Some(RunOptions {
-            max_rows: 100,
-            ..Default::default()
-        }),
-        None,
-    ));
-    if let Ok(many) = many {
+    // Reading stops at the limit (the server stops sending), unless every row is asked for; the
+    // limit doesn't stay on the connection.
+    let seq = |max_rows: usize, read_all: bool| {
+        block(db_run(
+            sid.clone(),
+            Target {
+                database: Some(db.into()),
+                pin: None,
+            },
+            vec!["SELECT seq FROM seq_1_to_2500".into()],
+            Some(RunOptions {
+                max_rows,
+                read_all,
+                ..Default::default()
+            }),
+            None,
+        ))
+    };
+    // seq_1_to_2500 is MariaDB's; MySQL has no sequence tables.
+    if let Ok(many) = seq(100, false) {
         if many.results[0].error.is_none() {
             assert_eq!(many.results[0].rows.len(), 100);
             assert!(many.results[0].truncated);
-            assert_eq!(many.results[0].row_count, 2500);
+            assert_eq!(many.results[0].row_count, 100);
+            let all = seq(100, true).unwrap();
+            assert_eq!((all.results[0].rows.len(), all.results[0].row_count), (100, 2500));
+            let more = seq(5000, false).unwrap();
+            assert_eq!((more.results[0].rows.len(), more.results[0].truncated), (2500, false));
         }
     }
 
@@ -719,7 +728,7 @@ fn duckdb_roundtrip() {
     assert_eq!(res[3].affected_rows, Some(1));
     assert!(res[5].error.as_ref().unwrap().message.contains("missing"));
     assert_eq!(res[5].error.as_ref().unwrap().code.as_deref(), Some("Catalog"));
-    assert_eq!(res[4].row_count, 5000);
+    assert_eq!(res[4].row_count, 1000);
     assert_eq!(res[4].rows.len(), 1000);
     assert!(res[4].truncated);
 

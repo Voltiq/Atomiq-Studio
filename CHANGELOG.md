@@ -2,7 +2,15 @@
 
 ## Unreleased
 
+### Changed
+- Queries stop reading at the row limit, so `SELECT *` on a large table no longer fetches every row: 18× faster on
+  SQL Server, about 9× on MariaDB and PostgreSQL. A cut-off result shows its count as "1,000+". The row limit
+  goes up to 250,000.
+- The grid draws only the columns in view and only the rows that changed, so wide results scroll smoothly.
+
 ### Fixed
+- A new query result opened at the previous result's scroll position.
+- The grid's top-left corner scrolled away sideways with the column headers.
 - Schema diff on DuckDB created sequences in the schema the script ran in, not the target schema.
 - Schema diff on SQLite kept showing a change for a column declared UNIQUE after the script had run.
 - The table designer on DuckDB couldn't rename, retype or drop columns, or change NOT NULL, on a table with

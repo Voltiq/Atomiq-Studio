@@ -483,5 +483,17 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
     retyped, dropped and added and indexes added, and opening the result again must plan nothing
   - found and fixed: DuckDB sequences were created in the wrong schema; SQLite's indexes for UNIQUE columns
     showed as a difference forever; DuckDB refused designer changes on tables with indexes
-- [ ] Performance targets: 1M-row tables page instantly, 100k-row result sets scroll at 60 fps
+- [x] Performance targets: 1M-row tables page instantly, 100k-row result sets scroll at 60 fps (2026-11-24)
+  - measured with `ATOMIQ_PERF=1 npm run test:integration -- perf` on a 1M-row table, optimized build: the first
+    page 0–4 ms on every engine, a sorted first page 1–6 ms by key and 10–180 ms by an unindexed column, the
+    count 2–50 ms; pages deep into the table cost the server's OFFSET (up to 0.3 s on MariaDB at the very end)
+  - a query stops reading at the row limit instead of reading every row to count it: `SELECT *` on a 1M-row
+    table with the limit at 100k went from 18 s to 1 s on SQL Server and from 2 s to 0.23 s on MariaDB and
+    PostgreSQL. MariaDB and MySQL are told to send no more (`sql_select_limit`, which leaves subqueries,
+    INSERT ... SELECT and routines alone); a cut-off result shows "1,000+" rows. "Most rows a query returns"
+    now goes up to 250,000
+  - the grid draws only the columns in view and redraws a row only when it changes: a scroll step on a 100k-row,
+    40-column result went from 16–25 ms (p95 up to 42 ms) to 3–7 ms (p95 under 16 ms) in a development build
+  - also: a new result opens scrolled to its top-left corner, and the header's corner stays put when scrolling
+    sideways
 - [ ] README screenshots, CHANGELOG, CONTRIBUTING, SECURITY

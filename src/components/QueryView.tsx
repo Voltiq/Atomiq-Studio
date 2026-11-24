@@ -44,7 +44,18 @@ import { ValueEditor } from "./ValueEditor";
 import { ExportDialog } from "./ExportDialog";
 import { HistoryDialog } from "./HistoryDialog";
 import { PlanView } from "./PlanView";
-import { canAnalyze, explainSql, mssqlPlanStatements, parseMssql, parseMysqlJson, parseMysqlTree, parseDuckdb, parsePostgres, parseSqlite, type Plan } from "../lib/explain";
+import {
+  canAnalyze,
+  explainSql,
+  mssqlPlanStatements,
+  parseMssql,
+  parseMysqlJson,
+  parseMysqlTree,
+  parseDuckdb,
+  parsePostgres,
+  parseSqlite,
+  type Plan,
+} from "../lib/explain";
 import { useServices } from "../app/services";
 import { api, errorText } from "../lib/api";
 import { beginSql, isDestructive, isWriteStatement, splitStatements, statementAt, summarize, type StatementSpan } from "../lib/sql";
@@ -159,8 +170,8 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
         body: (
           <>
             <p>
-              Explain analyze runs the statement for real. Atomiq Studio runs it inside a transaction and rolls it back, so data
-              changes are undone{d.family === "mysql" ? ", but MySQL can't undo structure changes (CREATE, ALTER, DROP)" : ""}.
+              Explain analyze runs the statement for real. Atomiq Studio runs it inside a transaction and rolls it back, so data changes are undone
+              {d.family === "mysql" ? ", but MySQL can't undo structure changes (CREATE, ALTER, DROP)" : ""}.
             </p>
             <pre className="confirm-sql">{summarize(span.text, 140)}</pre>
           </>
@@ -184,11 +195,15 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
     if (analyze && write) statements = [beginSql(d.family), ...statements, "ROLLBACK"];
     setRunning(queryId);
     try {
-      const res = await client.run(statements, { database, pin }, { maxRows: 10_000, textLimit: 64 * 1024 * 1024 }, queryId);
+      // SQL Server's measured plan arrives after the statement's rows, so those are read to the end.
+      const res = await client.run(
+        statements,
+        { database, pin },
+        { maxRows: 10_000, textLimit: 64 * 1024 * 1024, readAll: mssql && analyze },
+        queryId,
+      );
       // SQL Server sends the plan as an extra result set after the statement's own rows.
-      const out = mssql
-        ? [...res.results].reverse().find((r) => /showplan/i.test(r.columns[0]?.name ?? ""))
-        : res.results[analyze && write ? 1 : 0];
+      const out = mssql ? [...res.results].reverse().find((r) => /showplan/i.test(r.columns[0]?.name ?? "")) : res.results[analyze && write ? 1 : 0];
       const failed = res.results.find((r) => r.error);
       if (failed?.error) throw new Error(failed.error.message);
       if (!out) throw new Error("The server returned no plan.");
@@ -210,12 +225,7 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
         raw = rows.map((r) => `${r.id}\t${r.parent}\t${r.detail}`).join("\n");
       } else {
         raw = out.rows.map((r) => (typeof r[0] === "string" ? r[0] : r[0] && "text" in r[0] ? r[0].text : "")).join("\n");
-        parsed =
-          d.family === "postgres"
-            ? parsePostgres(raw)
-            : raw.trim().startsWith("{")
-              ? parseMysqlJson(raw)
-              : parseMysqlTree(raw);
+        parsed = d.family === "postgres" ? parsePostgres(raw) : raw.trim().startsWith("{") ? parseMysqlJson(raw) : parseMysqlTree(raw);
         if (d.family === "postgres") raw = JSON.stringify(JSON.parse(raw), null, 2);
         else if (raw.trim().startsWith("{")) raw = JSON.stringify(JSON.parse(raw), null, 2);
       }
@@ -277,12 +287,18 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
       for (const r of res.results) {
         const sql = spans[r.index]?.text ?? "";
         if (r.error) addLog(false, r.error.message, sql);
-        else if (r.hasRows) addLog(true, `${plural(r.rowCount, "row")} returned in ${formatDuration(r.durationMs)}`, sql);
+        else if (r.hasRows)
+          addLog(
+            true,
+            r.truncated
+              ? `First ${plural(r.rows.length, "row")} returned in ${formatDuration(r.durationMs)}; there are more (raise the limit in Settings › Data)`
+              : `${plural(r.rowCount, "row")} returned in ${formatDuration(r.durationMs)}`,
+            sql,
+          );
         else
           addLog(
             true,
-            r.message ??
-              `${r.affectedRows != null ? plural(r.affectedRows, "row") + " affected" : "Done"} in ${formatDuration(r.durationMs)}`,
+            r.message ?? `${r.affectedRows != null ? plural(r.affectedRows, "row") + " affected" : "Done"} in ${formatDuration(r.durationMs)}`,
             sql,
           );
       }
@@ -441,12 +457,7 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
           </Button>
         )}
         {running && (
-          <Button
-            appearance="danger"
-            spacing="compact"
-            iconBefore={Square}
-            onClick={() => void api.cancel(client.sessionId, running)}
-          >
+          <Button appearance="danger" spacing="compact" iconBefore={Square} onClick={() => void api.cancel(client.sessionId, running)}>
             Stop
           </Button>
         )}
@@ -466,11 +477,7 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
         {d.hasDatabases && (
           <label className="db-select">
             <Database size={14} aria-hidden="true" />
-            <select
-              value={tab.database ?? ""}
-              onChange={(e) => onChange({ database: e.target.value || null })}
-              aria-label="Database"
-            >
+            <select value={tab.database ?? ""} onChange={(e) => onChange({ database: e.target.value || null })} aria-label="Database">
               <option value="">{connection.database || "Server default"}</option>
               {databases
                 .filter((name) => name !== connection.database)
@@ -528,7 +535,10 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
                 onClick={() => setActive(i)}
               >
                 Result {n + 1}
-                <span className="results-tab-count">{formatCount(r.rowCount)}</span>
+                <span className="results-tab-count">
+                  {formatCount(r.rowCount)}
+                  {r.truncated && r.rowCount <= r.rows.length ? "+" : ""}
+                </span>
               </button>
             ))}
             {plan && (

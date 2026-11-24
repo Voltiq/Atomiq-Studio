@@ -167,6 +167,12 @@ export interface RunOptions {
   continueOnError?: boolean;
   textLimit?: number;
   transaction?: boolean;
+  /**
+   * Read every row even past maxRows, so all are counted and later result sets still arrive
+   * (SQL Server sends a measured plan after the rows). Otherwise reading stops at maxRows and
+   * `truncated` says there were more.
+   */
+  readAll?: boolean;
 }
 
 export type ExportFormat = "csv" | "tsv" | "json" | "sql";

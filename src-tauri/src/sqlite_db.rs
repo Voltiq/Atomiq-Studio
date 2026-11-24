@@ -182,11 +182,15 @@ fn execute(c: &LiteConn, index: usize, sql: &str, opts: &RunOptions, out: &mut V
     loop {
         match rows.next() {
             Ok(Some(row)) => {
-                entry.row_count += 1;
                 if entry.rows.len() >= opts.max_rows {
                     entry.truncated = true;
+                    if !opts.read_all {
+                        break;
+                    }
+                    entry.row_count += 1;
                     continue;
                 }
+                entry.row_count += 1;
                 let mut values = Vec::with_capacity(count);
                 for (i, col) in columns.iter_mut().enumerate() {
                     let v = row.get_ref(i).map(convert).unwrap_or(Val::Null);

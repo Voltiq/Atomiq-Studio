@@ -45,8 +45,42 @@ CREATE VIEW revenue_by_country AS
   GROUP BY c.country ORDER BY revenue DESC;
 `;
 
-const FIRST = ["Ada", "Linus", "Grace", "Ken", "Margaret", "Dennis", "Barbara", "Edsger", "Frances", "Donald", "Radia", "Tim", "Anita", "Guido", "Sophie", "Bjarne"];
-const LAST = ["Lovelace", "Torvalds", "Hopper", "Thompson", "Hamilton", "Ritchie", "Liskov", "Dijkstra", "Allen", "Knuth", "Perlman", "Berners-Lee", "Borg", "van Rossum", "Wilson", "Stroustrup"];
+const FIRST = [
+  "Ada",
+  "Linus",
+  "Grace",
+  "Ken",
+  "Margaret",
+  "Dennis",
+  "Barbara",
+  "Edsger",
+  "Frances",
+  "Donald",
+  "Radia",
+  "Tim",
+  "Anita",
+  "Guido",
+  "Sophie",
+  "Bjarne",
+];
+const LAST = [
+  "Lovelace",
+  "Torvalds",
+  "Hopper",
+  "Thompson",
+  "Hamilton",
+  "Ritchie",
+  "Liskov",
+  "Dijkstra",
+  "Allen",
+  "Knuth",
+  "Perlman",
+  "Berners-Lee",
+  "Borg",
+  "van Rossum",
+  "Wilson",
+  "Stroustrup",
+];
 const COUNTRIES = ["DE", "US", "GB", "FR", "NL", "SE", "JP", "CA", null];
 const PLANS = ["free", "pro", "team"];
 const STATUSES = ["pending", "paid", "shipped", "delivered", "refunded"];
@@ -55,7 +89,7 @@ function seed(db: Database) {
   db.run(SEED);
   let rnd = 42;
   const next = () => (rnd = (rnd * 1103515245 + 12345) % 2147483648) / 2147483648;
-  const pick = <T,>(list: T[]) => list[Math.floor(next() * list.length)];
+  const pick = <T>(list: T[]) => list[Math.floor(next() * list.length)];
   db.run("BEGIN");
   for (let i = 0; i < 240; i++) {
     const first = pick(FIRST);
@@ -173,13 +207,17 @@ export async function installMockBackend() {
       const names = stmt.getColumnNames();
       const kinds: (ValueKind | null)[] = names.map(() => null);
       while (stmt.step()) {
+        if (result.rows.length >= maxRows) {
+          // Like the real backend: stop at the limit.
+          result.truncated = true;
+          break;
+        }
         const row = stmt.get();
         result.rowCount++;
         row.forEach((v, i) => {
           if (kinds[i] === null && v !== null) kinds[i] = kindOf(v);
         });
-        if (result.rows.length < maxRows) result.rows.push(row.map((v) => toCell(v, textLimit)));
-        else result.truncated = true;
+        result.rows.push(row.map((v) => toCell(v, textLimit)));
       }
       stmt.free();
       result.hasRows = names.length > 0;

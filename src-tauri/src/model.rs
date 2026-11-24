@@ -300,6 +300,11 @@ pub struct RunOptions {
     /// Wrap the statements in a transaction and roll back if one fails.
     #[serde(default)]
     pub transaction: bool,
+    /// Read a statement's rows to the end even past `max_rows`, so they're all counted and later
+    /// result sets (SQL Server's plans) still arrive. Otherwise reading stops at `max_rows`, and
+    /// `truncated` says there were more.
+    #[serde(default)]
+    pub read_all: bool,
 }
 
 impl Default for RunOptions {
@@ -309,6 +314,7 @@ impl Default for RunOptions {
             continue_on_error: false,
             text_limit: default_text_limit(),
             transaction: false,
+            read_all: false,
         }
     }
 }

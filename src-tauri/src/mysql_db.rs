@@ -17,6 +17,8 @@ pub struct MyConn {
     last_used: Instant,
     broken: bool,
     encrypted: bool,
+    /// The connection's sql_select_limit, when it isn't the server's default (none).
+    select_limit: Option<u64>,
 }
 
 impl MyConn {
@@ -175,6 +177,7 @@ pub fn connect(cfg: &ConnectConfig) -> Result<MyConn, String> {
         last_used: Instant::now(),
         broken: false,
         encrypted,
+        select_limit: None,
     })
 }
 
@@ -217,6 +220,25 @@ fn use_database(c: &mut MyConn, database: Option<&str>) -> Result<(), String> {
         describe(&e)
     })?;
     c.database = Some(db.to_string());
+    Ok(())
+}
+
+/// Has the server send at most `limit` rows of each result set (`None`: all of them), so a large
+/// result isn't sent in full only to be cut off here. sql_select_limit only limits the rows sent
+/// back: subqueries, INSERT ... SELECT, CREATE TABLE ... SELECT and stored routines are untouched.
+fn select_limit(c: &mut MyConn, limit: Option<u64>) -> Result<(), String> {
+    if c.select_limit == limit {
+        return Ok(());
+    }
+    let sql = match limit {
+        Some(n) => format!("SET SESSION sql_select_limit = {n}"),
+        None => "SET SESSION sql_select_limit = DEFAULT".to_string(),
+    };
+    c.conn.query_drop(sql).map_err(|e| {
+        c.broken = is_fatal(&e);
+        describe(&e)
+    })?;
+    c.select_limit = limit;
     Ok(())
 }
 
@@ -348,18 +370,23 @@ fn execute(c: &mut MyConn, index: usize, sql: &str, opts: &RunOptions, out: &mut
         for row in set.by_ref() {
             match row {
                 Ok(row) => {
-                    entry.row_count += 1;
-                    if entry.rows.len() < opts.max_rows {
-                        let values = row
-                            .unwrap()
-                            .into_iter()
-                            .zip(columns.iter())
-                            .map(|(v, m)| convert(v, m).into_json(opts.text_limit))
-                            .collect();
-                        entry.rows.push(values);
-                    } else {
+                    if entry.rows.len() >= opts.max_rows {
                         entry.truncated = true;
+                        if !opts.read_all {
+                            // The rest of the set is skipped when the next one is read.
+                            break;
+                        }
+                        entry.row_count += 1;
+                        continue;
                     }
+                    entry.row_count += 1;
+                    let values = row
+                        .unwrap()
+                        .into_iter()
+                        .zip(columns.iter())
+                        .map(|(v, m)| convert(v, m).into_json(opts.text_limit))
+                        .collect();
+                    entry.rows.push(values);
                 }
                 Err(e) => {
                     if is_fatal(&e) {
@@ -404,6 +431,11 @@ pub fn run(
         Err(e) => return (None, Err(e)),
     };
     if let Err(e) = use_database(&mut c, database.as_deref()) {
+        return (Some(c), Err(e));
+    }
+    // One row past the limit tells there are more.
+    let limit = (!opts.read_all).then(|| (opts.max_rows as u64).saturating_add(1));
+    if let Err(e) = select_limit(&mut c, limit) {
         return (Some(c), Err(e));
     }
     on_start(c.conn.connection_id());
@@ -482,6 +514,10 @@ pub fn export(
         Err(e) => return (None, Err(e)),
     };
     if let Err(e) = use_database(&mut c, database.as_deref()) {
+        return (Some(c), Err(e));
+    }
+    // An export takes every row.
+    if let Err(e) = select_limit(&mut c, None) {
         return (Some(c), Err(e));
     }
     on_start(c.conn.connection_id());

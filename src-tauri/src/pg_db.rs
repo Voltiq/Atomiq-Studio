@@ -281,18 +281,23 @@ async fn execute(c: &PgConn, index: usize, sql: &str, opts: &RunOptions, out: &m
                     .collect();
             }
             Ok(SimpleQueryMessage::Row(row)) => {
-                entry.row_count += 1;
-                if entry.rows.len() < opts.max_rows {
-                    let values = (0..row.len())
-                        .map(|i| {
-                            let kind = columns.get(i).map(|c| c.kind).unwrap_or(Kind::Other);
-                            convert(row.get(i), kind).into_json(opts.text_limit)
-                        })
-                        .collect();
-                    entry.rows.push(values);
-                } else {
+                if entry.rows.len() >= opts.max_rows {
                     entry.truncated = true;
+                    if !opts.read_all {
+                        // The connection drops the rest as it arrives.
+                        break;
+                    }
+                    entry.row_count += 1;
+                    continue;
                 }
+                entry.row_count += 1;
+                let values = (0..row.len())
+                    .map(|i| {
+                        let kind = columns.get(i).map(|c| c.kind).unwrap_or(Kind::Other);
+                        convert(row.get(i), kind).into_json(opts.text_limit)
+                    })
+                    .collect();
+                entry.rows.push(values);
             }
             Ok(SimpleQueryMessage::CommandComplete(n)) => {
                 if !entry.has_rows && changes_rows(sql) {

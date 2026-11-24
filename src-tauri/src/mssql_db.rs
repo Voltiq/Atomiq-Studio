@@ -427,11 +427,16 @@ async fn execute(c: &mut MsConn, index: usize, sql: &str, opts: &RunOptions, out
                 entry.columns = columns_of(meta.columns());
             }
             Ok(QueryItem::Row(row)) => {
-                entry.row_count += 1;
                 if entry.rows.len() < opts.max_rows {
+                    entry.row_count += 1;
                     entry.rows.push(row.into_iter().map(|cd| cell(&cd).into_json(opts.text_limit)).collect());
                 } else {
                     entry.truncated = true;
+                    if !opts.read_all {
+                        // The rest is skipped unread when the connection is next used.
+                        break;
+                    }
+                    entry.row_count += 1;
                 }
             }
             Err(e) => {

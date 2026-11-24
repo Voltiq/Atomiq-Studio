@@ -15,7 +15,7 @@ interface Props {
 }
 
 const PAGE_SIZES = ["50", "100", "250", "500", "1000"] as const;
-const MAX_ROWS = ["500", "1000", "5000", "10000", "50000"] as const;
+const MAX_ROWS = ["500", "1000", "5000", "10000", "50000", "100000", "250000"] as const;
 const FONT_SIZES = ["12", "13", "14", "15", "16"] as const;
 
 export function SettingsDialog({ settings, onChange, onClose }: Props) {

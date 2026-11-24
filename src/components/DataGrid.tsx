@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpRight, KeyRound } from "lucide-react";
 import type { CellValue, ValueKind } from "../lib/types";
 import type { SortSpec } from "../lib/dialects/types";
@@ -47,7 +47,21 @@ interface Props {
 const ROW_H = 28;
 const HEADER_H = 34;
 const GUTTER_W = 56;
+/** Rows and columns drawn beyond the visible ones, so scrolling doesn't show gaps. */
 const OVERSCAN = 8;
+const OVERSCAN_COLS = 2;
+
+const rowNumber = new Intl.NumberFormat();
+
+/** The columns that cross the visible width, plus a few either side. */
+function columnWindow(lefts: number[], scrollLeft: number, width: number): [number, number] {
+  const count = lefts.length - 1;
+  let c0 = 0;
+  while (c0 < count && lefts[c0 + 1] <= scrollLeft + GUTTER_W) c0++;
+  let c1 = c0;
+  while (c1 < count && lefts[c1] < scrollLeft + width) c1++;
+  return [Math.max(0, c0 - OVERSCAN_COLS), Math.min(count, c1 + OVERSCAN_COLS)];
+}
 
 const NUMERIC: ValueKind[] = ["number"];
 
@@ -88,8 +102,11 @@ export function DataGrid({
   onFollow,
 }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
-  const [scrollTop, setScrollTop] = useState(0);
+  // What's in view: the first visible row and the columns drawn. It changes only when the view crosses
+  // a row or a column, so scrolling within one draws nothing new.
+  const [view, setView] = useState({ row: 0, c0: 0, c1: 0 });
   const [viewport, setViewport] = useState(600);
+  const [viewportW, setViewportW] = useState(1200);
   const [active, setActive] = useState<Cell | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [anchor, setAnchor] = useState<number | null>(null);
@@ -105,6 +122,11 @@ export function DataGrid({
     setWidths(columns.map((c, i) => estimateWidth(c, rows, i)));
     setActive(null);
     setSelected(new Set());
+    // A different result starts at its top-left corner.
+    if (scroller.current) {
+      scroller.current.scrollTop = 0;
+      scroller.current.scrollLeft = 0;
+    }
     // Only when the columns change, not on every page.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [columnKey]);
@@ -112,9 +134,13 @@ export function DataGrid({
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setViewport(el.clientHeight));
+    const measure = () => {
+      setViewport(el.clientHeight);
+      setViewportW(el.clientWidth);
+    };
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
-    setViewport(el.clientHeight);
+    measure();
     return () => ro.disconnect();
   }, []);
 
@@ -130,8 +156,17 @@ export function DataGrid({
   }, [columns.length, widths]);
   const totalWidth = lefts[lefts.length - 1] ?? GUTTER_W;
 
-  const first = Math.max(0, Math.floor(scrollTop / ROW_H) - OVERSCAN);
-  const last = Math.min(rows.length, Math.ceil((scrollTop + viewport) / ROW_H) + OVERSCAN);
+  const updateView = useCallback(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const row = Math.floor(el.scrollTop / ROW_H);
+    const [c0, c1] = columnWindow(lefts, el.scrollLeft, el.clientWidth);
+    setView((v) => (v.row === row && v.c0 === c0 && v.c1 === c1 ? v : { row, c0, c1 }));
+  }, [lefts]);
+  useLayoutEffect(updateView, [updateView, viewport, viewportW, columns.length]);
+
+  const first = Math.max(0, view.row - OVERSCAN);
+  const last = Math.min(rows.length, view.row + Math.ceil(viewport / ROW_H) + OVERSCAN);
 
   const valueAt = (r: number, c: number): CellValue => {
     const staged = editedValue?.(r, c);
@@ -203,9 +238,7 @@ export function DataGrid({
     if (list.length === 1 && active) {
       text = cellText(valueAt(active.row, active.col)) ?? "";
     } else {
-      text = list
-        .map((r) => columns.map((_, c) => (cellText(valueAt(r, c)) ?? "").replace(/[\t\n\r]/g, " ")).join("\t"))
-        .join("\n");
+      text = list.map((r) => columns.map((_, c) => (cellText(valueAt(r, c)) ?? "").replace(/[\t\n\r]/g, " ")).join("\t")).join("\n");
     }
     void navigator.clipboard.writeText(text);
   }
@@ -297,102 +330,49 @@ export function DataGrid({
     return i < 0 ? null : { dir: sort[i].dir, order: sort.length > 1 ? i + 1 : null };
   };
 
+  // Rows call back through a ref, so their props stay the same between scrolls and React can skip them.
+  const actions = useRef<RowActions>(null!);
+  actions.current = {
+    pointerDown: onRowPointerDown,
+    startEdit,
+    finishEdit,
+    setEditingText: (text) => setEditing((e) => (e ? { ...e, text } : e)),
+    menu: (e, cell) => {
+      const r = cell.row;
+      const rowsForMenu = selected.has(r) ? selectedRows() : [r];
+      if (!selected.has(r)) {
+        setSelected(new Set([r]));
+        setActive(cell);
+      }
+      onCellMenu?.(e, cell, rowsForMenu);
+    },
+    gutterMenu: (e, r) => onCellMenu?.(e, { row: r, col: active?.col ?? 0 }, selected.has(r) ? selectedRows() : [r]),
+    follow: (cell) => onFollow?.(cell),
+  };
+
   const visible: ReactNode[] = [];
   for (let r = first; r < last; r++) {
     const state = rowState?.(r) ?? null;
-    const isSelected = selected.has(r);
     visible.push(
-      <div
+      <GridRow
         key={r}
-        className={cx("grid-row", isSelected && "is-selected", state && `is-${state}`, r % 2 === 1 && "is-odd")}
-        style={{ transform: `translateY(${HEADER_H + r * ROW_H}px)`, width: totalWidth }}
-        role="row"
-        aria-rowindex={r + 2}
-      >
-        <div
-          className="grid-gutter"
-          role="rowheader"
-          onPointerDown={(e) => onRowPointerDown(e, r, null)}
-          onContextMenu={(e) => onCellMenu?.(e, { row: r, col: active?.col ?? 0 }, selected.has(r) ? selectedRows() : [r])}
-        >
-          {state === "inserted" ? "+" : (firstRowNumber + r).toLocaleString()}
-        </div>
-        {columns.map((col, c) => {
-          const staged = editedValue?.(r, c);
-          const v = staged !== undefined ? staged : rows[r][c];
-          const isActive = active?.row === r && active.col === c;
-          const isEditing = editing?.cell.row === r && editing.cell.col === c;
-          return (
-            <div
-              key={c}
-              role="gridcell"
-              className={cx(
-                "grid-cell",
-                v === null && "is-null",
-                NUMERIC.includes(col.kind) && "is-number",
-                v !== null && typeof v === "object" && "is-special",
-                staged !== undefined && "is-edited",
-                isActive && "is-active",
-              )}
-              style={{ left: lefts[c], width: widths[c] }}
-              onPointerDown={(e) => onRowPointerDown(e, r, c)}
-              onDoubleClick={() => startEdit({ row: r, col: c })}
-              onContextMenu={(e) => {
-                const rowsForMenu = selected.has(r) ? selectedRows() : [r];
-                if (!selected.has(r)) {
-                  setSelected(new Set([r]));
-                  setActive({ row: r, col: c });
-                }
-                onCellMenu?.(e, { row: r, col: c }, rowsForMenu);
-              }}
-            >
-              {isEditing ? (
-                <input
-                  className="grid-editor"
-                  autoFocus
-                  spellCheck={false}
-                  value={editing.text}
-                  onChange={(e) => setEditing({ cell: editing.cell, text: e.target.value })}
-                  onBlur={() => finishEdit(true)}
-                  onKeyDown={(e) => {
-                    e.stopPropagation();
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      finishEdit(true, "down");
-                    } else if (e.key === "Tab") {
-                      e.preventDefault();
-                      finishEdit(true, "right");
-                    } else if (e.key === "Escape") {
-                      e.preventDefault();
-                      finishEdit(false);
-                    }
-                  }}
-                />
-              ) : (
-                <>
-                  <span className="grid-text">{displayText(v)}</span>
-                  {v !== null && linkColumns?.has(c) && onFollow && rowState?.(r) !== "inserted" && (
-                    <button
-                      type="button"
-                      className="grid-link"
-                      tabIndex={-1}
-                      aria-label={`Open the row this ${col.name} points to`}
-                      data-tooltip="Open the referenced row"
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onFollow({ row: r, col: c });
-                      }}
-                    >
-                      <ArrowUpRight size={12} aria-hidden="true" />
-                    </button>
-                  )}
-                </>
-              )}
-            </div>
-          );
-        })}
-      </div>,
+        r={r}
+        values={rows[r]}
+        label={state === "inserted" ? "+" : rowNumber.format(firstRowNumber + r)}
+        state={state}
+        selected={selected.has(r)}
+        activeCol={active?.row === r ? active.col : null}
+        editing={editing?.cell.row === r ? editing : null}
+        editedValue={editedValue}
+        columns={columns}
+        c0={view.c0}
+        c1={view.c1}
+        lefts={lefts}
+        widths={widths}
+        totalWidth={totalWidth}
+        links={onFollow ? linkColumns : undefined}
+        actions={actions}
+      />,
     );
   }
 
@@ -404,18 +384,20 @@ export function DataGrid({
       role="grid"
       aria-rowcount={rows.length + 1}
       aria-colcount={columns.length}
-      onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+      onScroll={updateView}
       onKeyDown={onKeyDown}
     >
       <div className="grid-inner" style={{ width: totalWidth, height: HEADER_H + rows.length * ROW_H }}>
         <div className="grid-header" style={{ width: totalWidth, height: HEADER_H }} role="row">
           <div className="grid-gutter grid-corner" aria-hidden="true" />
-          {columns.map((col, c) => {
+          {columns.slice(view.c0, view.c1).map((col, i) => {
+            const c = view.c0 + i;
             const s = sortOf(col.name);
             return (
               <div
                 key={c}
                 role="columnheader"
+                aria-colindex={c + 1}
                 aria-sort={s ? (s.dir === "asc" ? "ascending" : "descending") : undefined}
                 className={cx("grid-head", onSort && "is-sortable", NUMERIC.includes(col.kind) && "is-number")}
                 style={{ left: lefts[c], width: widths[c] }}
@@ -442,3 +424,144 @@ export function DataGrid({
     </div>
   );
 }
+
+interface RowActions {
+  pointerDown: (e: React.MouseEvent, row: number, col: number | null) => void;
+  startEdit: (cell: Cell) => void;
+  finishEdit: (save: boolean, move?: "down" | "right") => void;
+  setEditingText: (text: string) => void;
+  menu: (e: React.MouseEvent, cell: Cell) => void;
+  gutterMenu: (e: React.MouseEvent, row: number) => void;
+  follow: (cell: Cell) => void;
+}
+
+interface RowProps {
+  r: number;
+  values: CellValue[];
+  label: string;
+  state: RowState;
+  selected: boolean;
+  /** The active cell's column, when it's in this row. */
+  activeCol: number | null;
+  editing: { cell: Cell; text: string } | null;
+  editedValue?: (row: number, col: number) => CellValue | undefined;
+  columns: GridColumn[];
+  /** The columns drawn: c0 up to (not including) c1. */
+  c0: number;
+  c1: number;
+  lefts: number[];
+  widths: number[];
+  totalWidth: number;
+  links?: Set<number>;
+  actions: MutableRefObject<RowActions>;
+}
+
+/** One row of cells. Only drawn again when something it shows changes. */
+const GridRow = memo(function GridRow({
+  r,
+  values,
+  label,
+  state,
+  selected,
+  activeCol,
+  editing,
+  editedValue,
+  columns,
+  c0,
+  c1,
+  lefts,
+  widths,
+  totalWidth,
+  links,
+  actions,
+}: RowProps) {
+  const cells: ReactNode[] = [];
+  for (let c = c0; c < c1; c++) {
+    const col = columns[c];
+    const staged = editedValue?.(r, c);
+    const v = staged !== undefined ? staged : (values?.[c] ?? null);
+    const isEditing = editing?.cell.col === c;
+    cells.push(
+      <div
+        key={c}
+        role="gridcell"
+        aria-colindex={c + 1}
+        className={cx(
+          "grid-cell",
+          v === null && "is-null",
+          NUMERIC.includes(col.kind) && "is-number",
+          v !== null && typeof v === "object" && "is-special",
+          staged !== undefined && "is-edited",
+          activeCol === c && "is-active",
+        )}
+        style={{ left: lefts[c], width: widths[c] }}
+        onPointerDown={(e) => actions.current.pointerDown(e, r, c)}
+        onDoubleClick={() => actions.current.startEdit({ row: r, col: c })}
+        onContextMenu={(e) => actions.current.menu(e, { row: r, col: c })}
+      >
+        {isEditing && editing ? (
+          <input
+            className="grid-editor"
+            autoFocus
+            spellCheck={false}
+            value={editing.text}
+            onChange={(e) => actions.current.setEditingText(e.target.value)}
+            onBlur={() => actions.current.finishEdit(true)}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === "Enter") {
+                e.preventDefault();
+                actions.current.finishEdit(true, "down");
+              } else if (e.key === "Tab") {
+                e.preventDefault();
+                actions.current.finishEdit(true, "right");
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                actions.current.finishEdit(false);
+              }
+            }}
+          />
+        ) : (
+          <>
+            <span className="grid-text">{displayText(v)}</span>
+            {v !== null && links?.has(c) && state !== "inserted" && (
+              <button
+                type="button"
+                className="grid-link"
+                tabIndex={-1}
+                aria-label={`Open the row this ${col.name} points to`}
+                data-tooltip="Open the referenced row"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  actions.current.follow({ row: r, col: c });
+                }}
+              >
+                <ArrowUpRight size={12} aria-hidden="true" />
+              </button>
+            )}
+          </>
+        )}
+      </div>,
+    );
+  }
+  return (
+    <div
+      className={cx("grid-row", selected && "is-selected", state && `is-${state}`, r % 2 === 1 && "is-odd")}
+      style={{ transform: `translateY(${HEADER_H + r * ROW_H}px)`, width: totalWidth }}
+      role="row"
+      aria-rowindex={r + 2}
+      aria-selected={selected}
+    >
+      <div
+        className="grid-gutter"
+        role="rowheader"
+        onPointerDown={(e) => actions.current.pointerDown(e, r, null)}
+        onContextMenu={(e) => actions.current.gutterMenu(e, r)}
+      >
+        {label}
+      </div>
+      {cells}
+    </div>
+  );
+});

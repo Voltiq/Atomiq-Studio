@@ -1056,10 +1056,10 @@
   font-weight: 700;
 }
 
+/* Stays put when the grid scrolls sideways, like the row numbers below it. */
 .grid-corner {
-  position: absolute;
-  left: 0;
   top: 0;
+  z-index: 3;
 }
 
 .grid-cell {

@@ -85,6 +85,8 @@ and runs `src/integration/*.it.ts` through it. SQLite and DuckDB always run; set
 `windows@host:port` for SQL Server) for the servers. The tests make databases of their own and drop them
 afterwards; for an account that can't, `<variable>_DB` names an existing database to work in. CI runs everything
 against MariaDB, MySQL, PostgreSQL and SQL Server in Docker on every push.
+`ATOMIQ_PERF=1 npm run test:integration -- perf` times paging, counting, sorting and a 100k-row query on a
+1M-row table in each engine (set `ATOMIQ_BRIDGE` to a `--release` build of the bridge for the app's speed).
 
 The app icon's source is `src-tauri/icons/icon.svg`; regenerate the sizes with `npx tauri icon src-tauri/icons/icon.svg`.
 

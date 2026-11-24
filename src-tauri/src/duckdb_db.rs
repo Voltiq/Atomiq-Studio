@@ -297,14 +297,17 @@ fn execute(c: &DuckConn, index: usize, sql: &str, opts: &RunOptions, out: &mut V
             }
         };
         let rows = batch.num_rows();
-        entry.row_count += rows as u64;
         let room = opts.max_rows.saturating_sub(entry.rows.len());
         if room < rows {
             entry.truncated = true;
         }
         let take = rows.min(room);
+        entry.row_count += if opts.read_all { rows } else { take } as u64;
         if take == 0 {
-            continue;
+            if opts.read_all {
+                continue;
+            }
+            break;
         }
         let mut cols = Vec::with_capacity(columns.len());
         for (i, col) in columns.iter().enumerate() {
