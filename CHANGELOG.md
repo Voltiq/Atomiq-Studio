@@ -9,8 +9,8 @@ The first release with an installer.
   Installed copies check GitHub Releases once a day and offer new versions, which install on their own; only
   versions signed with the project's key install. Settings › Updates checks on demand.
 - **Open database files from Explorer**: "Open with Atomiq Studio" on SQLite and DuckDB files (`.db`,
-  `.sqlite`, `.sqlite3`, `.db3`, `.duckdb`, `.ddb`) and in their "Open with" list, without becoming the default
-  app. The file's kind is read from its first bytes, so a DuckDB file named `.db` opens as DuckDB. A file
+  `.sqlite`, `.sqlite3`, `.db3`, `.duckdb`, `.ddb`) and in their "Open with" list. An app already chosen for
+  those files stays the default; where there's none, Windows uses Atomiq Studio. The file's kind is read from its first bytes, so a DuckDB file named `.db` opens as DuckDB. A file
   that already has a saved connection opens with it.
 - **One window**: starting Atomiq Studio again (or opening another file) brings the open window to the front
   and opens the file there.

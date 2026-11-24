@@ -466,7 +466,9 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
     `ci.yml` type-checks, tests and builds every push
 - [x] Single instance; open SQLite and DuckDB files with Atomiq Studio from Explorer (2026-11-24)
   - "Open with Atomiq Studio" on `.db`, `.sqlite`, `.sqlite3`, `.db3`, `.duckdb` and `.ddb` files and in their
-    "Open with" list, all under HKCU and removed on uninstall; the default app for those files isn't changed
+    "Open with" list, all under HKCU and removed on uninstall; an app already chosen for those files stays the default (where
+    there's none, Windows uses Atomiq Studio). Checked with a real install: Explorer shows the icon and the
+    "Database file" type
   - the kind comes from the file's first bytes (a DuckDB file named `.db` opens as DuckDB); a file with a
     saved connection opens with it, otherwise a connection named after the file is added
   - a second launch hands its file to the open window and brings it to the front

@@ -53,7 +53,9 @@ Windows account only, so it needs no administrator rights. It isn't code-signed 
 choose *More info › Run anyway*. Installed copies check for new versions once a day and update themselves.
 
 The installer adds **Open with Atomiq Studio** to the right-click menu of SQLite and DuckDB files (`.db`,
-`.sqlite`, `.sqlite3`, `.db3`, `.duckdb`, `.ddb`) without becoming their default app.
+`.sqlite`, `.sqlite3`, `.db3`, `.duckdb`, `.ddb`) and to their "Open with" list. An app you've already chosen for
+those files stays the default; for files with no default app yet, Windows opens them with Atomiq Studio and
+shows its icon.
 
 ## Development
 

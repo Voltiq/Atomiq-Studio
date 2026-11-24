@@ -1,7 +1,7 @@
 ; Extra install steps for Atomiq Studio's NSIS installer (wired up in tauri.conf.json).
 ;
-; Adds Atomiq Studio for SQLite and DuckDB files, without taking over what opens
-; them by default:
+; Adds Atomiq Studio for SQLite and DuckDB files. It never replaces an app already
+; chosen for them; where none is, Windows uses this one (an OpenWithProgids entry):
 ;   - "Open with Atomiq Studio" on the right-click menu of those files
 ;   - Atomiq Studio in their "Open with" list
 ; Everything goes under HKCU, so no administrator rights are needed, and the
