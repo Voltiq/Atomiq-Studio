@@ -192,18 +192,16 @@ export function duckdbDialect(): Dialect {
          ORDER BY 1`,
         database,
       );
-      return rows.map(
-        (row): TableSummary => ({
-          name: row.name ?? "",
-          schema,
-          type: row.kind === "view" ? "view" : "table",
-          rows: num(row.row_count),
-          dataBytes: null,
-          indexBytes: null,
-          engine: null,
-          comment: row.comment,
-        }),
-      );
+      return rows.map((row): TableSummary => ({
+        name: row.name ?? "",
+        schema,
+        type: row.kind === "view" ? "view" : "table",
+        rows: num(row.row_count),
+        dataBytes: null,
+        indexBytes: null,
+        engine: null,
+        comment: row.comment,
+      }));
     },
 
     async describe(r, ref, type) {
@@ -336,9 +334,7 @@ export function duckdbDialect(): Dialect {
 
     selectPage(ref, p) {
       const whereSql = p.where.trim() ? ` WHERE ${p.where.trim()}` : "";
-      const order = p.orderBy.length
-        ? ` ORDER BY ${p.orderBy.map((s) => `${q(s.column)} ${s.dir.toUpperCase()}`).join(", ")}`
-        : "";
+      const order = p.orderBy.length ? ` ORDER BY ${p.orderBy.map((s) => `${q(s.column)} ${s.dir.toUpperCase()}`).join(", ")}` : "";
       const rowId = p.rowId ? `${p.rowId} AS ${q(ROWID_ALIAS)}, ` : "";
       return `SELECT ${rowId}* FROM ${qualify(ref)}${whereSql}${order} LIMIT ${p.limit} OFFSET ${p.offset}`;
     },
@@ -403,14 +399,19 @@ export function duckdbDialect(): Dialect {
       s.push(...fillNullsFirst(dialect, ref, design));
       const map = originalKeyMap(design);
       const table = qualify(ref);
-      const alter = (clause: string) => s.push(`ALTER TABLE ${table} ${clause}`);
+      // DuckDB refuses most ALTERs (all but adding columns and setting defaults) while the table has an
+      // index, so the table's indexes are dropped first and made again at the end.
+      let restructure = false;
+      const alter = (clause: string, blockedByIndexes = false) => {
+        restructure ||= blockedByIndexes;
+        s.push(`ALTER TABLE ${table} ${clause}`);
+      };
       const schemaPrefix = ref.schema ? `${q(ref.schema)}.` : "";
 
       // DuckDB can't add or drop constraints on an existing table.
       const keptFks = new Set(design.foreignKeys.flatMap((f) => (f.original ? [f.original.name] : [])));
       const fkChanged =
-        details.foreignKeys.some((f) => !keptFks.has(f.name)) ||
-        design.foreignKeys.some((f) => !f.original || foreignKeyChanged(f, map));
+        details.foreignKeys.some((f) => !keptFks.has(f.name)) || design.foreignKeys.some((f) => !f.original || foreignKeyChanged(f, map));
       const uniqueChanged =
         details.indexes.some((i) => i.constraint && !i.primary && !design.indexes.some((d) => d.original?.name === i.name)) ||
         design.indexes.some((i) => i.original?.constraint && indexChanged(i, map));
@@ -425,20 +426,21 @@ export function duckdbDialect(): Dialect {
       for (const i of design.indexes) {
         if (i.original && !i.original.constraint && indexChanged(i, map)) s.push(`DROP INDEX ${schemaPrefix}${q(i.original.name)}`);
       }
+      const dropKeptAt = s.length;
 
       const kept = new Set(design.columns.flatMap((c) => (c.original ? [c.original.name] : [])));
       const dropped = details.columns.filter((c) => !kept.has(c.name));
-      for (const c of dropped) alter(`DROP COLUMN ${q(c.name)}`);
+      for (const c of dropped) alter(`DROP COLUMN ${q(c.name)}`, true);
 
       for (const c of design.columns) {
         const o = c.original;
         if (!o || !columnChanged(c, dialect)) continue;
         const name = q(c.name.trim());
-        if (c.name.trim() !== o.name) alter(`RENAME COLUMN ${q(o.name)} TO ${name}`);
+        if (c.name.trim() !== o.name) alter(`RENAME COLUMN ${q(o.name)} TO ${name}`, true);
         if (c.type.trim().toLowerCase() !== o.type.toLowerCase()) {
-          alter(`ALTER COLUMN ${name} TYPE ${c.type.trim()} USING ${name}::${c.type.trim()}`);
+          alter(`ALTER COLUMN ${name} TYPE ${c.type.trim()} USING ${name}::${c.type.trim()}`, true);
         }
-        if (c.nullable !== o.nullable) alter(`ALTER COLUMN ${name} ${c.nullable ? "DROP" : "SET"} NOT NULL`);
+        if (c.nullable !== o.nullable) alter(`ALTER COLUMN ${name} ${c.nullable ? "DROP" : "SET"} NOT NULL`, true);
         if (c.autoIncrement !== o.autoIncrement) {
           if (c.autoIncrement) {
             const seq = sequenceRef(ref, ref.name, c.name.trim());
@@ -459,16 +461,20 @@ export function duckdbDialect(): Dialect {
         alter(`ADD COLUMN ${columnDef(c, ref, ref.name)}`);
       }
 
-      for (const i of design.indexes) {
-        if (i.original?.constraint) continue;
-        if (!i.original || indexChanged(i, map)) s.push(indexStatement(design, i, table, design.name.trim() || ref.name));
-      }
-
       s.push(...commentStatements(table, design, true));
       if (design.comment !== (details.options.comment ?? "")) {
         s.push(`COMMENT ON TABLE ${table} IS ${design.comment ? lit(design.comment) : "NULL"}`);
       }
-      if (design.name.trim() && design.name.trim() !== ref.name) alter(`RENAME TO ${q(design.name.trim())}`);
+      const finalName = design.name.trim() || ref.name;
+      if (finalName !== ref.name) alter(`RENAME TO ${q(finalName)}`, true);
+
+      const untouched = design.indexes.filter((i) => i.original && !i.original.constraint && !indexChanged(i, map));
+      if (restructure) s.splice(dropKeptAt, 0, ...untouched.map((i) => `DROP INDEX ${schemaPrefix}${q(i.original!.name)}`));
+      const finalTable = qualify({ ...ref, name: finalName });
+      for (const i of design.indexes) {
+        if (i.original?.constraint) continue;
+        if (!i.original || indexChanged(i, map) || (restructure && untouched.includes(i))) s.push(indexStatement(design, i, finalTable, finalName));
+      }
 
       if (dropped.length) {
         plan.warnings.push(

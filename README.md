@@ -76,6 +76,16 @@ database with the demo shop, `scripts/demo-shop.postgres.sql` a PostgreSQL one. 
 `ATOMIQ_MSSQL_DEMO=windows@localhost:1433 cargo test mssql_demo -- --ignored` creates an `atomiq_demo` database there.
 SQL Server needs TCP/IP turned on in SQL Server Configuration Manager.
 
+`npm run test:integration` runs the interface's own SQL against real servers: schema diff (migrating an old
+version of a shop schema to the new one, then diffing again to find nothing left), data compare (syncing two
+tables and comparing again) and the table designer (create, then rename, retype, drop and add columns and
+indexes). It builds `src-tauri/examples/bridge.rs`, which serves the app's database commands without a window,
+and runs `src/integration/*.it.ts` through it. SQLite and DuckDB always run; set `ATOMIQ_TEST_MARIADB`,
+`ATOMIQ_TEST_MYSQL`, `ATOMIQ_TEST_PG` and `ATOMIQ_TEST_MSSQL` (`user:password@host:port`, or
+`windows@host:port` for SQL Server) for the servers. The tests make databases of their own and drop them
+afterwards; for an account that can't, `<variable>_DB` names an existing database to work in. CI runs everything
+against MariaDB, MySQL, PostgreSQL and SQL Server in Docker on every push.
+
 The app icon's source is `src-tauri/icons/icon.svg`; regenerate the sizes with `npx tauri icon src-tauri/icons/icon.svg`.
 
 ### Releases
@@ -108,10 +118,12 @@ src/
   lib/
     dialects/             Per-engine SQL: introspection, quoting, paging, row edits, DDL plans
     api.ts, client.ts     Tauri command bindings
+  integration/            Integration tests against real servers, through the test bridge
     mock.ts               Browser preview backend (dev only)
   styles/                 tokens.css (Graphiq), components.css, forms.css, app.css
 installer/                 NSIS artwork (make-images.ps1), Explorer menu entries (hooks.nsh), build.ps1
 src-tauri/src/
+  bridge.rs               The database commands over stdin / stdout, for the integration tests
   launch.rs               Opening database files from Explorer, single instance
   session.rs              Pooled and pinned connections, run / cancel / export commands
   mysql_db.rs, pg_db.rs, sqlite_db.rs

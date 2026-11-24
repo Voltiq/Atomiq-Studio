@@ -473,6 +473,15 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
     saved connection opens with it, otherwise a connection named after the file is added
   - a second launch hands its file to the open window and brings it to the front
 - [ ] Keyboard shortcut sheet and full screen-reader pass (grid roles, live regions)
-- [ ] Integration tests against MariaDB, MySQL and PostgreSQL in Docker on CI
+- [x] Integration tests against MariaDB, MySQL, PostgreSQL and SQL Server in Docker on CI (2026-11-24)
+  - a Linux CI job starts MariaDB 11.4, MySQL 8.4, PostgreSQL 17 and SQL Server 2022 as service containers and
+    runs the backend's tests against each, then `npm run test:integration`
+  - `src-tauri/examples/bridge.rs` serves the app's database commands over stdin / stdout, so the interface's
+    own schema diff, data compare and table designer code runs against real servers (and SQLite and DuckDB files)
+  - schema diff: an old shop schema is migrated to the new one and diffed again, which must find nothing; data
+    compare: two tables are synced and compared again; the designer: tables are made, then columns renamed,
+    retyped, dropped and added and indexes added, and opening the result again must plan nothing
+  - found and fixed: DuckDB sequences were created in the wrong schema; SQLite's indexes for UNIQUE columns
+    showed as a difference forever; DuckDB refused designer changes on tables with indexes
 - [ ] Performance targets: 1M-row tables page instantly, 100k-row result sets scroll at 60 fps
 - [ ] README screenshots, CHANGELOG, CONTRIBUTING, SECURITY

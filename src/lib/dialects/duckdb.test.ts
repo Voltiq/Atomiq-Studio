@@ -12,7 +12,16 @@ function orders(): TableDetails {
     ref: { database: "shop", schema: "main", name: "orders" },
     type: "table",
     columns: [
-      { name: "id", type: "BIGINT", nullable: false, default: "nextval('orders_id_seq')", autoIncrement: true, identity: "serial", comment: "", primaryKey: true },
+      {
+        name: "id",
+        type: "BIGINT",
+        nullable: false,
+        default: "nextval('orders_id_seq')",
+        autoIncrement: true,
+        identity: "serial",
+        comment: "",
+        primaryKey: true,
+      },
       { name: "total", type: "DECIMAL(10,2)", nullable: true, default: null, autoIncrement: false, comment: "", primaryKey: false },
     ],
     indexes: [{ name: "PRIMARY KEY", columns: ["id"], kind: "unique", primary: true, constraint: true }],
@@ -42,9 +51,23 @@ describe("DuckDB dialect", () => {
     const design = designFromDetails(details, d);
     expect(design.columns[0].autoIncrement).toBe(true);
     design.columns[1].nullable = false;
+    expect(d.alterTable(details.ref, design, details).statements).toEqual(['ALTER TABLE "main"."orders" ALTER COLUMN "total" SET NOT NULL']);
+  });
+
+  it("drops a table's indexes around changes DuckDB refuses while they're there, then makes them again", () => {
+    const details = orders();
+    details.indexes.push({ name: "orders_total", columns: ["total"], kind: "index", primary: false });
+    const design = designFromDetails(details, d);
+    design.columns[1].name = "amount";
     expect(d.alterTable(details.ref, design, details).statements).toEqual([
-      'ALTER TABLE "main"."orders" ALTER COLUMN "total" SET NOT NULL',
+      'DROP INDEX "main"."orders_total"',
+      'ALTER TABLE "main"."orders" RENAME COLUMN "total" TO "amount"',
+      'CREATE INDEX "orders_total" ON "main"."orders" ("amount")',
     ]);
+    // Adding a column is allowed with indexes in place.
+    const added = designFromDetails(details, d);
+    added.columns.push(newColumn(d, { name: "note" }));
+    expect(d.alterTable(details.ref, added, details).statements).toEqual(['ALTER TABLE "main"."orders" ADD COLUMN "note" VARCHAR']);
   });
 
   it("warns that keys can't change on an existing table", () => {
@@ -91,9 +114,7 @@ describe("DuckDB plans", () => {
       JSON.stringify({
         operator: [
           step("RESULT_COLLECTOR", 0, 0, [
-            step("EXPLAIN_ANALYZE", 0, 0, [
-              step("HASH_GROUP_BY", 0.002, 48, [step("TABLE_SCAN", 0.001, 98, [], { Filters: "n>1" })]),
-            ]),
+            step("EXPLAIN_ANALYZE", 0, 0, [step("HASH_GROUP_BY", 0.002, 48, [step("TABLE_SCAN", 0.001, 98, [], { Filters: "n>1" })])]),
           ]),
         ],
       }),

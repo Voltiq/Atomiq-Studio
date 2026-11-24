@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Schema diff on DuckDB created sequences in the schema the script ran in, not the target schema.
+- Schema diff on SQLite kept showing a change for a column declared UNIQUE after the script had run.
+- The table designer on DuckDB couldn't rename, retype or drop columns, or change NOT NULL, on a table with
+  indexes; it now drops the indexes first and makes them again.
+
+### Added
+- Integration tests: schema diff, data compare and the table designer run against MariaDB, MySQL, PostgreSQL and
+  SQL Server (in Docker on CI) and against SQLite and DuckDB files.
+
 ## 0.5.0 — 2026-11-24
 
 The first release with an installer.

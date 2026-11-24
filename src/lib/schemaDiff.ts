@@ -232,6 +232,9 @@ function tableNotes(design: TableDesign, target: TableDetails, d: Dialect): stri
   return notes;
 }
 
+/** Index names the engine gives and nobody can choose. */
+const ENGINE_NAMED = /^sqlite_autoindex_/;
+
 /**
  * The source table's structure as an edit of the target table: columns,
  * indexes and keys that exist on both sides keep the target's originals, so
@@ -256,10 +259,15 @@ export function designAgainst(source: TableDetails, target: TableDetails, sd: Di
     for (const [k, v] of Object.entries(i.lengths)) lengths[keyFor.get(k) ?? k] = v;
     const match =
       base.indexes.find((b) => !taken.has(b.key) && b.name === i.name) ??
-      base.indexes.find((b) => !taken.has(b.key) && b.kind === i.kind && sameList(b.columns, cols) && !(b.name && src.indexes.some((s) => s.name === b.name)));
+      base.indexes.find(
+        (b) => !taken.has(b.key) && b.kind === i.kind && sameList(b.columns, cols) && !(b.name && src.indexes.some((s) => s.name === b.name)),
+      );
     if (match) taken.add(match.key);
     return {
       ...i,
+      // A name the engine made up (SQLite's for UNIQUE columns) can't be given to an index, so the
+      // target's own name for the same index is as good.
+      name: match && ENGINE_NAMED.test(i.name) ? match.name : i.name,
       columns: cols,
       lengths,
       key: match?.key ?? i.key,
@@ -272,7 +280,11 @@ export function designAgainst(source: TableDetails, target: TableDetails, sd: Di
     const match =
       base.foreignKeys.find((b) => !takenFk.has(b.key) && !!f.name && b.name === f.name) ??
       base.foreignKeys.find(
-        (b) => !takenFk.has(b.key) && b.refTable === f.refTable && sameList(b.columns, cols) && !(b.name && src.foreignKeys.some((s) => s.name === b.name)),
+        (b) =>
+          !takenFk.has(b.key) &&
+          b.refTable === f.refTable &&
+          sameList(b.columns, cols) &&
+          !(b.name && src.foreignKeys.some((s) => s.name === b.name)),
       );
     if (match) takenFk.add(match.key);
     return {

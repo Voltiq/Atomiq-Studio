@@ -175,7 +175,15 @@ describe("schema diff between schemas of one database", () => {
     const t = (sc: string, withIndex: boolean): TableDetails => ({
       ...table("app", sc, "orders", [id, col("placed_at", "timestamptz")]),
       indexes: withIndex
-        ? [{ name: "orders_placed_idx", columns: ["placed_at"], kind: "index", primary: false, definition: `CREATE INDEX orders_placed_idx ON ${sc}.orders USING btree (placed_at DESC)` }]
+        ? [
+            {
+              name: "orders_placed_idx",
+              columns: ["placed_at"],
+              kind: "index",
+              primary: false,
+              definition: `CREATE INDEX orders_placed_idx ON ${sc}.orders USING btree (placed_at DESC)`,
+            },
+          ]
         : [],
     });
     const source: Snapshot = { place: { database: "app", schema: "sales" }, tables: [t("sales", true)], views: [], items: [] };
@@ -193,9 +201,22 @@ describe("Postgres columns that triggers and views use", () => {
       item: { kind: "trigger" as const, name: "audit", id: "audit ON orders", detail: "on orders", table: "orders" },
       ddl: `DROP TRIGGER IF EXISTS "audit" ON "${sc}"."orders";\n\nCREATE TRIGGER audit AFTER UPDATE OF status ON ${sc}.orders FOR EACH ROW EXECUTE FUNCTION ${sc}.log();`,
     });
-    const view = (sc: string) => ({ name: "open_orders", ddl: `CREATE OR REPLACE VIEW "${sc}"."open_orders" AS\n SELECT id, status FROM ${sc}.orders;` });
-    const source: Snapshot = { place: { database: "app", schema: "sales" }, tables: [orders("sales", "varchar(20)")], views: [view("sales")], items: [trigger("sales")] };
-    const target: Snapshot = { place: { database: "app", schema: "next" }, tables: [orders("next", "varchar(30)")], views: [view("next")], items: [trigger("next")] };
+    const view = (sc: string) => ({
+      name: "open_orders",
+      ddl: `CREATE OR REPLACE VIEW "${sc}"."open_orders" AS\n SELECT id, status FROM ${sc}.orders;`,
+    });
+    const source: Snapshot = {
+      place: { database: "app", schema: "sales" },
+      tables: [orders("sales", "varchar(20)")],
+      views: [view("sales")],
+      items: [trigger("sales")],
+    };
+    const target: Snapshot = {
+      place: { database: "app", schema: "next" },
+      tables: [orders("next", "varchar(30)")],
+      views: [view("next")],
+      items: [trigger("next")],
+    };
     const diffs = compareSnapshots(source, target, d, d);
     expect(diffs).toHaveLength(1);
     const script = migrationScript(diffs, d);
@@ -216,5 +237,18 @@ describe("SQLite's unnamed foreign keys", () => {
       table(db, null, "order_items", [id, col("order_id", "INTEGER")], [{ ...fk("", ["order_id"], "orders"), onDelete: "CASCADE" }]),
     ];
     expect(compareSnapshots(snap("sqlite", "main", null, tables), snap("sqlite", "main", null, tables), d, d)).toEqual([]);
+  });
+});
+
+describe("SQLite's indexes for UNIQUE columns", () => {
+  it("count as the same index as one the target made with a name of its own", () => {
+    const d = dialectFor("sqlite");
+    const withIndex = (name: string) => (db: string) => {
+      const t = table(db, null, "customers", [id, col("email", "TEXT")]);
+      t.indexes.push({ name, columns: ["email"], kind: "unique", primary: false });
+      return [t];
+    };
+    const source = snap("sqlite", "main", null, withIndex("sqlite_autoindex_customers_1"));
+    expect(compareSnapshots(source, snap("sqlite", "main", null, withIndex("customers_email_key")), d, d)).toEqual([]);
   });
 });

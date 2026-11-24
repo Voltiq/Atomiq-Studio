@@ -262,7 +262,9 @@ function duckdb(): Items {
       const w = `${where(database, schema)}`;
       const qualified = `${q(database)}.${q(schema ?? "main")}.${q(item.name)}`;
       if (item.kind === "sequence") {
-        return ((await r.value(`SELECT sql FROM duckdb_sequences() WHERE ${w} AND sequence_name = ${lit(item.name)}`, database)) ?? "").trim();
+        const sql = ((await r.value(`SELECT sql FROM duckdb_sequences() WHERE ${w} AND sequence_name = ${lit(item.name)}`, database)) ?? "").trim();
+        // DuckDB keeps the bare name, which would make it in whichever schema runs the statement.
+        return sql.replace(/^CREATE\s+SEQUENCE\s+("(?:[^"]|"")+"|\S+)/i, `CREATE SEQUENCE ${qualified}`);
       }
       if (item.kind === "macro") {
         const rows = await r.rows(
@@ -396,4 +398,3 @@ export function schemaItemsFor(family: Family): Items {
       return mssql();
   }
 }
-

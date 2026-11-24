@@ -46,3 +46,82 @@ jobs:
       - name: Build the app (no installer)
         # Proves the whole app compiles in release mode, without signing anything.
         run: npx tauri build --no-bundle
+
+  integration:
+    name: Integration tests (servers in Docker)
+    # Service containers need a Linux runner.
+    runs-on: ubuntu-24.04
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports: ["3307:3306"]
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s --health-timeout 5s --health-retries 30
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: Atomiq-Test-1
+        ports: ["1433:1433"]
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Atomiq-Test-1 -Q 'SELECT 1' -b"
+          --health-interval 10s --health-timeout 5s --health-retries 30 --health-start-period 20s
+    env:
+      # Throwaway servers that only live for this job. See src/integration/servers.ts.
+      ATOMIQ_TEST_MARIADB: root:root@127.0.0.1:3306
+      ATOMIQ_TEST_MYSQL: root:root@127.0.0.1:3307
+      ATOMIQ_TEST_PG: postgres:postgres@127.0.0.1:5432
+      ATOMIQ_TEST_MSSQL: sa:Atomiq-Test-1@127.0.0.1:1433
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Libraries Tauri builds against on Linux
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
+
+      - name: Install
+        run: npm ci
+
+      - name: Backend tests (MySQL, PostgreSQL, SQL Server)
+        working-directory: src-tauri
+        run: cargo test --lib
+
+      - name: Backend tests (MariaDB)
+        working-directory: src-tauri
+        env:
+          ATOMIQ_TEST_MYSQL: root:root@127.0.0.1:3306
+        run: cargo test --lib mysql_
+
+      - name: Interface against every engine (schema diff, data compare, table designer)
+        run: npm run test:integration

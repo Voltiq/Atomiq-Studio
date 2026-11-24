@@ -1,5 +1,7 @@
 use tauri::{Emitter, Manager};
 
+#[doc(hidden)]
+pub mod bridge;
 mod conn_import;
 mod duckdb_db;
 mod mssql_db;
