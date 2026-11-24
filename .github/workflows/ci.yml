@@ -91,7 +91,13 @@ jobs:
       ATOMIQ_TEST_MYSQL: root:root@127.0.0.1:3307
       ATOMIQ_TEST_PG: postgres:postgres@127.0.0.1:5432
       ATOMIQ_TEST_MSSQL: sa:Atomiq-Test-1@127.0.0.1:1433
+      # DuckDB's objects with debug info don't fit on the runner's disk.
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
+      - name: Make room on the runner
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
