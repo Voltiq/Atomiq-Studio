@@ -305,6 +305,16 @@ export function ConnectionDialog({ initial, isNew, groups, onCancel, onSave }: P
                 mono
                 placeholder={c.engine === "mssql" ? "localhost or host\\INSTANCE" : "localhost or paste postgres://user@host/db"}
                 containerClassName="grow"
+                helper={
+                  c.engine !== "mssql" && namedInstance({ engine: "mssql", host: c.host }) ? (
+                    <>
+                      <code>host\INSTANCE</code> is a SQL Server address.{" "}
+                      <button type="button" className="link-button" onClick={() => setEngine("mssql")}>
+                        Switch to SQL Server
+                      </button>
+                    </>
+                  ) : undefined
+                }
                 onChange={(e) => {
                   const parsed = parseAddress(e.target.value);
                   if (parsed) {
