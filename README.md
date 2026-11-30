@@ -58,7 +58,7 @@ in each version.
 Download `Atomiq.Studio_<version>_x64-setup.exe` from the
 [latest release](https://github.com/Voltiq/Atomiq-Studio/releases/latest) and run it. It installs for your
 Windows account only, so it needs no administrator rights. It isn't code-signed yet: if SmartScreen warns,
-choose *More info › Run anyway*. Installed copies check for new versions once a day and update themselves.
+choose *More info › Run anyway*. Installed copies check for a new version at start and offer it, with what's new; it installs itself and the app restarts.
 
 The [manual](docs/GUIDE.md) ([Deutsch](docs/ANLEITUNG.md), [Español](docs/GUIA.md), [Français](docs/MANUEL.md))
 explains the whole app; inside it, it opens with `F1`.

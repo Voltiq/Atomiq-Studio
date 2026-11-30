@@ -39,7 +39,8 @@ import { ServerView } from "./components/ServerView";
 import { ErdView } from "./components/ErdView";
 import { SchemaDiffView } from "./components/SchemaDiffView";
 import { connectionForFile } from "./lib/openFile";
-import { findUpdateQuietly, installUpdate } from "./lib/updates";
+import { findUpdateQuietly, type Update } from "./lib/updates";
+import { UpdateDialog } from "./components/UpdateDialog";
 import { DataCompareView } from "./components/DataCompareView";
 import { TitleBar } from "./components/TitleBar";
 import { Welcome } from "./components/Welcome";
@@ -289,25 +290,22 @@ function Workspace() {
     setConnections((all) => all.filter((x) => x.id !== c.id));
   }
 
-  // ----- Updates: a quiet check at start, at most once a day -----
+  // ----- Updates: checked at every start; a newer version is offered in a dialog -----
+  const [offered, setOffered] = useState<Update | null>(null);
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void findUpdateQuietly().then((update) => {
         if (!update) return;
-        services.toast({
-          appearance: "info",
-          title: `Atomiq Studio ${update.version} is available`,
-          description: "It installs on its own and the app starts again.",
-          actions: [
-            {
-              label: "Install and restart",
-              onClick: () =>
-                void installUpdate(update).catch((e) =>
-                  services.toast({ appearance: "error", title: "Couldn't install the update", description: errorText(e) }),
-                ),
-            },
-          ],
-        });
+        if (settingsRef.current.updatePrompt) setOffered(update);
+        else
+          services.toast({
+            appearance: "info",
+            title: `Atomiq Studio ${update.version} is available`,
+            description: "Install it from Settings › Updates.",
+            actions: [{ label: "Open Settings", onClick: () => setDialog({ kind: "settings" }) }],
+          });
       });
     }, 3000);
     return () => window.clearTimeout(timer);
@@ -924,6 +922,9 @@ function Workspace() {
       )}
       {dialog?.kind === "manual" && <ManualDialog onClose={() => setDialog(null)} />}
       {dialog?.kind === "shortcuts" && <ShortcutsDialog onClose={() => setDialog(null)} onManual={() => setDialog({ kind: "manual" })} />}
+      {offered && !dialog && (
+        <UpdateDialog update={offered} onQuiet={() => setSettings((s) => ({ ...s, updatePrompt: false }))} onClose={() => setOffered(null)} />
+      )}
     </div>
   );
 }

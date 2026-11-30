@@ -69,6 +69,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showSystemObjects: true,
   uppercaseKeywords: true,
   editorFontSize: 13,
+  updatePrompt: true,
 };
 
 export function loadSettings(): Settings {

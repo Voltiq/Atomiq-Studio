@@ -134,7 +134,8 @@ export function SettingsDialog({ settings, onChange, onClose }: Props) {
               <span className="settings-update-hint">
                 {state === "found"
                   ? "It installs on its own and Atomiq Studio starts again. Open tabs come back; connections are opened again when you use them."
-                  : (note ?? "Checks for a new version once a day. Updates come from the project's releases on GitHub, signed so only real ones install.")}
+                  : (note ??
+                    "Checks for a new version at start. Updates come from the project's releases on GitHub, signed so only real ones install.")}
               </span>
             </span>
             {state === "found" ? (
@@ -147,6 +148,12 @@ export function SettingsDialog({ settings, onChange, onClose }: Props) {
               </Button>
             )}
           </div>
+          <Toggle
+            checked={settings.updatePrompt}
+            onChange={(updatePrompt) => onChange({ updatePrompt })}
+            label="Ask about updates at start"
+            description="When a newer version is out, Atomiq Studio asks whether to install it and shows what's new. Off, it only shows a short notice."
+          />
         </section>
       </div>
     </Modal>

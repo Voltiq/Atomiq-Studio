@@ -9,7 +9,7 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 
 const LAST_CHECK = "atomiq-studio:lastUpdateCheck";
-const DAY = 86_400_000;
+const SKIPPED = "atomiq-studio:skippedUpdate";
 
 export type { Update };
 
@@ -19,23 +19,35 @@ export async function findUpdate(): Promise<Update | null> {
   try {
     localStorage.setItem(LAST_CHECK, String(Date.now()));
   } catch {
-    // Not fatal: it just checks again next start.
+    // Not fatal: nothing else depends on it.
   }
   return update;
 }
 
-/** At start: checks at most once a day, and never complains when offline. */
+/** At every start: never complains when offline, and leaves out a version the user chose to skip. */
 export async function findUpdateQuietly(): Promise<Update | null> {
   try {
-    const last = Number(localStorage.getItem(LAST_CHECK) ?? 0);
-    if (Date.now() - last < DAY) return null;
-  } catch {
-    // Storage unavailable: check anyway.
-  }
-  try {
-    return await findUpdate();
+    const update = await findUpdate();
+    return update && update.version !== skippedVersion() ? update : null;
   } catch {
     return null;
+  }
+}
+
+function skippedVersion(): string | null {
+  try {
+    return localStorage.getItem(SKIPPED);
+  } catch {
+    return null;
+  }
+}
+
+/** The start-up question isn't asked again for this version. Settings › Updates still offers it. */
+export function skipVersion(version: string) {
+  try {
+    localStorage.setItem(SKIPPED, version);
+  } catch {
+    // Asked again next time.
   }
 }
 
@@ -44,8 +56,10 @@ export async function installUpdate(update: Update, onProgress?: (fraction: numb
   let total = 0;
   let done = 0;
   await update.downloadAndInstall((event) => {
-    if (event.event === "Started") total = event.data.contentLength ?? 0;
-    else if (event.event === "Progress") {
+    if (event.event === "Started") {
+      total = event.data.contentLength ?? 0;
+      onProgress?.(total ? 0 : null);
+    } else if (event.event === "Progress") {
       done += event.data.chunkLength;
       onProgress?.(total ? done / total : null);
     }

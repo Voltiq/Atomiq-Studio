@@ -505,3 +505,6 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
   - `scripts/screenshots.mjs` takes the README's screenshots from the interface in the browser with headless
     Edge, so they can be taken again after a change
 - [x] Released as 1.0.0 (2026-11-30): public repository, signed installer and updates on GitHub Releases
+- [x] 1.1.0 (2026-11-30): SQL Server named instances (`host\INSTANCE`) through SQL Server Browser
+- [x] 1.2.0 (2026-11-30): update window at start with the release notes, *Update now* / *Later* / *Skip this
+  version*, and a setting to get a short notice instead (as in Inq and Logiq Studio)

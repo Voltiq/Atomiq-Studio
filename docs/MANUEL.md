@@ -97,7 +97,7 @@ Les résultats peuvent être copiés, exportés ou affichés en **graphique** (b
 
 `Ctrl+,` ouvre les réglages : le thème (Graphite, sombre, ou Porcelain, clair), la taille de police de l'éditeur, si la mise en forme écrit les mots-clés en majuscules, les lignes par page, le nombre maximal de lignes d'une requête, et si les bases de données et schémas système apparaissent dans l'explorateur.
 
-Les copies installées cherchent une nouvelle version une fois par jour et la proposent ; **Settings → Updates** cherche tout de suite. Une mise à jour s'installe d'elle-même et redémarre le logiciel. Seules les versions signées avec la clé du projet sont installées.
+Les copies installées cherchent une nouvelle version à chaque démarrage. S'il y en a une, une fenêtre l'annonce et montre les nouveautés : **Update now** l'installe et redémarre le logiciel, **Later** redemande au prochain démarrage, et **Skip this version** ne redemande qu'à la suivante. Cochez **Don't ask at start**, ou désactivez *Ask about updates at start* dans les réglages, pour n'avoir qu'un court avis. **Settings → Updates** cherche tout de suite et installe aussi. Seules les versions signées avec la clé du projet sont installées.
 
 ## Raccourcis clavier
 

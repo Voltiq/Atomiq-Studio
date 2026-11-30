@@ -97,7 +97,7 @@ Los resultados se pueden copiar, exportar o mostrar como **gráfico** (barras, l
 
 `Ctrl+,` abre los ajustes: el tema (Graphite, oscuro, o Porcelain, claro), el tamaño de letra del editor, si el formato escribe las palabras clave en mayúsculas, las filas por página, el máximo de filas de una consulta y si las bases de datos y esquemas del sistema aparecen en el explorador.
 
-Las copias instaladas buscan una versión nueva una vez al día y la ofrecen; **Settings → Updates** busca al momento. Una actualización se instala sola y reinicia el programa. Solo se instalan versiones firmadas con la clave del proyecto.
+Las copias instaladas buscan una versión nueva cada vez que se abren. Si la hay, una ventana lo dice y muestra las novedades: **Update now** la instala y reinicia el programa, **Later** vuelve a preguntar en el próximo inicio y **Skip this version** no pregunta hasta la siguiente. Marca **Don't ask at start**, o desactiva *Ask about updates at start* en los ajustes, para ver solo un aviso breve. **Settings → Updates** busca al momento y también instala. Solo se instalan versiones firmadas con la clave del proyecto.
 
 ## Atajos de teclado
 

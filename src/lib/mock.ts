@@ -332,6 +332,27 @@ export async function installMockBackend() {
     },
     "plugin:dialog|open": () => null,
     "plugin:dialog|save": () => null,
+    // Open the preview with ?update to see the start-up question about a newer version.
+    "plugin:updater|check": () =>
+      new URLSearchParams(location.search).has("update")
+        ? {
+            rid: 1,
+            currentVersion: "1.0.0",
+            version: "9.9.9",
+            date: new Date().toISOString(),
+            body: "A preview of the update question.\n\n### Added\n- **Something new**: what it does for you.\n- Another change, with `code`.\n\n### Fixed\n- A bug that's gone.",
+            rawJson: {},
+          }
+        : null,
+    "plugin:updater|download_and_install": async ({ onEvent }: { onEvent?: { id: number } }) => {
+      const send = (index: number, message: unknown) => onEvent && callbacks.get(onEvent.id)?.({ index, message });
+      send(0, { event: "Started", data: { contentLength: 100 } });
+      for (let i = 1; i <= 10; i++) {
+        await new Promise((r) => setTimeout(r, 250));
+        send(i, { event: "Progress", data: { chunkLength: 10 } });
+      }
+      send(11, { event: "Finished" });
+    },
   };
 
   const callbacks = new Map<number, (e: unknown) => void>();

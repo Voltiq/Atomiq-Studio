@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0 — 2026-11-30
+
+### Added
+- **Update window**: when a newer version is out, Atomiq Studio asks at start and shows what's new in it.
+  *Update now* downloads it with a progress bar, installs it and restarts; *Later* asks again next start;
+  *Skip this version* waits for the one after it. *Don't ask at start*, or *Ask about updates at start* in
+  Settings › Updates, turns it into a short notice instead.
+
+### Changed
+- Installed copies look for a new version at every start, not once a day.
+
 ## 1.1.0 — 2026-11-30
 
 ### Added

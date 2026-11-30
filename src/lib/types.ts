@@ -316,6 +316,8 @@ export interface Settings {
   showSystemObjects: boolean;
   uppercaseKeywords: boolean;
   editorFontSize: number;
+  /** Ask at start whether to install a newer version (off: a short notice only). */
+  updatePrompt: boolean;
 }
 
 export interface Prefs {

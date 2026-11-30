@@ -97,7 +97,7 @@ Ergebnisse lassen sich kopieren, exportieren oder als **Diagramm** zeigen (Balke
 
 `Strg+,` öffnet die Einstellungen: das Farbschema (Graphite, dunkel, oder Porcelain, hell), die Schriftgröße des Editors, ob das Formatieren Schlüsselwörter großschreibt, Zeilen pro Seite, die höchste Zeilenzahl einer Abfrage und ob Systemdatenbanken und -schemas im Explorer erscheinen.
 
-Installierte Kopien suchen einmal am Tag nach einer neuen Version und bieten sie an; **Settings → Updates** sucht sofort. Ein Update installiert sich selbst und startet das Programm neu. Installiert werden nur Versionen, die mit dem Schlüssel des Projekts signiert sind.
+Installierte Kopien suchen bei jedem Start nach einer neuen Version. Gibt es eine, sagt ein Fenster das und zeigt, was neu ist: **Update now** installiert sie und startet das Programm neu, **Later** fragt beim nächsten Start wieder, und **Skip this version** fragt erst bei der Version danach wieder. Mit **Don't ask at start**, oder wenn Sie *Ask about updates at start* in den Einstellungen ausschalten, kommt stattdessen nur ein kurzer Hinweis. **Settings → Updates** sucht sofort und installiert ebenfalls. Installiert werden nur Versionen, die mit dem Schlüssel des Projekts signiert sind.
 
 ## Tastenkürzel
 

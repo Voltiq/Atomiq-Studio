@@ -14,7 +14,7 @@ Only the latest release is supported; older versions don't get fixes.
 - **Passwords** for connections and SSH keys are kept in Windows Credential Manager, under your Windows
   account, never in Atomiq Studio's own files. Connections themselves (host, port, user, options) are stored
   in the app's local storage on your computer.
-- **Network**: Atomiq Studio connects only to the servers and SSH hosts you set up, and to GitHub once a day
+- **Network**: Atomiq Studio connects only to the servers and SSH hosts you set up, and to GitHub at start
   to look for a new version (`releases/latest/download/latest.json` on this repository). There is no
   telemetry, no account and no analytics.
 - **Encryption**: connections use TLS when you choose *Prefer*, *Require* or *Verify*; only *Verify* checks
