@@ -1,7 +1,7 @@
 //! Windows sign-in: the account MariaDB's GSSAPI plugin sees when a
 //! connection signs in with the user's Windows credentials.
 
-/// "DOMAIN\user" (e.g. "AzureAD\NicolasBehan"), or None off Windows.
+/// "DOMAIN\user" (e.g. "AzureAD\Name"), or None off Windows.
 pub fn windows_account() -> Option<String> {
     #[cfg(windows)]
     {

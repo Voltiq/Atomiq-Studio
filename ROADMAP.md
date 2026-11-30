@@ -157,7 +157,7 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
 - [x] When the server refuses a password-less sign-in, the message names the Windows account that was
       presented and the `CREATE USER … IDENTIFIED VIA gssapi AS '…'` that allows it
 - [x] Checked against the local MariaDB 13.0.2: the SSPI exchange completes, the server rejects the identity
-      because its `root` isn't tied to `AzureAD\NicolasBehan`, exactly as MariaDB's own `mariadb.exe` client
+      because its `root` isn't tied to `AzureAD\Name`, exactly as MariaDB's own `mariadb.exe` client
       does with the same login
 - [ ] A successful Windows sign-in still needs an account tied to the Windows identity on the server
 - [x] Live MariaDB browsing checked (2026-11-06); MySQL still untested from this UI
