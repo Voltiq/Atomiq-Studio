@@ -19,6 +19,7 @@ Die Bedienoberfläche ist englisch; die Namen von Schaltflächen und Menüs steh
 - **Verschlüsselung**: *Prefer* nutzt TLS, wenn der Server es anbietet, *Require* besteht darauf, und *Verify* prüft zusätzlich das Zertifikat des Servers. Zertifikatsdateien (eine CA, oder Client-Zertifikat und Schlüssel) gehören in denselben Abschnitt.
 - **SSH-Tunnel**: Erreichen Sie einen Server, der nur von einem anderen Rechner aus sichtbar ist. Anmelden mit Passwort oder Schlüsseldatei; beim ersten Mal zeigt Atomiq Studio den Fingerabdruck des Hosts und merkt ihn sich in `known_hosts`.
 - **SQL Server** kann Sie mit Ihrem Windows-Konto anmelden, **MariaDB** ebenso, wo der Server es erlaubt.
+- **Benannte SQL-Server-Instanzen**: Schreiben Sie den Server als `Host\INSTANZ`, zum Beispiel `sql01\SQLEXPRESS`, und lassen Sie den Port leer. Atomiq Studio fragt bei jeder Verbindung den SQL Server Browser nach dem Port der Instanz, deshalb klappt es auch, wenn sich der Port ändert. Ein eingetragener Port hat Vorrang; über einen SSH-Tunnel müssen Sie ihn eintragen.
 - **Schreibgeschützte** Verbindungen verweigern alles, was Daten oder Struktur ändern würde.
 - **Farbe und Gruppe**: Eine Farbe markiert die Verbindung überall, wo sie erscheint – so verwechselt man einen Produktivserver nicht so leicht. Gruppen fassen Verbindungen im Explorer zu Ordnern zusammen.
 

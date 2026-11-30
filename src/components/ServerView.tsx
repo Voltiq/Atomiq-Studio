@@ -75,7 +75,7 @@ export function ServerView({ tab, session, showSystemObjects, onSection, onNewQu
     void loadSummary(session).then(setSummary);
   }, [session]);
 
-  const where = !ENGINES[connection.engine].network ? connection.file : `${displayUser(connection) ? `${displayUser(connection)}@` : ""}${connection.host}:${connection.port}`;
+  const where = !ENGINES[connection.engine].network ? connection.file : `${displayUser(connection) ? `${displayUser(connection)}@` : ""}${connection.host}${connection.port ? `:${connection.port}` : ""}`;
 
   return (
     <section className="server-view" aria-label="Server overview">

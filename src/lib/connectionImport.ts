@@ -43,6 +43,11 @@ function base(engine: Engine, name: string): Connection {
   return { ...c, name, engine, port: info.defaultPort, user: info.defaultUser, host: info.network ? "localhost" : "" };
 }
 
+/** A SQL Server named instance (`host\SQLEXPRESS`) on the default port: leave the port to SQL Server Browser. */
+function autoInstancePort(c: Connection) {
+  if (c.engine === "mssql" && /\\\s*\S/.test(c.host) && c.port === ENGINES.mssql.defaultPort) c.port = 0;
+}
+
 function toPort(value: unknown, fallback: number): number {
   const n = Number(String(value ?? "").trim());
   return Number.isInteger(n) && n > 0 && n < 65536 ? n : fallback;
@@ -159,6 +164,7 @@ export function parseDbeaver(source: ImportSource): ImportCandidate[] {
         if (!str(cfg.host) && str(cfg.url)) notes.push("Set up with a URL in DBeaver; check the host and port");
         // DBeaver's SQL Server sign-in models: database (SQL login), Windows / NTLM / Kerberos.
         if (engine === "mssql" && /windows|ntlm|kerberos|integrated/i.test(str(cfg["auth-model"]))) c.windowsAuth = true;
+        autoInstancePort(c);
       }
       const password = str(login.password) || str(cfg.password) || null;
       c.savePassword = raw["save-password"] !== false;
@@ -325,10 +331,7 @@ export function parseHeidi(text: string): ImportCandidate[] {
           c.host = h.trim();
           c.port = toPort(port.trim(), c.port);
         }
-        if (c.host.includes("\\")) {
-          c.host = c.host.split("\\")[0] || "localhost";
-          notes.push("Uses a named instance; set its TCP port, shown in SQL Server Configuration Manager");
-        }
+        if (!port) autoInstancePort(c);
       }
       const promptLogin = v.get("LoginPrompt") === "1";
       const pw = v.get("Password") ?? "";

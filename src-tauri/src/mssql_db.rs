@@ -80,9 +80,67 @@ pub fn quote(name: &str) -> String {
     format!("[{}]", name.replace(']', "]]"))
 }
 
+/// The host and the named instance, from `host` or `host\INSTANCE`. An empty host,
+/// `.` and `(local)` mean this computer, as in SQL Server's own tools.
+pub fn server_and_instance(host: &str) -> (&str, Option<&str>) {
+    let (h, instance) = match host.trim().split_once('\\') {
+        Some((h, i)) => (h.trim(), Some(i.trim()).filter(|i| !i.is_empty())),
+        None => (host.trim(), None),
+    };
+    let h = if h.is_empty() || h == "." || h.eq_ignore_ascii_case("(local)") { "localhost" } else { h };
+    (h, instance)
+}
+
+/// Asks SQL Server Browser (UDP, usually port 1434) which TCP port a named instance listens on.
+pub(crate) async fn instance_port(host: &str, browser_port: u16, instance: &str, secs: u64) -> Result<u16, String> {
+    let wait = Duration::from_secs(secs.clamp(1, 5));
+    let addrs: Vec<std::net::SocketAddr> = tokio::time::timeout(wait, tokio::net::lookup_host((host, browser_port)))
+        .await
+        .map_err(|_| format!("Couldn't find the server {host} in time."))?
+        .map_err(|e| format!("Couldn't find the server {host}: {e}"))?
+        .collect();
+    // CLNT_UCAST_INST: 0x04, then the instance name ending in a zero byte.
+    let mut request = vec![4u8];
+    request.extend_from_slice(instance.as_bytes());
+    request.push(0);
+    for addr in addrs {
+        let local = if addr.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" };
+        let Ok(socket) = tokio::net::UdpSocket::bind(local).await else { continue };
+        if socket.connect(addr).await.is_err() || socket.send(&request).await.is_err() {
+            continue;
+        }
+        let mut buf = vec![0u8; 4096];
+        // No answer, or "port unreachable" (a reset on Windows): try the next address.
+        if let Ok(Ok(len)) = tokio::time::timeout(wait, socket.recv(&mut buf)).await {
+            return port_from_browser_reply(&buf[..len], instance);
+        }
+    }
+    Err(format!(
+        "SQL Server Browser on {host} didn't answer for the instance {instance}. Check the instance name, that the SQL Server Browser service is running and that UDP port 1434 isn't blocked, or enter the instance's TCP port instead."
+    ))
+}
+
+/// Reads the TCP port from a SQL Server Browser answer (SVR_RESP: 0x05, a two-byte
+/// size, then `ServerName;…;InstanceName;…;tcp;1433;;`).
+pub(crate) fn port_from_browser_reply(reply: &[u8], instance: &str) -> Result<u16, String> {
+    if reply.len() < 3 || reply[0] != 5 {
+        return Err("SQL Server Browser sent an answer Atomiq Studio doesn't understand.".into());
+    }
+    let size = u16::from_le_bytes([reply[1], reply[2]]) as usize;
+    let text = String::from_utf8_lossy(&reply[3..reply.len().min(3 + size)]);
+    let fields: Vec<&str> = text.split(';').collect();
+    fields
+        .chunks(2)
+        .find(|pair| pair.len() == 2 && pair[0].eq_ignore_ascii_case("tcp"))
+        .and_then(|pair| pair[1].trim().parse().ok())
+        .ok_or_else(|| {
+            format!("The instance {instance} doesn't accept TCP/IP connections. Turn on TCP/IP for it in SQL Server Configuration Manager.")
+        })
+}
+
 fn config(cfg: &ConnectConfig, database: &str) -> Result<Config, String> {
     let mut c = Config::new();
-    let host = if cfg.host.trim().is_empty() { "localhost" } else { cfg.host.trim() };
+    let (host, _) = server_and_instance(&cfg.host);
     c.host(host);
     c.port(if cfg.port == 0 { 1433 } else { cfg.port });
     if !database.is_empty() {
@@ -135,12 +193,17 @@ async fn open_stream(addr: &str, secs: u64) -> Result<TcpStream, String> {
 
 pub async fn connect(cfg: &ConnectConfig, database: &str) -> Result<MsConn, String> {
     let mut config = config(cfg, database)?;
+    let secs = cfg.timeout_secs.max(1);
+    // A named instance without a port: SQL Server Browser knows its port. A port given wins.
+    let (host, instance) = server_and_instance(&cfg.host);
+    if let (Some(instance), 0, None) = (instance, cfg.port, cfg.tunnel_port) {
+        config.port(instance_port(host, 1434, instance, secs).await?);
+    }
     // Through a tunnel, connect to its local end; encryption still checks the real host name.
     let mut addr = match cfg.tunnel_port {
         Some(port) => format!("127.0.0.1:{port}"),
         None => config.get_addr(),
     };
-    let secs = cfg.timeout_secs.max(1);
     let mut client = None;
     // Azure SQL may send the client on to another server once.
     for _ in 0..2 {
@@ -578,4 +641,58 @@ pub async fn kill(cfg: &ConnectConfig, spid: i32) -> Result<(), String> {
     }
     let mut c = connect(cfg, "").await?;
     batch(&mut c, &format!("KILL {spid}")).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reply(text: &str) -> Vec<u8> {
+        let mut r = vec![5u8];
+        r.extend_from_slice(&(text.len() as u16).to_le_bytes());
+        r.extend_from_slice(text.as_bytes());
+        r
+    }
+
+    #[test]
+    fn splits_a_named_instance_off_the_host() {
+        assert_eq!(server_and_instance("sql01"), ("sql01", None));
+        assert_eq!(server_and_instance(r" sql01\SQLEXPRESS "), ("sql01", Some("SQLEXPRESS")));
+        assert_eq!(server_and_instance(r"sql01\"), ("sql01", None));
+        assert_eq!(server_and_instance(r".\SQLEXPRESS"), ("localhost", Some("SQLEXPRESS")));
+        assert_eq!(server_and_instance(r"(local)\MX_DB_KM3"), ("localhost", Some("MX_DB_KM3")));
+        assert_eq!(server_and_instance(""), ("localhost", None));
+    }
+
+    #[test]
+    fn reads_the_port_from_a_browser_answer() {
+        let r = reply("ServerName;SQL01;InstanceName;SQLEXPRESS;IsClustered;No;Version;16.0.1000.6;tcp;49285;;");
+        assert_eq!(port_from_browser_reply(&r, "SQLEXPRESS"), Ok(49285));
+        let pipes_only = reply(r"ServerName;SQL01;InstanceName;SQLEXPRESS;IsClustered;No;Version;16.0.1000.6;np;\\SQL01\pipe\sql\query;;");
+        assert!(port_from_browser_reply(&pipes_only, "SQLEXPRESS").unwrap_err().contains("TCP/IP"));
+        // An instance called "tcp" isn't mistaken for the port.
+        let named_tcp = reply("ServerName;SQL01;InstanceName;tcp;IsClustered;No;Version;16.0;tcp;1500;;");
+        assert_eq!(port_from_browser_reply(&named_tcp, "tcp"), Ok(1500));
+        assert!(port_from_browser_reply(b"\x01", "X").is_err());
+    }
+
+    #[tokio::test]
+    async fn asks_sql_server_browser_for_the_port() {
+        let browser = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let port = browser.local_addr().unwrap().port();
+        let answer = tokio::spawn(async move {
+            let mut buf = [0u8; 64];
+            let (len, from) = browser.recv_from(&mut buf).await.unwrap();
+            assert_eq!(&buf[..len], b"\x04SQLEXPRESS\0");
+            browser.send_to(&reply("ServerName;SQL01;InstanceName;SQLEXPRESS;tcp;49285;;"), from).await.unwrap();
+        });
+        assert_eq!(instance_port("127.0.0.1", port, "SQLEXPRESS", 2).await, Ok(49285));
+        answer.await.unwrap();
+
+        // Nobody answers: an error that says what to check.
+        let silent = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let port = silent.local_addr().unwrap().port();
+        let err = instance_port("127.0.0.1", port, "NOPE", 1).await.unwrap_err();
+        assert!(err.contains("SQL Server Browser") && err.contains("NOPE"), "{err}");
+    }
 }

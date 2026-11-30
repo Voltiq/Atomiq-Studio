@@ -17,6 +17,7 @@ Press `Ctrl+N`, or **+** above the explorer, for a new connection. Choose the en
 - **Encryption**: *Prefer* uses TLS when the server offers it, *Require* insists on it, and *Verify* also checks the server's certificate. Certificate files (a CA, or a client certificate and key) go in the same section.
 - **SSH tunnel**: reach a server that is only visible from another machine. Sign in with a password or a key file; the first time, Atomiq Studio shows the host's fingerprint and remembers it in `known_hosts`.
 - **SQL Server** can sign you in as your Windows account, and so can **MariaDB** where the server allows it.
+- **SQL Server named instances**: write the server as `host\INSTANCE`, for example `sql01\SQLEXPRESS`, and leave the port empty. Atomiq Studio asks SQL Server Browser for the instance's port each time it connects, so it still works after the port changes. A port you enter wins; through an SSH tunnel you have to enter it.
 - **Read-only** connections refuse anything that would change data or structure.
 - **Colour and group**: a colour marks the connection everywhere it appears, so a production server is hard to mistake. Groups fold connections into folders in the explorer.
 

@@ -142,6 +142,20 @@ describe("HeidiSQL", () => {
     expect(files.notes.join()).toMatch(/first/);
   });
 
+  it("keeps a SQL Server named instance and leaves its port to SQL Server Browser", () => {
+    const text = [
+      "Servers\\Express\\NetType<|||>3<|||>4",
+      "Servers\\Express\\Host<|||>1<|||>sql01\\SQLEXPRESS",
+      "Servers\\Express\\Port<|||>1<|||>1433",
+      "Servers\\Fixed\\NetType<|||>3<|||>4",
+      "Servers\\Fixed\\Host<|||>1<|||>sql01\\SQLEXPRESS,1500",
+    ].join("\r\n");
+    const [express, fixed] = parseHeidi(text);
+    expect(express.connection).toMatchObject({ host: "sql01\\SQLEXPRESS", port: 0 });
+    expect(express.notes).toEqual([]);
+    expect(fixed.connection).toMatchObject({ host: "sql01\\SQLEXPRESS", port: 1500 });
+  });
+
   it("rejects other files", () => {
     expect(() => parseHeidi("hello")).toThrow(/no HeidiSQL/);
   });
