@@ -472,7 +472,12 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
   - the kind comes from the file's first bytes (a DuckDB file named `.db` opens as DuckDB); a file with a
     saved connection opens with it, otherwise a connection named after the file is added
   - a second launch hands its file to the open window and brings it to the front
-- [ ] Keyboard shortcut sheet and full screen-reader pass (grid roles, live regions)
+- [x] Keyboard shortcut sheet and full screen-reader pass (grid roles, live regions) (2026-11-30)
+  - `Shift+F1` lists every shortcut by where it works (`src/lib/shortcuts.ts`); `F1` opens the manual, which shows
+    `docs/GUIDE.md` and its German, Spanish and French translations in the app, in the system's language
+  - grids: a label, `aria-activedescendant` on the active cell (so moving with the arrows is read out),
+    `aria-selected`, `aria-readonly`, `aria-multiselectable`, and row and column indexes on the cells drawn;
+    a query's outcome and a table's row count are live regions
 - [x] Integration tests against MariaDB, MySQL, PostgreSQL and SQL Server in Docker on CI (2026-11-24)
   - a Linux CI job starts MariaDB 11.4, MySQL 8.4, PostgreSQL 17 and SQL Server 2022 as service containers and
     runs the backend's tests against each, then `npm run test:integration`
@@ -496,4 +501,7 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
     40-column result went from 16–25 ms (p95 up to 42 ms) to 3–7 ms (p95 under 16 ms) in a development build
   - also: a new result opens scrolled to its top-left corner, and the header's corner stays put when scrolling
     sideways
-- [ ] README screenshots, CHANGELOG, CONTRIBUTING, SECURITY
+- [x] README screenshots, CHANGELOG, CONTRIBUTING, SECURITY (2026-11-30)
+  - `scripts/screenshots.mjs` takes the README's screenshots from the interface in the browser with headless
+    Edge, so they can be taken again after a change
+- [x] Released as 1.0.0 (2026-11-30): public repository, signed installer and updates on GitHub Releases

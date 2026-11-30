@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpRight, KeyRound } from "lucide-react";
 import type { CellValue, ValueKind } from "../lib/types";
 import type { SortSpec } from "../lib/dialects/types";
@@ -20,6 +20,8 @@ export interface Cell {
 }
 
 interface Props {
+  /** What the grid holds, for screen readers, e.g. "Rows of orders". */
+  label?: string;
   columns: GridColumn[];
   rows: CellValue[][];
   /** Number shown in the gutter for the first row. */
@@ -84,6 +86,7 @@ export function displayText(v: CellValue): string {
 }
 
 export function DataGrid({
+  label,
   columns,
   rows,
   firstRowNumber = 1,
@@ -102,6 +105,7 @@ export function DataGrid({
   onFollow,
 }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
+  const gridId = useId();
   // What's in view: the first visible row and the columns drawn. It changes only when the view crosses
   // a row or a column, so scrolling within one draws nothing new.
   const [view, setView] = useState({ row: 0, c0: 0, c1: 0 });
@@ -372,6 +376,7 @@ export function DataGrid({
         totalWidth={totalWidth}
         links={onFollow ? linkColumns : undefined}
         actions={actions}
+        gridId={gridId}
       />,
     );
   }
@@ -382,8 +387,13 @@ export function DataGrid({
       className="grid"
       tabIndex={0}
       role="grid"
+      aria-label={label}
       aria-rowcount={rows.length + 1}
       aria-colcount={columns.length}
+      aria-multiselectable="true"
+      aria-readonly={!editable || !onEdit}
+      // The focus stays on the grid; screen readers follow the active cell through this.
+      aria-activedescendant={active && active.row >= first && active.row < last ? cellId(gridId, active) : undefined}
       onScroll={updateView}
       onKeyDown={onKeyDown}
     >
@@ -454,7 +464,10 @@ interface RowProps {
   totalWidth: number;
   links?: Set<number>;
   actions: MutableRefObject<RowActions>;
+  gridId: string;
 }
+
+const cellId = (gridId: string, cell: Cell) => `${gridId}-${cell.row}-${cell.col}`;
 
 /** One row of cells. Only drawn again when something it shows changes. */
 const GridRow = memo(function GridRow({
@@ -474,6 +487,7 @@ const GridRow = memo(function GridRow({
   totalWidth,
   links,
   actions,
+  gridId,
 }: RowProps) {
   const cells: ReactNode[] = [];
   for (let c = c0; c < c1; c++) {
@@ -484,8 +498,10 @@ const GridRow = memo(function GridRow({
     cells.push(
       <div
         key={c}
+        id={cellId(gridId, { row: r, col: c })}
         role="gridcell"
         aria-colindex={c + 1}
+        aria-selected={activeCol === c}
         className={cx(
           "grid-cell",
           v === null && "is-null",

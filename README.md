@@ -6,7 +6,9 @@ with **Tauri 2**, **Rust** and **React**.
 Every edit you make in a grid is staged, highlighted and committed **atomically** — in one transaction, all of it
 or none of it. That's the name.
 
-The look follows the Graphiq design language shared with Disq Studio and FTP Studio: a graphite neutral ramp
+![A table with two edited cells and a row marked for deletion, waiting to be committed in one transaction](docs/screenshots/table-edits.png)
+
+The look follows the Graphiq design language shared with Disq Studio and Uplinq Studio: a graphite neutral ramp
 with a porcelain light twin, one violet accent, Geist and Geist Mono, and depth from light (soft shadows and a
 1px edge shine) rather than lines.
 
@@ -42,8 +44,14 @@ with a porcelain light twin, one violet accent, Geist and Geist Mono, and depth 
 - SQL editor with dialect highlighting, autocomplete, run-at-cursor, formatting, result tabs, a message log,
   cancel, and open-transaction Commit / Roll back
 - Confirmation before destructive statements
+- A manual in English, German, Spanish and French (`F1`), and every keyboard shortcut on one sheet (`Shift+F1`)
 
-See [ROADMAP.md](ROADMAP.md) for what's done and what's next.
+| | |
+| --- | --- |
+| ![A query and its result as a bar chart](docs/screenshots/query.png) | ![An ER diagram of the demo shop](docs/screenshots/er-diagram.png) |
+
+See [ROADMAP.md](ROADMAP.md) for what's done and what's next, and [CHANGELOG.md](CHANGELOG.md) for what changed
+in each version.
 
 ## Install
 
@@ -51,6 +59,9 @@ Download `Atomiq.Studio_<version>_x64-setup.exe` from the
 [latest release](https://github.com/Voltiq/Atomiq-Studio/releases/latest) and run it. It installs for your
 Windows account only, so it needs no administrator rights. It isn't code-signed yet: if SmartScreen warns,
 choose *More info › Run anyway*. Installed copies check for new versions once a day and update themselves.
+
+The [manual](docs/GUIDE.md) ([Deutsch](docs/ANLEITUNG.md), [Español](docs/GUIA.md), [Français](docs/MANUEL.md))
+explains the whole app; inside it, it opens with `F1`.
 
 The installer adds **Open with Atomiq Studio** to the right-click menu of SQLite and DuckDB files (`.db`,
 `.sqlite`, `.sqlite3`, `.db3`, `.duckdb`, `.ddb`) and to their "Open with" list. An app you've already chosen for
@@ -88,6 +99,8 @@ against MariaDB, MySQL, PostgreSQL and SQL Server in Docker on every push.
 `ATOMIQ_PERF=1 npm run test:integration -- perf` times paging, counting, sorting and a 100k-row query on a
 1M-row table in each engine (set `ATOMIQ_BRIDGE` to a `--release` build of the bridge for the app's speed).
 
+`node scripts/screenshots.mjs`, with `npm run dev` running, takes the README's screenshots again.
+
 The app icon's source is `src-tauri/icons/icon.svg`; regenerate the sizes with `npx tauri icon src-tauri/icons/icon.svg`.
 
 ### Releases
@@ -116,22 +129,29 @@ src/
     TableView.tsx         Data / Structure / DDL
     QueryView.tsx         SQL editor, results, transactions
     ConnectionDialog.tsx, SettingsDialog.tsx, Chrome.tsx (top bar, tabs), Welcome.tsx
+    HelpDialogs.tsx       The manual (F1) and the keyboard shortcuts (Shift+F1)
     ui/                   Graphiq buttons, fields, menus, modal, tooltip, feedback
   lib/
     dialects/             Per-engine SQL: introspection, quoting, paging, row edits, DDL plans
     api.ts, client.ts     Tauri command bindings
-  integration/            Integration tests against real servers, through the test bridge
     mock.ts               Browser preview backend (dev only)
+  integration/            Integration tests against real servers, through the test bridge
   styles/                 tokens.css (Graphiq), components.css, forms.css, app.css
+docs/                     The manual in four languages, and the README's screenshots (scripts/screenshots.mjs)
 installer/                 NSIS artwork (make-images.ps1), Explorer menu entries (hooks.nsh), build.ps1
 src-tauri/src/
   bridge.rs               The database commands over stdin / stdout, for the integration tests
   launch.rs               Opening database files from Explorer, single instance
   session.rs              Pooled and pinned connections, run / cancel / export commands
-  mysql_db.rs, pg_db.rs, sqlite_db.rs
+  mysql_db.rs, pg_db.rs, mssql_db.rs, sqlite_db.rs, duckdb_db.rs
   secrets.rs              Windows Credential Manager
   export.rs, files.rs, model.rs
 ```
+
+## Contributing
+
+Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems
+privately, as [SECURITY.md](SECURITY.md) describes.
 
 ## License
 

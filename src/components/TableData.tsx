@@ -143,10 +143,7 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
   const rowIdExpr = keyPlan?.kind === "rowid" ? keyPlan.expr : null;
   const columnInfo = useMemo(() => new Map(details.columns.map((c) => [c.name, c])), [details]);
   // The WHERE box and the column filters together: what the rows are actually filtered by.
-  const applied = useMemo(
-    () => combineWhere(d, where, filters, (c) => columnInfo.get(c)?.type ?? ""),
-    [d, where, filters, columnInfo],
-  );
+  const applied = useMemo(() => combineWhere(d, where, filters, (c) => columnInfo.get(c)?.type ?? ""), [d, where, filters, columnInfo]);
 
   // ----- Loading -----
   const load = useCallback(
@@ -198,10 +195,7 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
   }, [load, offset, applied, sort]);
 
   // ----- Columns shown in the grid (the hidden row id is left out) -----
-  const dataColumns = useMemo(
-    () => (page ? page.columns.map((c, i) => ({ c, i })).filter(({ i }) => i !== page.rowIdIndex) : []),
-    [page],
-  );
+  const dataColumns = useMemo(() => (page ? page.columns.map((c, i) => ({ c, i })).filter(({ i }) => i !== page.rowIdIndex) : []), [page]);
   const pk = useMemo(() => new Set(details.indexes.find((i) => i.primary)?.columns ?? []), [details]);
   const gridColumns: GridColumn[] = useMemo(
     () =>
@@ -367,7 +361,11 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
   };
 
   function reviewSql() {
-    onOpenQuery(buildStatements().map((s) => `${s};`).join("\n"));
+    onOpenQuery(
+      buildStatements()
+        .map((s) => `${s};`)
+        .join("\n"),
+    );
   }
 
   // ----- Grid callbacks -----
@@ -407,9 +405,7 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
         onSelect: () =>
           onFollow(
             k.ref,
-            k.columns
-              .map((c, i) => `${d.quote(c)} = ${d.valueSql(values[i] ?? null, columnInfo.get(k.refColumns[i])?.type ?? "")}`)
-              .join(" AND "),
+            k.columns.map((c, i) => `${d.quote(c)} = ${d.valueSql(values[i] ?? null, columnInfo.get(k.refColumns[i])?.type ?? "")}`).join(" AND "),
           ),
       };
     });
@@ -521,7 +517,7 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
         {
           label: "Set to NULL",
           icon: Eraser,
-          disabled: !editable || (columnInfo.get(col.name)?.nullable === false),
+          disabled: !editable || columnInfo.get(col.name)?.nullable === false,
           onSelect: () => onEdit(cell.row, cell.col, null),
         },
         {
@@ -615,12 +611,7 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
             selected={inspectorOpen}
             onClick={() => onInspectorOpen(!inspectorOpen)}
           />
-          <IconButton
-            icon={Plus}
-            label={reason ?? "Add row"}
-            disabled={!editable}
-            onClick={() => setInserts((all) => [...all, new Map()])}
-          />
+          <IconButton icon={Plus} label={reason ?? "Add row"} disabled={!editable} onClick={() => setInserts((all) => [...all, new Map()])} />
           {sort.length > 0 && (
             <Button appearance="subtle" spacing="compact" iconBefore={RotateCcw} onClick={() => setSort([])}>
               Clear sort
@@ -632,39 +623,40 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
 
       <div className="data-body">
         <div className="data-main">
-        {error ? (
-          <div className="inline-error" role="alert">
-            <p className="inline-error-title">The rows couldn't be loaded</p>
-            <p className="inline-error-body">{error}</p>
-            <Button spacing="compact" onClick={() => void load({ offset, where: applied, sort })}>
-              Try again
-            </Button>
-          </div>
-        ) : (
-          <DataGrid
-            columns={gridColumns}
-            rows={gridRows}
-            firstRowNumber={offset + 1}
-            sort={sort}
-            onSort={onSort}
-            editable={editable}
-            editedValue={editedValue}
-            rowState={rowState}
-            onEdit={onEdit}
-            onDeleteRows={deleteRows}
-            onCellMenu={onCellMenu}
-            onActiveChange={setActive}
-            onInspect={() => onInspectorOpen(true)}
-            linkColumns={linkColumns}
-            onFollow={follow}
-            empty={!loading && <span>{applied ? "No rows match this filter" : "This table is empty"}</span>}
-          />
-        )}
-        {loading && (
-          <div className="data-loading">
-            <Spinner size={20} label="Loading rows" />
-          </div>
-        )}
+          {error ? (
+            <div className="inline-error" role="alert">
+              <p className="inline-error-title">The rows couldn't be loaded</p>
+              <p className="inline-error-body">{error}</p>
+              <Button spacing="compact" onClick={() => void load({ offset, where: applied, sort })}>
+                Try again
+              </Button>
+            </div>
+          ) : (
+            <DataGrid
+              label={`Rows of ${ref.name}`}
+              columns={gridColumns}
+              rows={gridRows}
+              firstRowNumber={offset + 1}
+              sort={sort}
+              onSort={onSort}
+              editable={editable}
+              editedValue={editedValue}
+              rowState={rowState}
+              onEdit={onEdit}
+              onDeleteRows={deleteRows}
+              onCellMenu={onCellMenu}
+              onActiveChange={setActive}
+              onInspect={() => onInspectorOpen(true)}
+              linkColumns={linkColumns}
+              onFollow={follow}
+              empty={!loading && <span>{applied ? "No rows match this filter" : "This table is empty"}</span>}
+            />
+          )}
+          {loading && (
+            <div className="data-loading">
+              <Spinner size={20} label="Loading rows" />
+            </div>
+          )}
         </div>
         {inspectorOpen && (
           <ValueEditor
@@ -737,7 +729,7 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
         </div>
       ) : (
         <div className="statusbar">
-          <span className="status-item">
+          <span className="status-item" role="status" aria-live="polite">
             {loading ? "Loading…" : `Rows ${formatCount(shownFrom)}–${formatCount(shownTo)}`}
             {total.value !== null && ` of ${formatCount(total.value)}`}
           </span>

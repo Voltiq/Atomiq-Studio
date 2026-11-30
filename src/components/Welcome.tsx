@@ -39,12 +39,7 @@ export function Welcome({ connections, sessions, connecting, onConnect, onNewCon
         {recent.map((c) => {
           const open = !!sessions[c.id];
           return (
-            <button
-              key={c.id}
-              type="button"
-              className="conn-card"
-              onClick={() => (open ? onNewQuery(c.id) : onConnect(c))}
-            >
+            <button key={c.id} type="button" className="conn-card" onClick={() => (open ? onNewQuery(c.id) : onConnect(c))}>
               <EngineMark engine={c.engine} color={c.color} size="large" />
               <span className="conn-card-text">
                 <span className="conn-card-name">{connectionLabel(c)}</span>
@@ -102,6 +97,18 @@ export function Welcome({ connections, sessions, connecting, onConnect, onNewCon
             <Kbd>{MOD}</Kbd> <Kbd>B</Kbd>
           </dt>
           <dd>Toggle explorer</dd>
+        </div>
+        <div>
+          <dt>
+            <Kbd>F1</Kbd>
+          </dt>
+          <dd>Manual</dd>
+        </div>
+        <div>
+          <dt>
+            <Kbd>Shift</Kbd> <Kbd>F1</Kbd>
+          </dt>
+          <dd>All shortcuts</dd>
         </div>
       </dl>
     </div>

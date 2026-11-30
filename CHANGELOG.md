@@ -1,8 +1,21 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 — 2026-11-30
+
+The first public release: everything on the v1.0 roadmap is done.
+
+### Added
+- **Manual**: the whole app explained in English, German, Spanish and French, inside it with `F1` (or the book
+  in the top bar), and in `docs/` on GitHub. It opens in your system's language; you can switch.
+- **Keyboard shortcuts**: every one of them on a single sheet, `Shift+F1`.
+- **Screen readers**: grids are labelled and announce the cell you move to, whether they can be edited, and
+  multiple selection; a query's outcome and a table's row count are read out when they change.
+- Integration tests: schema diff, data compare and the table designer run against MariaDB, MySQL, PostgreSQL and
+  SQL Server (in Docker on CI) and against SQLite and DuckDB files.
+- README screenshots, CONTRIBUTING and SECURITY.
 
 ### Changed
+- `F1` opens the manual instead of the command palette (`Ctrl+Shift+P` still finds commands).
 - Queries stop reading at the row limit, so `SELECT *` on a large table no longer fetches every row: 18× faster on
   SQL Server, about 9× on MariaDB and PostgreSQL. A cut-off result shows its count as "1,000+". The row limit
   goes up to 250,000.
@@ -15,10 +28,6 @@
 - Schema diff on SQLite kept showing a change for a column declared UNIQUE after the script had run.
 - The table designer on DuckDB couldn't rename, retype or drop columns, or change NOT NULL, on a table with
   indexes; it now drops the indexes first and makes them again.
-
-### Added
-- Integration tests: schema diff, data compare and the table designer run against MariaDB, MySQL, PostgreSQL and
-  SQL Server (in Docker on CI) and against SQLite and DuckDB files.
 
 ## 0.5.0 — 2026-11-24
 

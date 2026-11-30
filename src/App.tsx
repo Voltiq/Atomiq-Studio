@@ -1,7 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import {
+  BookOpen,
   Bookmark,
+  Keyboard,
   Eye,
   FileCode2,
   FileInput,
@@ -30,6 +32,7 @@ import { ConnectionImportDialog, type ImportedConnection } from "./components/Co
 import { uniqueName } from "./lib/connectionImport";
 import { initialSshSecret, withSshPrompts } from "./app/sshPrompts";
 import { SettingsDialog } from "./components/SettingsDialog";
+import { ManualDialog, ShortcutsDialog } from "./components/HelpDialogs";
 import { TableView } from "./components/TableView";
 import { Designer } from "./components/Designer";
 import { ServerView } from "./components/ServerView";
@@ -88,7 +91,13 @@ const SQL_FILTERS = [
   { name: "All files", extensions: ["*"] },
 ];
 
-type Dialog = { kind: "connection"; conn: Connection; isNew: boolean } | { kind: "settings" } | { kind: "import" } | null;
+type Dialog =
+  | { kind: "connection"; conn: Connection; isNew: boolean }
+  | { kind: "settings" }
+  | { kind: "import" }
+  | { kind: "manual" }
+  | { kind: "shortcuts" }
+  | null;
 
 function Workspace() {
   const services = useServices();
@@ -140,7 +149,12 @@ function Workspace() {
 
   useEffect(() => {
     // The window starts hidden so it never flashes white; show it once painted.
-    requestAnimationFrame(() => void getCurrentWebviewWindow().show().catch(() => {}));
+    requestAnimationFrame(
+      () =>
+        void getCurrentWebviewWindow()
+          .show()
+          .catch(() => {}),
+    );
     const closeAll = () => void api.disconnectAll().catch(() => {});
     window.addEventListener("beforeunload", closeAll);
     return () => window.removeEventListener("beforeunload", closeAll);
@@ -173,9 +187,7 @@ function Workspace() {
       if (sshSecret === null) return;
       setConnecting((all) => new Set(all).add(c.id));
       try {
-        const info = await withSshPrompts(c, services, sshSecret, (ssh) =>
-          api.connect(connectConfig(c, password, opts.createFile ?? false, ssh)),
-        );
+        const info = await withSshPrompts(c, services, sshSecret, (ssh) => api.connect(connectConfig(c, password, opts.createFile ?? false, ssh)));
         if (!info) return;
         const session: OpenSession = {
           connection: c,
@@ -204,27 +216,24 @@ function Workspace() {
     [services],
   );
 
-  const disconnect = useCallback((connId: string) => {
-    const s = sessionsRef.current[connId];
-    if (!s) return;
-    void api.disconnect(s.client.sessionId).catch(() => {});
-    setSessions((all) => {
-      const next = { ...all };
-      delete next[connId];
-      return next;
-    });
-    setTabs((all) => all.filter((t) => t.connId !== connId));
-    setFocusConn((f) => (f === connId ? null : f));
-    catalog.forget(connId);
-  }, [catalog]);
+  const disconnect = useCallback(
+    (connId: string) => {
+      const s = sessionsRef.current[connId];
+      if (!s) return;
+      void api.disconnect(s.client.sessionId).catch(() => {});
+      setSessions((all) => {
+        const next = { ...all };
+        delete next[connId];
+        return next;
+      });
+      setTabs((all) => all.filter((t) => t.connId !== connId));
+      setFocusConn((f) => (f === connId ? null : f));
+      catalog.forget(connId);
+    },
+    [catalog],
+  );
 
-  async function saveConnection(
-    c: Connection,
-    password: string | null,
-    andConnect: boolean,
-    createFile: boolean,
-    sshSecret: string | null,
-  ) {
+  async function saveConnection(c: Connection, password: string | null, andConnect: boolean, createFile: boolean, sshSecret: string | null) {
     try {
       if (!c.savePassword) await api.secretDelete(secretKey(c.id)).catch(() => {});
       else if (password !== null) await api.secretSet(secretKey(c.id), password);
@@ -341,9 +350,7 @@ function Workspace() {
     // Read through the ref: palette and explorer callbacks can outlive the render they came from.
     const existing = tabsRef.current.find((t) => t.kind === "table" && t.connId === connId && sameRef(t.ref, ref));
     if (existing) {
-      setTabs((all) =>
-        all.map((t) => (t.id === existing.id && t.kind === "table" ? { ...t, section, ...(filter ? { filter } : {}) } : t)),
-      );
+      setTabs((all) => all.map((t) => (t.id === existing.id && t.kind === "table" ? { ...t, section, ...(filter ? { filter } : {}) } : t)));
       setActiveId(existing.id);
       return;
     }
@@ -385,7 +392,11 @@ function Workspace() {
     }
     const db = database ?? (s.dialect.hasDatabases ? s.info.database || s.connection.database : SQLITE_MAIN);
     if (!db) {
-      services.toast({ appearance: "info", title: "Choose a database first", description: "Right-click a schema or database in the explorer and choose ER diagram." });
+      services.toast({
+        appearance: "info",
+        title: "Choose a database first",
+        description: "Right-click a schema or database in the explorer and choose ER diagram.",
+      });
       return;
     }
     const sc = s.dialect.hasSchemas ? (schema ?? s.dialect.defaultSchema ?? "public") : null;
@@ -409,7 +420,11 @@ function Workspace() {
     }
     const db = database ?? (s.dialect.hasDatabases ? s.info.database || s.connection.database : SQLITE_MAIN);
     if (!db) {
-      services.toast({ appearance: "info", title: "Choose a database first", description: "Right-click a schema or database in the explorer and choose Compare schema." });
+      services.toast({
+        appearance: "info",
+        title: "Choose a database first",
+        description: "Right-click a schema or database in the explorer and choose Compare schema.",
+      });
       return;
     }
     const sc = s.dialect.hasSchemas ? (schema ?? s.dialect.defaultSchema ?? "public") : null;
@@ -442,7 +457,11 @@ function Workspace() {
     }
     const db = database ?? (s.dialect.hasDatabases ? s.info.database || s.connection.database : "main");
     if (!db) {
-      services.toast({ appearance: "info", title: "Choose a database first", description: "Right-click a database in the explorer and choose New table." });
+      services.toast({
+        appearance: "info",
+        title: "Choose a database first",
+        description: "Right-click a database in the explorer and choose New table.",
+      });
       return;
     }
     const tab: Tab = {
@@ -526,9 +545,11 @@ function Workspace() {
   const shortcuts = useRef<(e: KeyboardEvent) => void>(() => {});
   shortcuts.current = (e: KeyboardEvent) => {
     const mod = e.ctrlKey || e.metaKey;
-    if (e.key === "F1" && !dialog) {
+    // F1: the manual; Shift+F1: the keyboard shortcuts. Either one swaps for the other.
+    if (e.key === "F1" && (!dialog || dialog.kind === "manual" || dialog.kind === "shortcuts")) {
       e.preventDefault();
-      setPalette({ commands: true });
+      setPalette(null);
+      setDialog({ kind: e.shiftKey ? "shortcuts" : "manual" });
       return;
     }
     if (!mod || dialog || palette) return;
@@ -610,9 +631,7 @@ function Workspace() {
     for (const o of catalog.allObjects) {
       const s = sessions[o.connId];
       if (!s) continue;
-      const where = [connectionLabel(s.connection), s.dialect.hasDatabases ? o.ref.database : null, o.ref.schema]
-        .filter(Boolean)
-        .join(" / ");
+      const where = [connectionLabel(s.connection), s.dialect.hasDatabases ? o.ref.database : null, o.ref.schema].filter(Boolean).join(" / ");
       const type = o.summary.type;
       items.push({
         id: `o:${o.connId}:${o.ref.database}:${o.ref.schema ?? ""}:${o.ref.name}`,
@@ -665,8 +684,13 @@ function Workspace() {
     items.push(cmd("conn", "New connection…", <Plus size={14} />, newConnection, "Ctrl+N"));
     items.push(cmd("import", "Import connections…", <FileInput size={14} />, openImport));
     items.push(
-      cmd("sidebar", prefs.sidebarOpen ? "Hide explorer" : "Show explorer", <PanelLeft size={14} />, () =>
-        setPrefs((p) => ({ ...p, sidebarOpen: !p.sidebarOpen })), "Ctrl+B"),
+      cmd(
+        "sidebar",
+        prefs.sidebarOpen ? "Hide explorer" : "Show explorer",
+        <PanelLeft size={14} />,
+        () => setPrefs((p) => ({ ...p, sidebarOpen: !p.sidebarOpen })),
+        "Ctrl+B",
+      ),
     );
     items.push(
       cmd("theme", theme === "dark" ? "Switch to Porcelain (light)" : "Switch to Graphite (dark)", <Moon size={14} />, () =>
@@ -674,6 +698,8 @@ function Workspace() {
       ),
     );
     items.push(cmd("settings", "Settings", <SettingsIcon size={14} />, () => setDialog({ kind: "settings" }), "Ctrl+,"));
+    items.push(cmd("manual", "Manual", <BookOpen size={14} />, () => setDialog({ kind: "manual" }), "F1"));
+    items.push(cmd("shortcuts", "Keyboard shortcuts", <Keyboard size={14} />, () => setDialog({ kind: "shortcuts" }), "Shift+F1"));
     if (activeId) items.push(cmd("close", "Close tab", <Plug size={14} />, () => void closeTab(activeId), "Ctrl+W"));
     return items;
     // Commands read the latest state when they run; the list follows what's shown.
@@ -697,12 +723,10 @@ function Workspace() {
         onToggleSidebar={() => setPrefs((p) => ({ ...p, sidebarOpen: !p.sidebarOpen }))}
         onToggleTheme={() => setSettings((s) => ({ ...s, theme: theme === "dark" ? "light" : "dark" }))}
         onSettings={() => setDialog({ kind: "settings" })}
+        onManual={() => setDialog({ kind: "manual" })}
         onNewQuery={() => newQuery()}
       />
-      <div
-        className="workbench"
-        style={{ gridTemplateColumns: prefs.sidebarOpen ? `${prefs.sidebarWidth}px 8px minmax(0, 1fr)` : "minmax(0, 1fr)" }}
-      >
+      <div className="workbench" style={{ gridTemplateColumns: prefs.sidebarOpen ? `${prefs.sidebarWidth}px 8px minmax(0, 1fr)` : "minmax(0, 1fr)" }}>
         {prefs.sidebarOpen && (
           <>
             <Explorer
@@ -717,9 +741,7 @@ function Workspace() {
               onNewConnection={newConnection}
               onImportConnections={openImport}
               onEditConnection={editDialog}
-              onSetGroup={(c, group) =>
-                setConnections((all) => all.map((x) => (x.id === c.id ? { ...x, group: group || undefined } : x)))
-              }
+              onSetGroup={(c, group) => setConnections((all) => all.map((x) => (x.id === c.id ? { ...x, group: group || undefined } : x)))}
               onDuplicateConnection={(c) =>
                 setDialog({ kind: "connection", conn: { ...c, id: newId(), name: `${connectionLabel(c)} copy` }, isNew: true })
               }
@@ -779,12 +801,7 @@ function Workspace() {
                         <EngineMark engine={conn.engine} color={conn.color} size="large" />
                         <p className="tab-offline-title">{connectionLabel(conn)} isn't connected</p>
                         <p className="tab-offline-body">This tab was open last time. Connect to pick up where you left off.</p>
-                        <Button
-                          appearance="primary"
-                          iconBefore={Plug}
-                          loading={connecting.has(conn.id)}
-                          onClick={() => void connect(conn)}
-                        >
+                        <Button appearance="primary" iconBefore={Plug} loading={connecting.has(conn.id)} onClick={() => void connect(conn)}>
                           Connect
                         </Button>
                       </div>
@@ -833,9 +850,7 @@ function Workspace() {
                       <header className="view-header">
                         <div className="view-title">
                           <h1 className="view-name">New table</h1>
-                          <span className="view-where">
-                            {[s.dialect.hasDatabases ? tab.database : null, tab.schema].filter(Boolean).join(" · ")}
-                          </span>
+                          <span className="view-where">{[s.dialect.hasDatabases ? tab.database : null, tab.schema].filter(Boolean).join(" · ")}</span>
                         </div>
                       </header>
                       <Designer
@@ -849,9 +864,7 @@ function Workspace() {
                           refreshObjects(tab.connId, ref);
                           setTabs((all) =>
                             all.map((t) =>
-                              t.id === tab.id
-                                ? { id: t.id, kind: "table", connId: tab.connId, ref, objectType: "table", section: "structure" }
-                                : t,
+                              t.id === tab.id ? { id: t.id, kind: "table", connId: tab.connId, ref, objectType: "table", section: "structure" } : t,
                             ),
                           );
                         }}
@@ -899,28 +912,18 @@ function Workspace() {
           isNew={dialog.isNew}
           onCancel={() => setDialog(null)}
           groups={groups}
-          onSave={(c, password, andConnect, createFile, sshSecret) =>
-            void saveConnection(c, password, andConnect, createFile, sshSecret)
-          }
+          onSave={(c, password, andConnect, createFile, sshSecret) => void saveConnection(c, password, andConnect, createFile, sshSecret)}
         />
       )}
       {dialog?.kind === "import" && (
-        <ConnectionImportDialog
-          existing={connections}
-          onCancel={() => setDialog(null)}
-          onImport={(items) => void importConnections(items)}
-        />
+        <ConnectionImportDialog existing={connections} onCancel={() => setDialog(null)} onImport={(items) => void importConnections(items)} />
       )}
-      {palette && (
-        <CommandPalette items={paletteItems} commands={palette.commands} onClose={() => setPalette(null)} />
-      )}
+      {palette && <CommandPalette items={paletteItems} commands={palette.commands} onClose={() => setPalette(null)} />}
       {dialog?.kind === "settings" && (
-        <SettingsDialog
-          settings={settings}
-          onChange={(patch) => setSettings((s) => ({ ...s, ...patch }))}
-          onClose={() => setDialog(null)}
-        />
+        <SettingsDialog settings={settings} onChange={(patch) => setSettings((s) => ({ ...s, ...patch }))} onClose={() => setDialog(null)} />
       )}
+      {dialog?.kind === "manual" && <ManualDialog onClose={() => setDialog(null)} />}
+      {dialog?.kind === "shortcuts" && <ShortcutsDialog onClose={() => setDialog(null)} onManual={() => setDialog({ kind: "manual" })} />}
     </div>
   );
 }

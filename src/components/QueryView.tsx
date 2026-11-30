@@ -95,6 +95,8 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
   const editor = useRef<EditorApi | null>(null);
   const spansRef = useRef<StatementSpan[]>([]);
   const [results, setResults] = useState<StatementResult[]>([]);
+  // What the last run did, read out by screen readers.
+  const [announcement, setAnnouncement] = useState("");
   const [active, setActive] = useState<number | "log" | "plan">("log");
   const [plan, setPlan] = useState<{ plan: Plan; raw: string; sql: string } | null>(null);
   const [log, setLog] = useState<LogEntry[]>([]);
@@ -303,6 +305,14 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
           );
       }
       const failed = res.results.find((r) => r.error);
+      const sets = res.results.filter((r) => r.hasRows && !r.error);
+      setAnnouncement(
+        failed
+          ? `Statement ${failed.index + 1} failed: ${failed.error?.message ?? ""}`
+          : sets.length
+            ? `${sets.map((r) => `${plural(r.rows.length, "row")}${r.truncated ? " (there are more)" : ""}`).join(", ")} returned`
+            : `${plural(res.results.length, "statement")} run`,
+      );
       if (failed) {
         setActive("log");
         const span = spans[failed.index];
@@ -324,6 +334,7 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
       });
     } catch (e) {
       addLog(false, errorText(e), spans.map((s) => s.text).join(";\n"));
+      setAnnouncement(`Failed: ${errorText(e)}`);
       setActive("log");
     } finally {
       setRunning(null);
@@ -396,6 +407,7 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
     <section
       className="query-view"
       aria-label={tab.title}
+      aria-busy={!!running}
       onKeyDown={(e) => {
         const mod = e.ctrlKey || e.metaKey;
         if (mod && e.shiftKey && e.key.toLowerCase() === "s") {
@@ -410,6 +422,9 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
         }
       }}
     >
+      <div className="visually-hidden" role="status" aria-live="polite">
+        {announcement}
+      </div>
       <div className="query-toolbar">
         <Button
           appearance="primary"
@@ -628,6 +643,7 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
             <div className="results-body">
               <DataGrid
                 key={active}
+                label={`Result ${typeof active === "number" ? active + 1 : ""}`}
                 columns={current.columns.map((c) => ({ name: c.name, typeName: c.typeName, kind: c.kind }))}
                 rows={current.rows}
                 empty={<span>No rows</span>}

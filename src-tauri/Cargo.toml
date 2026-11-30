@@ -1,6 +1,6 @@
 [package]
 name = "atomiq-studio"
-version = "0.5.0"
+version = "1.0.0"
 description = "Atomiq Studio: a fast, professional database client for MariaDB, MySQL, PostgreSQL, SQL Server, SQLite and DuckDB"
 license = "MIT"
 repository = "https://github.com/Voltiq/Atomiq-Studio"

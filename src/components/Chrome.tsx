@@ -5,6 +5,7 @@ import {
   PanelLeft,
   Plus,
   Settings as SettingsIcon,
+  BookOpen,
   ShieldCheck,
   SquareTerminal,
   Sun,
@@ -37,6 +38,7 @@ export function TopBar({
   onToggleTheme,
   onSettings,
   onNewQuery,
+  onManual,
 }: {
   session: OpenSession | null;
   database: string | null;
@@ -46,6 +48,7 @@ export function TopBar({
   onToggleTheme: () => void;
   onSettings: () => void;
   onNewQuery: () => void;
+  onManual: () => void;
 }) {
   return (
     <header className="topbar">
@@ -88,11 +91,8 @@ export function TopBar({
 
       <div className="topbar-end">
         <IconButton icon={SquareTerminal} label="New query" shortcut={`${MOD}+T`} disabled={!session} onClick={onNewQuery} />
-        <IconButton
-          icon={theme === "dark" ? Sun : Moon}
-          label={theme === "dark" ? "Light theme" : "Dark theme"}
-          onClick={onToggleTheme}
-        />
+        <IconButton icon={theme === "dark" ? Sun : Moon} label={theme === "dark" ? "Light theme" : "Dark theme"} onClick={onToggleTheme} />
+        <IconButton icon={BookOpen} label="Manual" shortcut="F1" onClick={onManual} />
         <IconButton icon={SettingsIcon} label="Settings" shortcut={`${MOD}+,`} onClick={onSettings} />
       </div>
     </header>
@@ -134,12 +134,12 @@ export function TabStrip({
                 : tab.kind === "diagram"
                   ? Network
                   : tab.kind === "schema-diff"
-                  ? GitCompareArrows
-                  : tab.kind === "data-compare"
-                  ? Rows3
-                  : tab.objectType === "view"
-                  ? Eye
-                  : Table2;
+                    ? GitCompareArrows
+                    : tab.kind === "data-compare"
+                      ? Rows3
+                      : tab.objectType === "view"
+                        ? Eye
+                        : Table2;
         const active = tab.id === activeId;
         return (
           <div
