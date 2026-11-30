@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **SQL Server named instances**: a server written as `host\INSTANCE` (or `.\INSTANCE`, `(local)\INSTANCE`) with
+  no port connects through SQL Server Browser, which tells the instance's port, so a dynamic port no longer has
+  to be looked up and typed in. A port you enter still wins. HeidiSQL and DBeaver imports keep the instance name.
+
 ## 1.0.0 — 2026-11-30
 
 The first public release: everything on the v1.0 roadmap is done.

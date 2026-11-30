@@ -19,6 +19,7 @@ Appuyez sur `Ctrl+N`, ou sur **+** au-dessus de l'explorateur, pour créer une c
 - **Chiffrement** : *Prefer* utilise TLS quand le serveur le propose, *Require* l'exige et *Verify* vérifie en plus le certificat du serveur. Les fichiers de certificat (une autorité, ou un certificat client et sa clé) se règlent dans la même section.
 - **Tunnel SSH** : atteignez un serveur visible seulement depuis une autre machine. Connectez-vous par mot de passe ou par fichier de clé ; la première fois, Atomiq Studio affiche l'empreinte de l'hôte et la retient dans `known_hosts`.
 - **SQL Server** peut vous connecter avec votre compte Windows, tout comme **MariaDB** quand le serveur l'autorise.
+- **Instances nommées de SQL Server** : écrivez le serveur sous la forme `hôte\INSTANCE`, par exemple `sql01\SQLEXPRESS`, et laissez le port vide. Atomiq Studio demande le port de l'instance à SQL Server Browser à chaque connexion, si bien que tout continue de fonctionner quand le port change. Un port saisi l'emporte ; à travers un tunnel SSH, vous devez le saisir.
 - Les connexions **en lecture seule** refusent tout ce qui modifierait des données ou la structure.
 - **Couleur et groupe** : une couleur signale la connexion partout où elle apparaît, pour ne pas confondre un serveur de production. Les groupes rangent les connexions dans des dossiers de l'explorateur.
 

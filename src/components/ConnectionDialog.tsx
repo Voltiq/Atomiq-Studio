@@ -26,6 +26,9 @@ interface Props {
 
 type Section = "server" | "ssh" | "tls";
 
+/** A SQL Server address like `host\SQLEXPRESS`: SQL Server Browser tells its port, so none is needed. */
+const namedInstance = (c: Pick<Connection, "engine" | "host">) => c.engine === "mssql" && /\\\s*\S/.test(c.host);
+
 /** Fills the form from an address like postgres://user:pass@host:5432/db?sslmode=require. */
 function parseAddress(text: string): Partial<Connection> & { password?: string } | null {
   const m = /^(postgres(?:ql)?|mysql|mariadb):\/\//i.exec(text.trim());
@@ -102,9 +105,10 @@ export function ConnectionDialog({ initial, isNew, groups, onCancel, onSave }: P
   function setEngine(engine: Engine) {
     const was = ENGINES[c.engine];
     const next = ENGINES[engine];
+    const port = c.port === was.defaultPort || !c.port ? next.defaultPort : c.port;
     set({
       engine,
-      port: c.port === was.defaultPort || !c.port ? next.defaultPort : c.port,
+      port: namedInstance({ ...c, engine }) && port === next.defaultPort ? 0 : port,
       user: c.user === was.defaultUser || !c.user ? next.defaultUser : c.user,
     });
   }
@@ -299,7 +303,7 @@ export function ConnectionDialog({ initial, isNew, groups, onCancel, onSave }: P
                 label="Host"
                 value={c.host}
                 mono
-                placeholder="localhost or paste postgres://user@host/db"
+                placeholder={c.engine === "mssql" ? "localhost or host\\INSTANCE" : "localhost or paste postgres://user@host/db"}
                 containerClassName="grow"
                 onChange={(e) => {
                   const parsed = parseAddress(e.target.value);
@@ -307,12 +311,17 @@ export function ConnectionDialog({ initial, isNew, groups, onCancel, onSave }: P
                     const { password: pw, ...rest } = parsed;
                     set(rest);
                     if (pw !== undefined) setPassword(pw);
-                  } else set({ host: e.target.value });
+                  } else {
+                    const host = e.target.value;
+                    // Typing a named instance empties the default port, so SQL Server Browser is asked.
+                    set(namedInstance({ engine: c.engine, host }) && c.port === info.defaultPort ? { host, port: 0 } : { host });
+                  }
                 }}
               />
               <TextField
                 label="Port"
                 value={String(c.port || "")}
+                placeholder={namedInstance(c) ? "Auto" : undefined}
                 mono
                 inputMode="numeric"
                 containerClassName="port"

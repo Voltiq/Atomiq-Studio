@@ -179,8 +179,16 @@ async fn start_tunnel(config: &mut ConnectConfig) -> Result<Option<Tunnel>, Stri
     let Some(ssh) = config.ssh.clone().filter(|_| !matches!(config.engine.family(), Family::Sqlite | Family::Duckdb)) else {
         return Ok(None);
     };
+    let mut host = config.host.as_str();
+    if matches!(config.engine.family(), Family::Mssql) {
+        let (server, instance) = mssql_db::server_and_instance(&config.host);
+        if instance.is_some() && config.port == 0 {
+            return Err("SQL Server Browser can't be reached through an SSH tunnel. Enter the instance's TCP port, shown in SQL Server Configuration Manager.".into());
+        }
+        host = server;
+    }
     let port = if config.port == 0 { default_port(config.engine) } else { config.port };
-    let t = tunnel::open(&ssh, &config.host, port, config.timeout_secs).await?;
+    let t = tunnel::open(&ssh, host, port, config.timeout_secs).await?;
     config.tunnel_port = Some(t.local_port);
     Ok(Some(t))
 }
