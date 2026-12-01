@@ -5,6 +5,7 @@ import { ENGINES, displayUser } from "../lib/engines";
 import type { Connection } from "../lib/types";
 import { connectionLabel, type OpenSession } from "../lib/workspace";
 import { MOD } from "../lib/utils";
+import { t } from "../lib/i18n";
 
 interface Props {
   connections: Connection[];
@@ -17,7 +18,7 @@ interface Props {
 }
 
 function where(c: Connection): string {
-  if (!ENGINES[c.engine].network) return c.file || "No file chosen";
+  if (!ENGINES[c.engine].network) return c.file || t("No file chosen");
   const host = c.port && c.port !== ENGINES[c.engine].defaultPort ? `${c.host}:${c.port}` : c.host;
   return [displayUser(c) && `${displayUser(c)}@${host}`, c.database].filter(Boolean).join(" / ") || host;
 }
@@ -28,10 +29,9 @@ export function Welcome({ connections, sessions, connecting, onConnect, onNewCon
     <div className="welcome">
       <div className="welcome-hero">
         <p className="eyebrow">Atomiq Studio</p>
-        <h1 className="welcome-title">Quiet chrome, loud data.</h1>
+        <h1 className="welcome-title">{t("Quiet chrome, loud data.")}</h1>
         <p className="welcome-sub">
-          MariaDB, MySQL, PostgreSQL, SQL Server, SQLite and DuckDB in one fast client. Every edit you make in a grid is staged, reviewed and
-          committed in a single transaction — all of it, or none of it.
+          {t("MariaDB, MySQL, PostgreSQL, SQL Server, SQLite and DuckDB in one fast client. Every edit you make in a grid is staged, reviewed and committed in a single transaction — all of it, or none of it.")}
         </p>
       </div>
 
@@ -46,7 +46,7 @@ export function Welcome({ connections, sessions, connecting, onConnect, onNewCon
                 <span className="conn-card-where">{where(c)}</span>
               </span>
               <span className="conn-card-action">
-                {connecting.has(c.id) ? <Spinner size={14} label="Connecting" /> : open ? "New query" : <Plug size={14} aria-label="Connect" />}
+                {connecting.has(c.id) ? <Spinner size={14} label={t("Connecting")} /> : open ? t("New query") : <Plug size={14} aria-label={t("Connect")} />}
               </span>
             </button>
           );
@@ -56,8 +56,8 @@ export function Welcome({ connections, sessions, connecting, onConnect, onNewCon
             <Plus size={18} />
           </span>
           <span className="conn-card-text">
-            <span className="conn-card-name">New connection</span>
-            <span className="conn-card-where">Server, SQLite or DuckDB file</span>
+            <span className="conn-card-name">{t("New connection")}</span>
+            <span className="conn-card-where">{t("Server, SQLite or DuckDB file")}</span>
           </span>
         </button>
         {connections.length === 0 && (
@@ -66,8 +66,8 @@ export function Welcome({ connections, sessions, connecting, onConnect, onNewCon
               <FileInput size={18} />
             </span>
             <span className="conn-card-text">
-              <span className="conn-card-name">Import connections</span>
-              <span className="conn-card-where">From DBeaver, HeidiSQL or pgpass</span>
+              <span className="conn-card-name">{t("Import connections")}</span>
+              <span className="conn-card-where">{t("From DBeaver, HeidiSQL or pgpass")}</span>
             </span>
           </button>
         )}
@@ -78,37 +78,37 @@ export function Welcome({ connections, sessions, connecting, onConnect, onNewCon
           <dt>
             <Kbd>{MOD}</Kbd> <Kbd>Enter</Kbd>
           </dt>
-          <dd>Run statement</dd>
+          <dd>{t("Run statement")}</dd>
         </div>
         <div>
           <dt>
             <Kbd>{MOD}</Kbd> <Kbd>T</Kbd>
           </dt>
-          <dd>New query</dd>
+          <dd>{t("New query")}</dd>
         </div>
         <div>
           <dt>
             <Kbd>{MOD}</Kbd> <Kbd>S</Kbd>
           </dt>
-          <dd>Commit grid changes</dd>
+          <dd>{t("Commit grid changes")}</dd>
         </div>
         <div>
           <dt>
             <Kbd>{MOD}</Kbd> <Kbd>B</Kbd>
           </dt>
-          <dd>Toggle explorer</dd>
+          <dd>{t("Toggle explorer")}</dd>
         </div>
         <div>
           <dt>
             <Kbd>F1</Kbd>
           </dt>
-          <dd>Manual</dd>
+          <dd>{t("Manual")}</dd>
         </div>
         <div>
           <dt>
             <Kbd>Shift</Kbd> <Kbd>F1</Kbd>
           </dt>
-          <dd>All shortcuts</dd>
+          <dd>{t("All shortcuts")}</dd>
         </div>
       </dl>
     </div>

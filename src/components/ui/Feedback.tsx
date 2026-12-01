@@ -6,6 +6,7 @@ import {
   TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
+import { t } from "../../lib/i18n";
 import { cx } from "../../lib/utils";
 
 export function Spinner({ size = 16, label }: { size?: number; label?: string }) {
@@ -84,8 +85,30 @@ export function ProgressBar({
   );
 }
 
+/** Key names as they're printed on keyboards in the language in use ("Strg", "Entf" in German). */
+const KEY_NAMES: Record<string, string> = {
+  Ctrl: t("Ctrl"),
+  Shift: t("Shift"),
+  Alt: t("Alt"),
+  Enter: t("Enter"),
+  Del: t("Del"),
+  Esc: t("Esc"),
+  Home: t("Home"),
+  End: t("End"),
+  Space: t("Space"),
+  "Page Up": t("Page Up"),
+  "Page Down": t("Page Down"),
+  Tab: t("Tab"),
+  Backspace: t("Backspace"),
+};
+
+/** "Ctrl+Shift+Enter" with each key named as on keyboards in the language in use. */
+export function shortcutText(keys: string): string {
+  return keys === "+" ? keys : keys.split("+").map((k) => KEY_NAMES[k] ?? k).join("+");
+}
+
 export function Kbd({ children }: { children: ReactNode }) {
-  return <kbd className="kbd">{children}</kbd>;
+  return <kbd className="kbd">{typeof children === "string" ? (KEY_NAMES[children] ?? children) : children}</kbd>;
 }
 
 /** Renders "Ctrl+Shift+N" as separate key caps. */

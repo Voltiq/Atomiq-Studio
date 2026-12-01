@@ -2,6 +2,7 @@ import { api, errorText } from "../lib/api";
 import type { Connection } from "../lib/types";
 import { sshSecretKey, tunnelOn, unknownHostKey, type SshSecret } from "../lib/workspace";
 import type { Services } from "./services";
+import { t, tx } from "../lib/i18n";
 
 /**
  * The SSH password or key passphrase to start with: the saved one, or, for a
@@ -19,10 +20,10 @@ export async function initialSshSecret(c: Connection, services: Services, typed?
     return "";
   }
   return services.prompt({
-    title: `SSH sign-in to ${ssh.host}`,
-    label: `SSH password for ${ssh.user || "this user"}`,
+    title: t("SSH sign-in to {0}", ssh.host),
+    label: t("SSH password for {0}", ssh.user || "this user"),
     password: true,
-    confirmLabel: "Connect",
+    confirmLabel: t("Connect"),
   });
 }
 
@@ -48,21 +49,23 @@ export async function withSshPrompts<T>(
         const host = c.ssh!.host.trim();
         const port = c.ssh!.port || 22;
         const ok = await services.confirm({
-          title: `Trust the SSH server ${host}?`,
+          title: t("Trust the SSH server {0}?", host),
           body: (
             <>
               <p>
-                This is the first connection to <b>{port === 22 ? host : `${host}:${port}`}</b> from this computer. Its host key
-                fingerprint is:
+                {tx("This is the first connection to {0} from this computer. Its host key fingerprint is:", <b>{port === 22 ? host : `${host}:${port}`}</b>)}
               </p>
               <p className="ssh-fingerprint">{fingerprint}</p>
               <p>
-                Compare it with the one the server's administrator gives you (<code>ssh-keygen -lf</code> on the server). Once
-                trusted, it's saved to your <code>known_hosts</code> and checked on every connection.
+                {tx(
+                  "Compare it with the one the server's administrator gives you ({0} on the server). Once trusted, it's saved to your {1} and checked on every connection.",
+                  <code>ssh-keygen -lf</code>,
+                  <code>known_hosts</code>,
+                )}
               </p>
             </>
           ),
-          confirmLabel: "Trust and connect",
+          confirmLabel: t("Trust and connect"),
           appearance: "warning",
         });
         if (!ok) return null;
@@ -71,10 +74,10 @@ export async function withSshPrompts<T>(
       }
       if (tunnelOn(c) && /protected by a passphrase/i.test(text) && !ssh.secret) {
         const typed = await services.prompt({
-          title: "SSH key passphrase",
-          label: `Passphrase for ${c.ssh!.keyFile.split(/[\\/]/).pop() || "the key"}`,
+          title: t("SSH key passphrase"),
+          label: t("Passphrase for {0}", c.ssh!.keyFile.split(/[\\/]/).pop() || "the key"),
           password: true,
-          confirmLabel: "Connect",
+          confirmLabel: t("Connect"),
         });
         if (typed === null) return null;
         ssh.secret = typed;

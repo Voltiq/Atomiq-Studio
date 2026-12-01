@@ -19,6 +19,7 @@ import {
 } from "./common";
 import { ROWID_ALIAS } from "./rowid";
 import type { ColumnDesign, DefaultValue, Dialect, ForeignKeyDesign, IndexDesign, Plan, TableDesign } from "./types";
+import { t } from "../i18n";
 
 const q = (name: string) => quoteIdent(name, "duckdb");
 const lit = (value: string) => quoteString(value, "duckdb");
@@ -119,25 +120,25 @@ export function duckdbDialect(): Dialect {
       users: false,
     },
     typeGroups: [
-      { label: "Numbers", types: ["INTEGER", "BIGINT", "SMALLINT", "HUGEINT", "DECIMAL(18,3)", "DOUBLE", "FLOAT"] },
-      { label: "Text", types: ["VARCHAR", "UUID", "JSON"] },
-      { label: "Date and time", types: ["TIMESTAMP", "TIMESTAMPTZ", "DATE", "TIME", "INTERVAL"] },
-      { label: "Nested", types: ["VARCHAR[]", "INTEGER[]", "STRUCT(a INTEGER, b VARCHAR)", "MAP(VARCHAR, INTEGER)"] },
-      { label: "Other", types: ["BOOLEAN", "BLOB", "BIT"] },
+      { label: t("Numbers"), types: ["INTEGER", "BIGINT", "SMALLINT", "HUGEINT", "DECIMAL(18,3)", "DOUBLE", "FLOAT"] },
+      { label: t("Text"), types: ["VARCHAR", "UUID", "JSON"] },
+      { label: t("Date and time"), types: ["TIMESTAMP", "TIMESTAMPTZ", "DATE", "TIME", "INTERVAL"] },
+      { label: t("Nested"), types: ["VARCHAR[]", "INTEGER[]", "STRUCT(a INTEGER, b VARCHAR)", "MAP(VARCHAR, INTEGER)"] },
+      { label: t("Other"), types: ["BOOLEAN", "BLOB", "BIT"] },
     ],
     indexKinds: ["index", "unique"],
     referentialActions: ["NO ACTION"],
     maintenance: [
       {
         id: "analyze",
-        label: "Analyze",
-        description: "Refreshes the statistics the planner uses.",
+        label: t("Analyze"),
+        description: t("Refreshes the statistics the planner uses."),
         sql: (ref) => [`ANALYZE ${qualify(ref)}`],
       },
       {
         id: "checkpoint",
-        label: "Checkpoint",
-        description: "Writes pending changes from the write-ahead log into the database file.",
+        label: t("Checkpoint"),
+        description: t("Writes pending changes from the write-ahead log into the database file."),
         sql: (ref) => [`CHECKPOINT ${q(ref.database)}`],
       },
     ],
@@ -417,7 +418,7 @@ export function duckdbDialect(): Dialect {
         design.indexes.some((i) => i.original?.constraint && indexChanged(i, map));
       if (primaryKeyChanged(design, details) || fkChanged || uniqueChanged) {
         plan.warnings.push(
-          "DuckDB can't change the primary key, foreign keys or UNIQUE constraints of an existing table, so those changes are left out. Copy the table into a new one to change them.",
+          t("DuckDB can't change the primary key, foreign keys or UNIQUE constraints of an existing table, so those changes are left out. Copy the table into a new one to change them."),
         );
       }
 
@@ -478,11 +479,11 @@ export function duckdbDialect(): Dialect {
 
       if (dropped.length) {
         plan.warnings.push(
-          `Deleting ${dropped.length === 1 ? "the column" : "the columns"} ${dropped.map((c) => `“${c.name}”`).join(", ")} also deletes the data in ${dropped.length === 1 ? "it" : "them"}.`,
+          dropped.length === 1 ? t("Deleting the column {0} also deletes the data in it.", dropped.map((c) => `“${c.name}”`).join(", ")) : t("Deleting the columns {0} also deletes the data in them.", dropped.map((c) => `“${c.name}”`).join(", ")),
         );
       }
       if (design.columns.some((c) => c.original && c.type.trim().toLowerCase() !== c.original.type.toLowerCase())) {
-        plan.warnings.push("Changing a column's type converts every value. If one can't be converted, nothing is changed.");
+        plan.warnings.push(t("Changing a column's type converts every value. If one can't be converted, nothing is changed."));
       }
       return plan;
     },
@@ -498,7 +499,7 @@ export function duckdbDialect(): Dialect {
     async variables(r) {
       const rows = await r.rows("SELECT name, value, description FROM duckdb_settings() ORDER BY name");
       return {
-        columns: ["Setting", "Value", "Description"],
+        columns: [t("Setting"), t("Value"), t("Description")],
         rows: rows.map((row) => [row.name ?? "", row.value, row.description]),
       };
     },

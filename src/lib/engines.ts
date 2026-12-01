@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import type { ConnectionColor, Engine, Family, SslMode } from "./types";
 
 export interface EngineInfo {
@@ -19,7 +20,7 @@ export const ENGINES: Record<Engine, EngineInfo> = {
     defaultPort: 3306,
     defaultUser: "root",
     network: true,
-    description: "MariaDB 10.2 and later.",
+    description: t("MariaDB 10.2 and later."),
   },
   mysql: {
     label: "MySQL",
@@ -28,7 +29,7 @@ export const ENGINES: Record<Engine, EngineInfo> = {
     defaultPort: 3306,
     defaultUser: "root",
     network: true,
-    description: "MySQL 5.7 and 8, and compatible servers such as Percona, TiDB and Aurora MySQL.",
+    description: t("MySQL 5.7 and 8, and compatible servers such as Percona, TiDB and Aurora MySQL."),
   },
   postgres: {
     label: "PostgreSQL",
@@ -37,7 +38,7 @@ export const ENGINES: Record<Engine, EngineInfo> = {
     defaultPort: 5432,
     defaultUser: "postgres",
     network: true,
-    description: "PostgreSQL 12 and later, and compatible servers such as CockroachDB, Supabase and Aurora PostgreSQL.",
+    description: t("PostgreSQL 12 and later, and compatible servers such as CockroachDB, Supabase and Aurora PostgreSQL."),
   },
   sqlite: {
     label: "SQLite",
@@ -46,7 +47,7 @@ export const ENGINES: Record<Engine, EngineInfo> = {
     defaultPort: 0,
     defaultUser: "",
     network: false,
-    description: "A database in a single file on this PC. Nothing to install.",
+    description: t("A database in a single file on this PC. Nothing to install."),
   },
   duckdb: {
     label: "DuckDB",
@@ -55,7 +56,7 @@ export const ENGINES: Record<Engine, EngineInfo> = {
     defaultPort: 0,
     defaultUser: "",
     network: false,
-    description: "Fast analytics in a single file on this PC, and queries over CSV and Parquet files. Nothing to install.",
+    description: t("Fast analytics in a single file on this PC, and queries over CSV and Parquet files. Nothing to install."),
   },
 
   mssql: {
@@ -65,7 +66,7 @@ export const ENGINES: Record<Engine, EngineInfo> = {
     defaultPort: 1433,
     defaultUser: "sa",
     network: true,
-    description: "Microsoft SQL Server 2012 and later, and Azure SQL Database.",
+    description: t("Microsoft SQL Server 2012 and later, and Azure SQL Database."),
   },
 };
 
@@ -82,21 +83,21 @@ export function usesWindowsSignIn(c: { engine: Engine; windowsAuth?: boolean }):
 }
 
 export const SSL_MODES: { value: SslMode; label: string; description: string }[] = [
-  { value: "prefer", label: "Prefer", description: "Encrypts when the server supports it, without checking its certificate." },
-  { value: "require", label: "Require", description: "Always encrypts, without checking the server's certificate." },
-  { value: "verify-full", label: "Verify", description: "Always encrypts and checks the certificate and host name." },
-  { value: "disable", label: "Off", description: "Never encrypts. Only use this on a trusted network." },
+  { value: "prefer", label: t("Prefer"), description: t("Encrypts when the server supports it, without checking its certificate.") },
+  { value: "require", label: t("Require"), description: t("Always encrypts, without checking the server's certificate.") },
+  { value: "verify-full", label: t("Verify"), description: t("Always encrypts and checks the certificate and host name.") },
+  { value: "disable", label: t("Off"), description: t("Never encrypts. Only use this on a trusted network.") },
 ];
 
 export const COLORS: { value: ConnectionColor; label: string }[] = [
-  { value: "none", label: "No colour" },
-  { value: "red", label: "Red" },
-  { value: "orange", label: "Orange" },
-  { value: "yellow", label: "Yellow" },
-  { value: "green", label: "Green" },
-  { value: "teal", label: "Teal" },
-  { value: "blue", label: "Blue" },
-  { value: "purple", label: "Purple" },
+  { value: "none", label: t("No colour") },
+  { value: "red", label: t("Red") },
+  { value: "orange", label: t("Orange") },
+  { value: "yellow", label: t("Yellow") },
+  { value: "green", label: t("Green") },
+  { value: "teal", label: t("Teal") },
+  { value: "blue", label: t("Blue") },
+  { value: "purple", label: t("Purple") },
 ];
 
 /** "10.11.6-MariaDB-log" → "10.11.6". */

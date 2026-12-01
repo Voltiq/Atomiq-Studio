@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { emptyPlan, newKey } from "../dialects/common";
 import type { Plan, Runner } from "../dialects/types";
 import { quoteIdent, quoteString } from "../sql";
@@ -17,30 +18,30 @@ const expiry = (v: string | null | undefined) => (v && v !== "infinity" ? v : nu
 export type AttributeKey = "superuser" | "createdb" | "createrole" | "inherit" | "replication" | "bypassrls";
 
 export const ROLE_ATTRIBUTES: { key: AttributeKey; sql: string; label: string; description: string }[] = [
-  { key: "superuser", sql: "SUPERUSER", label: "Superuser", description: "Can do anything on the server. Every permission check is skipped." },
-  { key: "createdb", sql: "CREATEDB", label: "Create databases", description: "Can create new databases." },
-  { key: "createrole", sql: "CREATEROLE", label: "Manage roles", description: "Can create roles, and change or drop the ones it created." },
-  { key: "inherit", sql: "INHERIT", label: "Inherit privileges", description: "Gets the privileges of the roles it's a member of without SET ROLE." },
-  { key: "replication", sql: "REPLICATION", label: "Replication", description: "Can stream replication and take base backups." },
-  { key: "bypassrls", sql: "BYPASSRLS", label: "Bypass row-level security", description: "Row-level security policies don't apply to it." },
+  { key: "superuser", sql: "SUPERUSER", label: t("Superuser"), description: t("Can do anything on the server. Every permission check is skipped.") },
+  { key: "createdb", sql: "CREATEDB", label: t("Create databases"), description: t("Can create new databases.") },
+  { key: "createrole", sql: "CREATEROLE", label: t("Manage roles"), description: t("Can create roles, and change or drop the ones it created.") },
+  { key: "inherit", sql: "INHERIT", label: t("Inherit privileges"), description: t("Gets the privileges of the roles it's a member of without SET ROLE.") },
+  { key: "replication", sql: "REPLICATION", label: t("Replication"), description: t("Can stream replication and take base backups.") },
+  { key: "bypassrls", sql: "BYPASSRLS", label: t("Bypass row-level security"), description: t("Row-level security policies don't apply to it.") },
 ];
 
 /** Built-in roles worth granting, with what they allow. */
 export const PREDEFINED_ROLES: Record<string, string> = {
-  pg_read_all_data: "Read every table, view and sequence in every database",
-  pg_write_all_data: "Insert, update and delete in every table in every database",
-  pg_monitor: "Read monitoring views and statistics",
-  pg_read_all_settings: "Read every configuration setting",
-  pg_read_all_stats: "Read every statistics view",
-  pg_stat_scan_tables: "Run monitoring functions that may lock tables",
-  pg_signal_backend: "Cancel queries and end other sessions",
-  pg_maintain: "Run VACUUM, ANALYZE, REINDEX and more on every table",
-  pg_checkpoint: "Run CHECKPOINT",
-  pg_create_subscription: "Create logical replication subscriptions",
-  pg_use_reserved_connections: "Use the connection slots kept in reserve",
-  pg_read_server_files: "Read files on the database server",
-  pg_write_server_files: "Write files on the database server",
-  pg_execute_server_program: "Run programs on the database server",
+  pg_read_all_data: t("Read every table, view and sequence in every database"),
+  pg_write_all_data: t("Insert, update and delete in every table in every database"),
+  pg_monitor: t("Read monitoring views and statistics"),
+  pg_read_all_settings: t("Read every configuration setting"),
+  pg_read_all_stats: t("Read every statistics view"),
+  pg_stat_scan_tables: t("Run monitoring functions that may lock tables"),
+  pg_signal_backend: t("Cancel queries and end other sessions"),
+  pg_maintain: t("Run VACUUM, ANALYZE, REINDEX and more on every table"),
+  pg_checkpoint: t("Run CHECKPOINT"),
+  pg_create_subscription: t("Create logical replication subscriptions"),
+  pg_use_reserved_connections: t("Use the connection slots kept in reserve"),
+  pg_read_server_files: t("Read files on the database server"),
+  pg_write_server_files: t("Write files on the database server"),
+  pg_execute_server_program: t("Run programs on the database server"),
 };
 
 export const DATABASE_PRIVILEGES = ["CONNECT", "CREATE", "TEMPORARY"];
@@ -144,7 +145,7 @@ function roleOid(name: string | null): string {
 
 function connects(databases: string[]): string {
   if (databases.length === 0) return "";
-  return `Privileges on ${databases.length <= 2 ? databases.join(" and ") : `${databases.length} databases`}`;
+  return t("Privileges on {0}", databases.length <= 2 ? databases.join(" and ") : `${databases.length} databases`);
 }
 
 // ---------------------------------------------------------------------------
@@ -182,11 +183,11 @@ export function postgresAccounts() {
     return roles.map((row): AccountSummary => {
       const name = row.name ?? "";
       const attributes = [
-        bool(row.su) && "Superuser",
-        bool(row.cd) && "Create databases",
-        bool(row.cr) && "Manage roles",
-        bool(row.repl) && "Replication",
-        bool(row.bypass) && "Bypass row security",
+        bool(row.su) && t("Superuser"),
+        bool(row.cd) && t("Create databases"),
+        bool(row.cr) && t("Manage roles"),
+        bool(row.repl) && t("Replication"),
+        bool(row.bypass) && t("Bypass row security"),
       ].filter(Boolean) as string[];
       const limit = Number(row.connlimit ?? -1);
       return {
@@ -246,7 +247,7 @@ export function postgresAccounts() {
       passwords(r),
     ]);
     const row = rows[0];
-    if (!row) throw new Error(`The role “${name}” doesn't exist any more.`);
+    if (!row) throw new Error(t("The role “{0}” doesn't exist any more.", name));
     const databases = new Map<string, { name: string; privileges: string[]; grantOption: boolean }>();
     for (const x of dbRows) {
       const entry = databases.get(x.db ?? "") ?? { name: x.db ?? "", privileges: [], grantOption: false };
@@ -360,10 +361,10 @@ export function postgresAccounts() {
   function validate(dz: PgRoleDesign): string[] {
     const problems: string[] = [];
     const name = dz.name.trim();
-    if (!name) problems.push("Give the role a name.");
-    else if (name.startsWith("pg_") && name !== dz.original?.name) problems.push("Names starting with pg_ are reserved for PostgreSQL's own roles.");
-    if (!Number.isInteger(dz.connectionLimit) || dz.connectionLimit < -1) problems.push("The connection limit must be a whole number, or empty for no limit.");
-    if (dz.validUntil && Number.isNaN(Date.parse(dz.validUntil))) problems.push("The expiry date isn't a valid date.");
+    if (!name) problems.push(t("Give the role a name."));
+    else if (name.startsWith("pg_") && name !== dz.original?.name) problems.push(t("Names starting with pg_ are reserved for PostgreSQL's own roles."));
+    if (!Number.isInteger(dz.connectionLimit) || dz.connectionLimit < -1) problems.push(t("The connection limit must be a whole number, or empty for no limit."));
+    if (dz.validUntil && Number.isNaN(Date.parse(dz.validUntil))) problems.push(t("The expiry date isn't a valid date."));
     return problems;
   }
 
@@ -461,7 +462,7 @@ export function postgresAccounts() {
       );
       if (blocked.size) {
         p.warnings.push(
-          `Privileges on tables in ${[...blocked].map((s) => `“${s}”`).join(", ")} only work with USAGE on the schema, unless the role gets it another way.`,
+          t("Privileges on tables in {0} only work with USAGE on the schema, unless the role gets it another way.", [...blocked].map((s) => `“${s}”`).join(", ")),
         );
       }
       for (const s of dz.objects.schemas) {
@@ -476,19 +477,19 @@ export function postgresAccounts() {
 
     p.display = shown;
     if (dz.superuser && !o?.superuser) {
-      p.warnings.push("A superuser can do anything on the server: read every database, change any role and run programs on the server.");
+      p.warnings.push(t("A superuser can do anything on the server: read every database, change any role and run programs on the server."));
     }
     if (o && name !== o.name && o.hasPassword !== false) {
-      p.warnings.push("If the password is stored the old MD5 way, renaming the role clears it. SCRAM passwords (the default) survive.");
+      p.warnings.push(t("If the password is stored the old MD5 way, renaming the role clears it. SCRAM passwords (the default) survive."));
     }
     if (o && o.name === cat.current && o.superuser && !dz.superuser) {
-      p.warnings.push("DB Studio is signed in as this role. Without Superuser it may not be able to manage roles any more.");
+      p.warnings.push(t("Atomiq Studio is signed in as this role. Without Superuser it may not be able to manage roles any more."));
     }
     if (o && o.name === cat.current && o.canLogin && !dz.canLogin) {
-      p.warnings.push("DB Studio is signed in as this role. Without “Can sign in”, new connections as it will fail.");
+      p.warnings.push(t("Atomiq Studio is signed in as this role. Without “Can sign in”, new connections as it will fail."));
     }
     if (!o && dz.canLogin && !dz.password) {
-      p.warnings.push("Without a password, the role can only sign in where the server trusts the connection without one.");
+      p.warnings.push(t("Without a password, the role can only sign in where the server trusts the connection without one."));
     }
     return p;
   }

@@ -44,7 +44,8 @@ with a porcelain light twin, one violet accent, Geist and Geist Mono, and depth 
 - SQL editor with dialect highlighting, autocomplete, run-at-cursor, formatting, result tabs, a message log,
   cancel, and open-transaction Commit / Roll back
 - Confirmation before destructive statements
-- A manual in English, German, Spanish and French (`F1`), and every keyboard shortcut on one sheet (`Shift+F1`)
+- The interface in English, German, Spanish and French, following Windows' language (or the one chosen in Settings)
+- A manual in the same four languages (`F1`), and every keyboard shortcut on one sheet (`Shift+F1`)
 
 | | |
 | --- | --- |
@@ -135,6 +136,7 @@ src/
     dialects/             Per-engine SQL: introspection, quoting, paging, row edits, DDL plans
     api.ts, client.ts     Tauri command bindings
     mock.ts               Browser preview backend (dev only)
+    i18n.ts, de/es/fr.ts  Translations: t("English text") looks the text up; backendText.ts lists the Rust side's sentences
   integration/            Integration tests against real servers, through the test bridge
   styles/                 tokens.css (Graphiq), components.css, forms.css, app.css
 docs/                     The manual in four languages, and the README's screenshots (scripts/screenshots.mjs)

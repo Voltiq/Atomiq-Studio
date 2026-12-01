@@ -3,6 +3,14 @@ import { createPortal } from "react-dom";
 import { CornerDownLeft, Search } from "lucide-react";
 import { Shortcut } from "./ui/Feedback";
 import { cx } from "../lib/utils";
+import { t } from "../lib/i18n";
+
+const GROUP_NAMES: Record<PaletteItem["group"], string> = {
+  Tables: t("Tables"),
+  Commands: t("Commands"),
+  Connections: t("Connections"),
+  Snippets: t("Snippets"),
+};
 
 export interface PaletteItem {
   id: string;
@@ -125,14 +133,14 @@ export function CommandPalette({ items, onClose, commands = false }: Props) {
   let lastGroup = "";
   return createPortal(
     <div className="blanket palette-blanket" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="palette" role="dialog" aria-modal="true" aria-label="Go to anything">
+      <div className="palette" role="dialog" aria-modal="true" aria-label={t("Go to anything")}>
         <div className="palette-input">
           <Search size={16} aria-hidden="true" />
           <input
             ref={input}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Go to a table or view…   (type > for commands)"
+            placeholder={t("Go to a table or view…   (type > for commands)")}
             spellCheck={false}
             role="combobox"
             aria-expanded="true"
@@ -166,8 +174,8 @@ export function CommandPalette({ items, onClose, commands = false }: Props) {
           {results.length === 0 && (
             <p className="palette-empty">
               {items.some((i) => i.group === "Tables") || commandMode
-                ? "Nothing matches."
-                : "Connect to a database to search its tables."}
+                ? t("Nothing matches.")
+                : t("Connect to a database to search its tables.")}
             </p>
           )}
           {results.map((item, i) => {
@@ -175,7 +183,7 @@ export function CommandPalette({ items, onClose, commands = false }: Props) {
             lastGroup = item.group;
             return (
               <div key={item.id}>
-                {heading && <p className="palette-group">{heading}</p>}
+                {heading && <p className="palette-group">{GROUP_NAMES[heading]}</p>}
                 <div
                   id={`palette-${item.id}`}
                   data-index={i}

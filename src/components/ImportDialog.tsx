@@ -14,6 +14,7 @@ import type { OpenSession } from "../lib/workspace";
 import { fileName } from "../lib/workspace";
 import { formatCount, plural } from "../lib/format";
 import { beginSql } from "../lib/sql";
+import { t } from "../lib/i18n";
 
 interface Props {
   session: OpenSession;
@@ -43,7 +44,7 @@ export function ImportDialog({ session, details, onClose, onImported }: Props) {
 
   const all = useMemo(() => (text ? parseCsv(text, delimiter) : []), [text, delimiter]);
   const width = all.reduce((m, r) => Math.max(m, r.length), 0);
-  const headings = header && all[0] ? all[0] : Array.from({ length: width }, (_, i) => `Column ${i + 1}`);
+  const headings = header && all[0] ? all[0] : Array.from({ length: width }, (_, i) => t("Column {0}", i + 1));
   const rows = header ? all.slice(1) : all;
   const target = details.columns;
 
@@ -58,7 +59,7 @@ export function ImportDialog({ session, details, onClose, onImported }: Props) {
       directory: false,
       filters: [
         { name: "CSV, TSV", extensions: ["csv", "tsv", "txt"] },
-        { name: "All files", extensions: ["*"] },
+        { name: t("All files"), extensions: ["*"] },
       ],
     });
     if (typeof picked !== "string") return;
@@ -72,7 +73,7 @@ export function ImportDialog({ session, details, onClose, onImported }: Props) {
       const parsed = parseCsv(content, delim);
       autoMap(header && parsed[0] ? parsed[0] : []);
     } catch (e) {
-      services.toast({ appearance: "error", title: "The file couldn't be read", description: errorText(e) });
+      services.toast({ appearance: "error", title: t("The file couldn't be read"), description: errorText(e) });
     }
   }
 
@@ -114,7 +115,7 @@ export function ImportDialog({ session, details, onClose, onImported }: Props) {
         if (failed?.error) {
           const firstRow = (i + failed.index) * ROWS_PER_INSERT + (header ? 2 : 1);
           throw new Error(
-            `${failed.error.message} (in the batch starting at line ${formatCount(firstRow)} of the file)`,
+            t("{0} (in the batch starting at line {1} of the file)", failed.error.message, formatCount(firstRow)),
           );
         }
         setProgress(Math.min(1, (i + STATEMENTS_PER_CALL) / batch.length));
@@ -125,17 +126,17 @@ export function ImportDialog({ session, details, onClose, onImported }: Props) {
         ok: true,
         dryRun,
         text: dryRun
-          ? `All ${plural(rows.length, "row")} would import. Nothing was changed.`
-          : `Imported ${plural(rows.length, "row")} in one transaction.`,
+          ? t("All {0} would import. Nothing was changed.", plural(rows.length, "row"))
+          : t("Imported {0} in one transaction.", plural(rows.length, "row")),
       });
       if (!dryRun) {
         onImported();
-        services.toast({ appearance: "success", title: `Imported ${plural(rows.length, "row")}`, description: details.ref.name });
+        services.toast({ appearance: "success", title: t("Imported {0}", plural(rows.length, "row")), description: details.ref.name });
       }
     } catch (e) {
       await client.run(["ROLLBACK"], target).catch(() => {});
       const message = errorText(e).replace(/[\s.]*$/, "");
-      setOutcome({ ok: false, dryRun, text: `${message}. Nothing was imported.` });
+      setOutcome({ ok: false, dryRun, text: t("{0}. Nothing was imported.", message) });
     } finally {
       await api.release(client.sessionId, pin).catch(() => {});
       setProgress(null);
@@ -149,7 +150,7 @@ export function ImportDialog({ session, details, onClose, onImported }: Props) {
 
   return (
     <Modal
-      title={`Import into ${details.ref.name}`}
+      title={t("Import into {0}", details.ref.name)}
       titleIcon={<Upload size={16} aria-hidden="true" />}
       width="large"
       closeOnBlanket={false}
@@ -160,13 +161,13 @@ export function ImportDialog({ session, details, onClose, onImported }: Props) {
             {busy && <ProgressBar value={progress ?? 0} />}
           </div>
           <Button appearance="subtle" disabled={busy} onClick={onClose}>
-            {outcome?.ok && !outcome.dryRun ? "Done" : "Cancel"}
+            {outcome?.ok && !outcome.dryRun ? t("Done") : t("Cancel")}
           </Button>
           <Button iconBefore={FlaskConical} disabled={!ready || busy} onClick={() => void run(true)}>
-            Dry run
+            {t("Dry run")}
           </Button>
           <Button appearance="primary" disabled={!ready || busy} loading={busy} onClick={() => void run(false)}>
-            Import {rows.length ? formatCount(rows.length) : ""} rows
+            {t("Import")}{" "}{rows.length ? formatCount(rows.length) : ""}{" "}{t("rows")}
           </Button>
         </>
       }
@@ -174,7 +175,7 @@ export function ImportDialog({ session, details, onClose, onImported }: Props) {
       <div className="import">
         <div className="import-file">
           <Button iconBefore={FileUp} onClick={() => void chooseFile()} disabled={busy}>
-            {path ? "Choose another file…" : "Choose a CSV file…"}
+            {path ? t("Choose another file…") : t("Choose a CSV file…")}
           </Button>
           {path && (
             <span className="import-path" data-tooltip={path}>
@@ -187,7 +188,7 @@ export function ImportDialog({ session, details, onClose, onImported }: Props) {
           <>
             <div className="settings-row">
               <Select
-                label="Separator"
+                label={t("Separator")}
                 value={delimiter}
                 options={DELIMITERS}
                 onChange={(v) => {
@@ -203,9 +204,9 @@ export function ImportDialog({ session, details, onClose, onImported }: Props) {
                     setHeader(h);
                     autoMap(h && all[0] ? all[0] : []);
                   }}
-                  label="First line has column names"
+                  label={t("First line has column names")}
                 />
-                <Toggle checked={emptyIsNull} onChange={setEmptyIsNull} label="Empty cells are NULL" />
+                <Toggle checked={emptyIsNull} onChange={setEmptyIsNull} label={t("Empty cells are NULL")} />
               </div>
             </div>
 
@@ -215,14 +216,14 @@ export function ImportDialog({ session, details, onClose, onImported }: Props) {
                   <tr>
                     {headings.slice(0, width).map((h, i) => (
                       <th key={i}>
-                        <span className="import-heading">{h || `Column ${i + 1}`}</span>
+                        <span className="import-heading">{h || t("Column {0}", i + 1)}</span>
                         <select
                           className="import-map"
-                          aria-label={`Import ${h || `column ${i + 1}`} into`}
+                          aria-label={t("Import {0} into", h || `column ${i + 1}`)}
                           value={mapping[i] ?? SKIP}
                           onChange={(e) => setMapping((m) => Object.assign([...m], { [i]: e.target.value }))}
                         >
-                          <option value={SKIP}>Skip</option>
+                          <option value={SKIP}>{t("Skip")}</option>
                           {target.map((c) => (
                             <option key={c.name} value={c.name}>
                               → {c.name}
@@ -248,12 +249,11 @@ export function ImportDialog({ session, details, onClose, onImported }: Props) {
             </div>
 
             {duplicates.length > 0 && (
-              <p className="field-message is-error">Two file columns go into {duplicates[0]}. Choose one.</p>
+              <p className="field-message is-error">{t("Two file columns go into {0}. Choose one.", duplicates[0])}</p>
             )}
-            {used.length === 0 && <p className="field-message is-error">Choose at least one column to import.</p>}
+            {used.length === 0 && <p className="field-message is-error">{t("Choose at least one column to import.")}</p>}
             <p className="field-message">
-              Columns that are left out get their default. Everything runs in one transaction: if one row fails, none
-              are imported. A dry run does the whole import and then rolls it back.
+              {t("Columns that are left out get their default. Everything runs in one transaction: if one row fails, none are imported. A dry run does the whole import and then rolls it back.")}
             </p>
           </>
         )}
@@ -264,7 +264,7 @@ export function ImportDialog({ session, details, onClose, onImported }: Props) {
               <p>{outcome.text}</p>
             ) : (
               <>
-                <p className="inline-error-title">{outcome.dryRun ? "The dry run found a problem" : "The import failed"}</p>
+                <p className="inline-error-title">{outcome.dryRun ? t("The dry run found a problem") : t("The import failed")}</p>
                 <p className="inline-error-body">{outcome.text}</p>
               </>
             )}

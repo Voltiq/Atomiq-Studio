@@ -95,6 +95,8 @@ Results can be copied, exported, or shown as a **chart** (bar, line or scatter),
 
 `Ctrl+,` opens the settings: the theme (Graphite, dark, or Porcelain, light), the editor's font size, whether formatting writes keywords in capitals, rows per page, the most rows a query returns, and whether system databases and schemas show in the explorer.
 
+The interface is in English, German, Spanish or French. It follows Windows' display language unless you choose one under **Settings → Language**; the change shows when the app starts again, and **Restart now** does that at once.
+
 Installed copies look for a new version each time they start. When there is one, a window says so and shows what's new: **Update now** installs it and restarts the app, **Later** asks again next start, and **Skip this version** stops asking until the one after it. Tick **Don't ask at start**, or switch off *Ask about updates at start* in the settings, to get a short notice instead. **Settings → Updates** looks right away and installs too. Only versions signed with the project's key are installed.
 
 ## Keyboard shortcuts

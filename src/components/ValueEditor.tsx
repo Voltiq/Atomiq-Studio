@@ -6,6 +6,7 @@ import type { CellValue, ValueKind } from "../lib/types";
 import { cellText } from "../lib/client";
 import { formatBytes, formatCount } from "../lib/format";
 import { cx, MOD } from "../lib/utils";
+import { t } from "../lib/i18n";
 
 export interface InspectedColumn {
   name: string;
@@ -97,7 +98,7 @@ function hexDump(hex: string, maxBytes = 4096): string {
     const ascii = chunk.map((b) => (b >= 32 && b < 127 ? String.fromCharCode(b) : "·")).join("");
     lines.push(`${off.toString(16).padStart(8, "0")}  ${hexPart}  ${ascii}`);
   }
-  if (hex.length / 2 > maxBytes) lines.push(`… ${formatCount(hex.length / 2 - maxBytes)} more bytes`);
+  if (hex.length / 2 > maxBytes) lines.push(t("… {0} more bytes", formatCount(hex.length / 2 - maxBytes)));
   return lines.join("\n");
 }
 
@@ -157,12 +158,12 @@ export function ValueEditor({ column, value, editable, onApply, loadFull, onClos
 
   if (!column) {
     return (
-      <aside className="inspector" aria-label="Value">
+      <aside className="inspector" aria-label={t("Value")}>
         <div className="inspector-head">
-          <span className="inspector-title">Value</span>
-          <IconButton icon={X} label="Close value panel" spacing="compact" onClick={onClose} />
+          <span className="inspector-title">{t("Value")}</span>
+          <IconButton icon={X} label={t("Close value panel")} spacing="compact" onClick={onClose} />
         </div>
-        <p className="inspector-empty">Select a cell to see its whole value.</p>
+        <p className="inspector-empty">{t("Select a cell to see its whole value.")}</p>
       </aside>
     );
   }
@@ -171,20 +172,20 @@ export function ValueEditor({ column, value, editable, onApply, loadFull, onClos
   const totalLen = shown && typeof shown === "object" ? shown.len : bytes;
 
   return (
-    <aside className="inspector" aria-label={`Value of ${column.name}`}>
+    <aside className="inspector" aria-label={t("Value of {0}", column.name)}>
       <div className="inspector-head">
         <div className="inspector-col">
           <span className="inspector-title">{column.name}</span>
           <span className="inspector-type">{column.typeName.toLowerCase() || column.kind}</span>
         </div>
-        <IconButton icon={X} label="Close value panel" spacing="compact" onClick={onClose} />
+        <IconButton icon={X} label={t("Close value panel")} spacing="compact" onClick={onClose} />
       </div>
 
       <div className="inspector-modes">
-        <div className="segmented" role="radiogroup" aria-label="View as">
+        <div className="segmented" role="radiogroup" aria-label={t("View as")}>
           {(
             [
-              ["text", "Text", Text],
+              ["text", t("Text"), Text],
               ["json", "JSON", Braces],
               ["hex", "Hex", Binary],
             ] as const
@@ -204,7 +205,7 @@ export function ValueEditor({ column, value, editable, onApply, loadFull, onClos
           ))}
         </div>
         {mode !== "hex" && (
-          <IconButton icon={WrapText} label={wrap ? "Don't wrap lines" : "Wrap lines"} selected={wrap} spacing="compact" onClick={() => setWrap(!wrap)} />
+          <IconButton icon={WrapText} label={wrap ? t("Don't wrap lines") : t("Wrap lines")} selected={wrap} spacing="compact" onClick={() => setWrap(!wrap)} />
         )}
       </div>
 
@@ -217,12 +218,12 @@ export function ValueEditor({ column, value, editable, onApply, loadFull, onClos
             <input
               type={kind}
               step={kind === "date" ? undefined : 1}
-              aria-label={`Pick a ${kind === "date" ? "date" : kind === "time" ? "time" : "date and time"}`}
+              aria-label={kind === "date" ? t("Pick a date") : kind === "time" ? t("Pick a time") : t("Pick a date and time")}
               value={toPicker(kind, draft)}
               onChange={(e) => e.target.value && setDraft(fromPicker(kind, e.target.value, draft))}
             />
             <Button spacing="compact" appearance="subtle" onClick={() => setDraft(nowFor(kind))}>
-              Now
+              {t("Now")}
             </Button>
           </div>
         );
@@ -231,11 +232,11 @@ export function ValueEditor({ column, value, editable, onApply, loadFull, onClos
       {truncated && (
         <div className="inspector-note">
           <span>
-            Showing the first {formatBytes(binary ? shown.hex.length / 2 : (cellText(shown) ?? "").length)} of {formatBytes(totalLen)}.
+            {t("Showing the first {0} of {1}.", formatBytes(binary ? shown.hex.length / 2 : (cellText(shown) ?? "").length), formatBytes(totalLen))}
           </span>
           {loadFull && (
             <Button spacing="compact" appearance="subtle" loading={loading} onClick={() => void fetchFull()}>
-              Load all
+              {t("Load all")}
             </Button>
           )}
         </div>
@@ -251,7 +252,7 @@ export function ValueEditor({ column, value, editable, onApply, loadFull, onClos
             <span>NULL</span>
             {canEdit && (
               <Button spacing="compact" onClick={() => setDraft(" ")}>
-                Write a value
+                {t("Write a value")}
               </Button>
             )}
           </div>
@@ -265,7 +266,7 @@ export function ValueEditor({ column, value, editable, onApply, loadFull, onClos
             value={draft}
             readOnly={!canEdit}
             spellCheck={false}
-            aria-label={`Value of ${column.name}`}
+            aria-label={t("Value of {0}", column.name)}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
               if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
@@ -281,23 +282,23 @@ export function ValueEditor({ column, value, editable, onApply, loadFull, onClos
 
       <div className="inspector-foot">
         <span className="inspector-stat">
-          {shown === null ? "NULL" : binary ? formatBytes(totalLen) : `${formatCount(draft.length)} chars · ${formatBytes(bytes)}`}
+          {shown === null ? "NULL" : binary ? formatBytes(totalLen) : t("{0} chars · {1}", formatCount(draft.length), formatBytes(bytes))}
         </span>
         {mode === "json" && !jsonError && draft.trim() && (
           <>
             <Button spacing="compact" appearance="subtle" onClick={() => setDraft(JSON.stringify(JSON.parse(draft), null, 2))}>
-              Pretty
+              {t("Pretty")}
             </Button>
             {canEdit && (
               <Button spacing="compact" appearance="subtle" onClick={() => setDraft(JSON.stringify(JSON.parse(draft)))}>
-                Compact
+                {t("Compact")}
               </Button>
             )}
           </>
         )}
         <span className="toolbar-spacer" />
         {canEdit && column.nullable !== false && shown !== null && (
-          <IconButton icon={Eraser} label="Set NULL" spacing="compact" onClick={() => onApply?.(null)} />
+          <IconButton icon={Eraser} label={t("Set NULL")} spacing="compact" onClick={() => onApply?.(null)} />
         )}
         {canEdit && (
           <Button
@@ -308,7 +309,7 @@ export function ValueEditor({ column, value, editable, onApply, loadFull, onClos
             onClick={apply}
             shortcut={`${MOD}+Enter`}
           >
-            Stage
+            {t("Stage")}
           </Button>
         )}
       </div>

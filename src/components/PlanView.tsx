@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { useMemo, useState } from "react";
 import { ChevronRight, Clock, Flame, FileCode2, ListTree, TriangleAlert } from "lucide-react";
 import { Lozenge } from "./ui/Feedback";
@@ -62,7 +63,7 @@ export function PlanView({ plan, raw, sql }: Props) {
           <button
             type="button"
             className={cx("plan-toggle", open && "is-open", !n.children.length && "is-leaf")}
-            aria-label={open ? "Collapse" : "Expand"}
+            aria-label={open ? t("Collapse") : t("Expand")}
             onClick={() => toggle(n)}
           >
             <ChevronRight size={12} aria-hidden="true" />
@@ -72,27 +73,27 @@ export function PlanView({ plan, raw, sql }: Props) {
               <span className="plan-label">{n.label}</span>
               {n === hot && (
                 <Lozenge appearance="danger" icon={Flame}>
-                  {plan.analyzed ? "slowest step" : "most expensive"}
+                  {plan.analyzed ? t("slowest step") : t("most expensive")}
                 </Lozenge>
               )}
               {n.fullScan && (
                 <Lozenge appearance="warning" icon={TriangleAlert}>
-                  full scan
+                  {t("full scan")}
                 </Lozenge>
               )}
               {off && (
-                <Lozenge appearance="warning" title="The planner's row estimate is far from what happened; ANALYZE the table to refresh its statistics.">
-                  estimate off {ratio(n)}
+                <Lozenge appearance="warning" title={t("The planner's row estimate is far from what happened; ANALYZE the table to refresh its statistics.")}>
+                  {t("estimate off {0}", ratio(n))}
                 </Lozenge>
               )}
               <span className="toolbar-spacer" />
               <span className="plan-metrics">
-                {n.actualRows != null && <span title="Rows produced">{formatCount(n.actualRows)} rows</span>}
-                {n.actualRows == null && n.rows != null && <span title="Estimated rows">~{formatCount(Math.round(n.rows))} rows</span>}
-                {n.actualRows != null && n.rows != null && <span className="is-muted" title="Estimated rows">est. {formatCount(Math.round(n.rows * (n.loops ?? 1)))}</span>}
-                {n.loops != null && n.loops > 1 && <span className="is-muted">{formatCount(n.loops)} loops</span>}
-                {n.timeMs != null && <span title="Time including the steps below">{formatDuration(n.timeMs)}</span>}
-                {n.timeMs == null && n.cost != null && <span className="is-muted" title="Estimated cost, in the engine's own units">cost {formatCost(n.cost)}</span>}
+                {n.actualRows != null && <span title={t("Rows produced")}>{formatCount(n.actualRows)}{" "}{t("rows")}</span>}
+                {n.actualRows == null && n.rows != null && <span title={t("Estimated rows")}>{t("~{0} rows", formatCount(Math.round(n.rows)))}</span>}
+                {n.actualRows != null && n.rows != null && <span className="is-muted" title={t("Estimated rows")}>{t("est.")}{" "}{formatCount(Math.round(n.rows * (n.loops ?? 1)))}</span>}
+                {n.loops != null && n.loops > 1 && <span className="is-muted">{formatCount(n.loops)}{" "}{t("loops")}</span>}
+                {n.timeMs != null && <span title={t("Time including the steps below")}>{formatDuration(n.timeMs)}</span>}
+                {n.timeMs == null && n.cost != null && <span className="is-muted" title={t("Estimated cost, in the engine's own units")}>{t("cost")}{" "}{formatCost(n.cost)}</span>}
               </span>
             </div>
             {n.details.length > 0 && (
@@ -103,7 +104,7 @@ export function PlanView({ plan, raw, sql }: Props) {
               </ul>
             )}
             {s != null && (
-              <div className="plan-share" title={`${Math.round(s * 100)}% of the ${plan.analyzed ? "time" : "cost"}, in this step alone`}>
+              <div className="plan-share" title={plan.analyzed ? t("{0}% of the time, in this step alone", Math.round(s * 100)) : t("{0}% of the cost, in this step alone", Math.round(s * 100))}>
                 <span style={{ width: `${Math.max(1, s * 100)}%` }} />
               </div>
             )}
@@ -119,14 +120,14 @@ export function PlanView({ plan, raw, sql }: Props) {
       <div className="plan-summary">
         <span className="plan-kind">
           {plan.analyzed ? <Clock size={14} aria-hidden="true" /> : <ListTree size={14} aria-hidden="true" />}
-          {plan.analyzed ? `Ran in ${plan.totalMs != null ? formatDuration(plan.totalMs) : "—"}` : "Estimated plan (not run)"}
+          {plan.analyzed ? t("Ran in {0}", plan.totalMs != null ? formatDuration(plan.totalMs) : "—") : t("Estimated plan (not run)")}
         </span>
-        {fullScans > 0 && <span className="plan-flag">{fullScans === 1 ? "1 full scan" : `${fullScans} full scans`}</span>}
-        {offEstimates > 0 && <span className="plan-flag">{offEstimates === 1 ? "1 estimate far off" : `${offEstimates} estimates far off`}</span>}
+        {fullScans > 0 && <span className="plan-flag">{fullScans === 1 ? t("1 full scan") : t("{0} full scans", fullScans)}</span>}
+        {offEstimates > 0 && <span className="plan-flag">{offEstimates === 1 ? t("1 estimate far off") : t("{0} estimates far off", offEstimates)}</span>}
         <code className="plan-sql">{sql.replace(/\s+/g, " ").slice(0, 160)}</code>
         <button type="button" className={cx("results-tab", showRaw && "is-selected")} onClick={() => setShowRaw(!showRaw)}>
           <FileCode2 size={14} aria-hidden="true" />
-          Raw
+          {t("Raw")}
         </button>
       </div>
       {showRaw ? <pre className="plan-raw">{raw}</pre> : <ul className="plan-tree plan-root">{render(plan.root, 0, "0")}</ul>}

@@ -40,6 +40,7 @@ import type { CellValue, ForeignKeyInfo, ObjectRef, ResultColumn, TableDetails }
 import type { OpenSession } from "../lib/workspace";
 import { formatCount, formatDuration, plural } from "../lib/format";
 import { cx } from "../lib/utils";
+import { t } from "../lib/i18n";
 
 interface Page {
   columns: ResultColumn[];
@@ -338,19 +339,19 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
       if (failed?.error) {
         services.toast({
           appearance: "error",
-          title: "Nothing was changed",
-          description: `Statement ${failed.index + 1} failed, so the whole commit was rolled back: ${failed.error.message}`,
+          title: t("Nothing was changed"),
+          description: t("Statement {0} failed, so the whole commit was rolled back: {1}", failed.index + 1, failed.error.message),
         });
         return;
       }
       services.toast({
         appearance: "success",
-        title: `Committed ${plural(statements.length, "change")}`,
-        description: "Applied together in one transaction.",
+        title: t("Committed {0}", plural(statements.length, "change")),
+        description: t("Applied together in one transaction."),
       });
       await load({ offset, where: applied, sort });
     } catch (e) {
-      services.toast({ appearance: "error", title: "The changes couldn't be saved", description: errorText(e) });
+      services.toast({ appearance: "error", title: t("The changes couldn't be saved"), description: errorText(e) });
     } finally {
       setCommitting(false);
     }
@@ -397,7 +398,7 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
         return i >= 0 ? page.rows[row][i] : undefined;
       });
       const usable = values.every((v) => v !== undefined && v !== null && typeof v !== "object");
-      const label = `Rows in ${k.ref.name} that point here${k.columns.length === 1 ? ` (${k.columns[0]})` : ""}`;
+      const label = t("Rows in {0} that point here{1}", k.ref.name, k.columns.length === 1 ? ` (${k.columns[0]})` : "");
       return {
         label,
         icon: ArrowDownLeft,
@@ -440,7 +441,7 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
   /** The whole value of a cut-off cell, read again by the row's key. */
   async function loadFull(cell: Cell): Promise<CellValue> {
     const key = rowKey(cell.row);
-    if (!key) throw new Error("This row can't be identified to read the rest of the value.");
+    if (!key) throw new Error(t("This row can't be identified to read the rest of the value."));
     const col = gridColumns[cell.col];
     const v = gridRows[cell.row][cell.col];
     const binary = v !== null && typeof v === "object" && "hex" in v;
@@ -462,7 +463,7 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
   function copyMenu(rows: number[]): MenuItem[] {
     const data = rows.map((r) => gridColumns.map((_, c) => valueAt({ row: r, col: c })));
     return COPY_FORMATS.map((f) => ({
-      label: rows.length > 1 ? `${f.label.replace("Copy as", `Copy ${rows.length} rows as`)}` : f.label,
+      label: rows.length > 1 ? `${f.label.replace(t("Copy as"), t("Copy {0} rows as", rows.length))}` : f.label,
       icon: ClipboardCopy,
       onSelect: () => void navigator.clipboard.writeText(copyRows(f.id, gridColumns, data, { dialect: d, table: ref })),
     }));
@@ -479,14 +480,14 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
       x: e.clientX,
       y: e.clientY,
       items: [
-        { label: "Copy value", icon: Copy, shortcut: "Ctrl+C", onSelect: () => void navigator.clipboard.writeText(text ?? "") },
-        { label: "Copy column name", onSelect: () => void navigator.clipboard.writeText(col.name) },
+        { label: t("Copy value"), icon: Copy, shortcut: "Ctrl+C", onSelect: () => void navigator.clipboard.writeText(text ?? "") },
+        { label: t("Copy column name"), onSelect: () => void navigator.clipboard.writeText(col.name) },
         ...copyMenu(rows),
         { type: "separator" },
         ...(fk
           ? ([
               {
-                label: `Open ${fk.refTable} where ${fk.refColumns[0]} = this`,
+                label: t("Open {0} where {1} = this", fk.refTable, fk.refColumns[0]),
                 icon: ArrowUpRight,
                 disabled: value === null || rowState(cell.row) === "inserted",
                 onSelect: () => follow(cell),
@@ -495,13 +496,13 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
           : []),
         ...referencingItems(cell.row),
         {
-          label: "Show whole value",
+          label: t("Show whole value"),
           icon: PanelRight,
           shortcut: "Shift+Enter",
           onSelect: () => onInspectorOpen(true),
         },
         {
-          label: value === null ? `Show rows where ${col.name} is NULL` : `Show rows where ${col.name} = this`,
+          label: value === null ? t("Show rows where {0} is NULL", col.name) : t("Show rows where {0} = this", col.name),
           icon: Filter,
           disabled: value !== null && typeof value === "object",
           onSelect: () => {
@@ -515,20 +516,20 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
         },
         { type: "separator" },
         {
-          label: "Set to NULL",
+          label: t("Set to NULL"),
           icon: Eraser,
           disabled: !editable || columnInfo.get(col.name)?.nullable === false,
           onSelect: () => onEdit(cell.row, cell.col, null),
         },
         {
-          label: rows.length > 1 ? `Delete ${rows.length} rows` : "Delete row",
+          label: rows.length > 1 ? t("Delete {0} rows", rows.length) : t("Delete row"),
           icon: Trash2,
           danger: true,
           shortcut: "Del",
           disabled: !editable,
           onSelect: () => deleteRows(rows),
         },
-        { label: "Revert changes", icon: Undo2, disabled: !changed, onSelect: () => revertRows(rows) },
+        { label: t("Revert changes"), icon: Undo2, disabled: !changed, onSelect: () => revertRows(rows) },
       ],
     });
   }
@@ -547,11 +548,11 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
   const shownFrom = pageRows ? offset + 1 : 0;
   const shownTo = offset + pageRows;
   const reason = connection.readOnly
-    ? "Read-only connection"
+    ? t("Read-only connection")
     : details.type === "view"
-      ? "Views are read-only"
+      ? t("Views are read-only")
       : keyPlan === null
-        ? "No key to identify rows"
+        ? t("No key to identify rows")
         : null;
 
   return (
@@ -581,12 +582,12 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
             spellCheck={false}
             placeholder="id > 100 AND status = 'active'"
             onChange={(e) => setWhereDraft(e.target.value)}
-            aria-label="Filter rows with a WHERE condition"
+            aria-label={t("Filter rows with a WHERE condition")}
           />
           {where && (
             <IconButton
               icon={X}
-              label="Clear filter"
+              label={t("Clear filter")}
               spacing="compact"
               onClick={() => {
                 setWhereDraft("");
@@ -597,24 +598,24 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
           )}
         </form>
         <div className="toolbar-group">
-          <IconButton icon={RefreshCw} label="Reload" shortcut="F5" onClick={() => void load({ offset, where: applied, sort })} />
-          <IconButton icon={Download} label="Export…" onClick={() => setExporting(true)} />
+          <IconButton icon={RefreshCw} label={t("Reload")} shortcut="F5" onClick={() => void load({ offset, where: applied, sort })} />
+          <IconButton icon={Download} label={t("Export…")} onClick={() => setExporting(true)} />
           <IconButton
             icon={Upload}
-            label={reason ?? "Import CSV…"}
+            label={reason ?? t("Import CSV…")}
             disabled={!editable || details.type !== "table"}
             onClick={() => setImporting(true)}
           />
           <IconButton
             icon={PanelRight}
-            label={inspectorOpen ? "Hide value panel" : "Show value panel"}
+            label={inspectorOpen ? t("Hide value panel") : t("Show value panel")}
             selected={inspectorOpen}
             onClick={() => onInspectorOpen(!inspectorOpen)}
           />
-          <IconButton icon={Plus} label={reason ?? "Add row"} disabled={!editable} onClick={() => setInserts((all) => [...all, new Map()])} />
+          <IconButton icon={Plus} label={reason ?? t("Add row")} disabled={!editable} onClick={() => setInserts((all) => [...all, new Map()])} />
           {sort.length > 0 && (
             <Button appearance="subtle" spacing="compact" iconBefore={RotateCcw} onClick={() => setSort([])}>
-              Clear sort
+              {t("Clear sort")}
             </Button>
           )}
         </div>
@@ -625,15 +626,15 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
         <div className="data-main">
           {error ? (
             <div className="inline-error" role="alert">
-              <p className="inline-error-title">The rows couldn't be loaded</p>
+              <p className="inline-error-title">{t("The rows couldn't be loaded")}</p>
               <p className="inline-error-body">{error}</p>
               <Button spacing="compact" onClick={() => void load({ offset, where: applied, sort })}>
-                Try again
+                {t("Try again")}
               </Button>
             </div>
           ) : (
             <DataGrid
-              label={`Rows of ${ref.name}`}
+              label={t("Rows of {0}", ref.name)}
               columns={gridColumns}
               rows={gridRows}
               firstRowNumber={offset + 1}
@@ -649,12 +650,12 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
               onInspect={() => onInspectorOpen(true)}
               linkColumns={linkColumns}
               onFollow={follow}
-              empty={!loading && <span>{applied ? "No rows match this filter" : "This table is empty"}</span>}
+              empty={!loading && <span>{applied ? t("No rows match this filter") : t("This table is empty")}</span>}
             />
           )}
           {loading && (
             <div className="data-loading">
-              <Spinner size={20} label="Loading rows" />
+              <Spinner size={20} label={t("Loading rows")} />
             </div>
           )}
         </div>
@@ -692,16 +693,16 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
             table: d.qualify(ref),
             choices: [
               ...(applied || sort.length
-                ? [{ id: "filtered", label: `Rows matching the current filter and sort`, sql: selectAllSql(d, ref, applied, sort) }]
+                ? [{ id: "filtered", label: t("Rows matching the current filter and sort"), sql: selectAllSql(d, ref, applied, sort) }]
                 : []),
-              { id: "all", label: "The whole table", sql: selectAllSql(d, ref, "", []) },
+              { id: "all", label: t("The whole table"), sql: selectAllSql(d, ref, "", []) },
             ],
           }}
         />
       )}
 
       {pending.total > 0 ? (
-        <div className="commit-bar" role="region" aria-label="Pending changes">
+        <div className="commit-bar" role="region" aria-label={t("Pending changes")}>
           <span className="commit-dot" aria-hidden="true" />
           <span className="commit-summary">
             <b>{plural(pending.total, "pending change")}</b>
@@ -717,36 +718,39 @@ export function TableData({ session, details, pageSize, onOpenQuery, filter, onF
           </span>
           <div className="commit-actions">
             <Button appearance="subtle" spacing="compact" onClick={reviewSql}>
-              Review SQL
+              {t("Review SQL")}
             </Button>
             <Button appearance="subtle" spacing="compact" onClick={discard}>
-              Discard
+              {t("Discard")}
             </Button>
             <Button appearance="primary" spacing="compact" loading={committing} onClick={() => void commit()} shortcut="Ctrl+S">
-              Commit atomically
+              {t("Commit atomically")}
             </Button>
           </div>
         </div>
       ) : (
         <div className="statusbar">
           <span className="status-item" role="status" aria-live="polite">
-            {loading ? "Loading…" : `Rows ${formatCount(shownFrom)}–${formatCount(shownTo)}`}
-            {total.value !== null && ` of ${formatCount(total.value)}`}
+            {loading
+              ? t("Loading…")
+              : total.value !== null
+                ? t("Rows {0}–{1} of {2}", formatCount(shownFrom), formatCount(shownTo), formatCount(total.value))
+                : t("Rows {0}–{1}", formatCount(shownFrom), formatCount(shownTo))}
           </span>
           {page && <span className="status-item is-mono">{formatDuration(page.durationMs)}</span>}
           {reason && <span className="status-item is-muted">{reason}</span>}
           <span className="status-spacer" />
           <IconButton
             icon={ChevronLeft}
-            label="Previous page"
+            label={t("Previous page")}
             spacing="compact"
             disabled={offset === 0 || loading}
             onClick={() => setOffset(Math.max(0, offset - pageSize))}
           />
-          <span className="status-item is-mono">Page {Math.floor(offset / pageSize) + 1}</span>
+          <span className="status-item is-mono">{t("Page")}{" "}{Math.floor(offset / pageSize) + 1}</span>
           <IconButton
             icon={ChevronRight}
-            label="Next page"
+            label={t("Next page")}
             spacing="compact"
             disabled={!page?.hasMore || loading}
             onClick={() => setOffset(offset + pageSize)}

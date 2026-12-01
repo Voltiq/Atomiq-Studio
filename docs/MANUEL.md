@@ -13,17 +13,17 @@ L'interface est en anglais ; les noms des boutons et des menus figurent donc ici
 
 ## Connexions
 
-Appuyez sur `Ctrl+N`, ou sur **+** au-dessus de l'explorateur, pour créer une connexion. Choisissez le moteur, puis renseignez le serveur, le port, l'utilisateur et le mot de passe, ou collez une adresse complète comme `postgres://utilisateur@hote:5432/boutique` dans le champ du serveur. **Test** essaie la connexion sans l'enregistrer.
+Appuyez sur `Ctrl+N`, ou sur **+** au-dessus de l'explorateur, pour créer une connexion. Choisissez le moteur, puis renseignez le serveur, le port, l'utilisateur et le mot de passe, ou collez une adresse complète comme `postgres://utilisateur@hote:5432/boutique` dans le champ du serveur. **Tester** essaie la connexion sans l'enregistrer.
 
 - **Les mots de passe** sont conservés dans le Gestionnaire d'identification de Windows, pas dans un fichier. Laissez le mot de passe vide pour qu'il vous soit demandé à chaque fois.
-- **Chiffrement** : *Prefer* utilise TLS quand le serveur le propose, *Require* l'exige et *Verify* vérifie en plus le certificat du serveur. Les fichiers de certificat (une autorité, ou un certificat client et sa clé) se règlent dans la même section.
+- **Chiffrement** : *Préférer* utilise TLS quand le serveur le propose, *Exiger* l'exige et *Vérifier* vérifie en plus le certificat du serveur. Les fichiers de certificat (une autorité, ou un certificat client et sa clé) se règlent dans la même section.
 - **Tunnel SSH** : atteignez un serveur visible seulement depuis une autre machine. Connectez-vous par mot de passe ou par fichier de clé ; la première fois, Atomiq Studio affiche l'empreinte de l'hôte et la retient dans `known_hosts`.
 - **SQL Server** peut vous connecter avec votre compte Windows, tout comme **MariaDB** quand le serveur l'autorise.
 - **Instances nommées de SQL Server** : écrivez le serveur sous la forme `hôte\INSTANCE`, par exemple `sql01\SQLEXPRESS`, et laissez le port vide. Atomiq Studio demande le port de l'instance à SQL Server Browser à chaque connexion, si bien que tout continue de fonctionner quand le port change. Un port saisi l'emporte ; à travers un tunnel SSH, vous devez le saisir.
 - Les connexions **en lecture seule** refusent tout ce qui modifierait des données ou la structure.
 - **Couleur et groupe** : une couleur signale la connexion partout où elle apparaît, pour ne pas confondre un serveur de production. Les groupes rangent les connexions dans des dossiers de l'explorateur.
 
-**Import connections** (dans la palette, ou le bouton au-dessus de l'explorateur) lit DBeaver, HeidiSQL et `pgpass`, avec leurs dossiers, tunnels et mots de passe enregistrés.
+**Importer des connexions** (dans la palette, ou le bouton au-dessus de l'explorateur) lit DBeaver, HeidiSQL et `pgpass`, avec leurs dossiers, tunnels et mots de passe enregistrés.
 
 Si le réseau tombe, l'instruction suivante se reconnecte d'elle-même. Un onglet de requête qui avait une transaction ouverte vous le signale, car cette transaction est perdue.
 
@@ -35,7 +35,7 @@ Une connexion SQLite ou DuckDB est un fichier. Choisissez-en un qui existe, ou u
 
 Cliquez sur une connexion pour vous connecter, et sur sa flèche pour la replier. Sous une base de données ou un schéma se trouvent ses tables et vues, puis les fonctions, procédures, déclencheurs, séquences, types et événements. En ouvrir un montre sa définition en SQL, que vous pouvez modifier et exécuter.
 
-Tapez dans **Filter tables** pour restreindre l'arbre ; `↓` passe du filtre à l'arbre et `Échap` le vide. Un clic droit sur n'importe quel élément montre ce que vous pouvez en faire : ouvrir ses données, sa structure ou son DDL, commencer une requête, copier son nom, le renommer, le dupliquer, le vider ou le supprimer, lancer une maintenance, le comparer ou dessiner un diagramme ER.
+Tapez dans **Filtrer les tables** pour restreindre l'arbre ; `↓` passe du filtre à l'arbre et `Échap` le vide. Un clic droit sur n'importe quel élément montre ce que vous pouvez en faire : ouvrir ses données, sa structure ou son DDL, commencer une requête, copier son nom, le renommer, le dupliquer, le vider ou le supprimer, lancer une maintenance, le comparer ou dessiner un diagramme ER.
 
 ## Parcourir une table
 
@@ -43,7 +43,7 @@ Une table ouverte affiche ses lignes page par page ; la barre d'état indique qu
 
 - **Trier** : cliquez sur l'en-tête d'une colonne ; `Maj`+clic ajoute une deuxième colonne au tri.
 - **Filtrer** : saisissez une condition dans la case **WHERE**, par exemple `total > 100 AND status = 'paid'`, puis `Entrée`. Les puces de filtre en dessous construisent la même chose sans taper.
-- **Pages** : les flèches en bas à droite. **Settings → Rows per page** fixe le nombre de lignes par page.
+- **Pages** : les flèches en bas à droite. **Paramètres → Lignes par page** fixe le nombre de lignes par page.
 - **Suivre une clé étrangère** : une cellule qui pointe vers une autre table porte une petite flèche ; un clic ouvre la ligne visée.
 - **Voir une valeur** : `Maj+Entrée` ouvre le panneau de valeur avec le texte entier, le JSON mis en forme, le binaire en hexadécimal ou une date.
 - **Copier** : `Ctrl+C` copie la cellule, ou les lignes sélectionnées en texte séparé par des tabulations. Un clic droit sur une ligne la copie en JSON, en Markdown ou en instructions `INSERT`.
@@ -52,11 +52,11 @@ Une table ouverte affiche ses lignes page par page ; la barre d'état indique qu
 
 Les modifications sont mises en attente, pas enregistrées tout de suite. Double-cliquez sur une cellule, appuyez sur `F2` ou `Entrée`, ou commencez simplement à taper. `Entrée` garde la valeur et descend, `Tab` va à droite et `Échap` annule la saisie. Les cellules modifiées deviennent orange ; les nouvelles lignes portent un `+` dans la marge et celles à supprimer sont barrées.
 
-- **Ajouter une ligne** avec **Add row** au-dessus de la grille.
+- **Ajouter une ligne** avec **Ajouter une ligne** au-dessus de la grille.
 - **Supprimer des lignes** : sélectionnez-les dans la marge (`Maj` et `Ctrl` étendent la sélection) et appuyez sur `Suppr`.
-- **NULL** : clic droit sur une cellule, puis *Set to NULL*.
+- **NULL** : clic droit sur une cellule, puis *Mettre à NULL*.
 
-Quand vous avez fini, **Commit** (`Ctrl+S`) enregistre toutes les modifications en une transaction. Si l'une échoue, aucune n'est enregistrée et vous voyez laquelle et pourquoi. **Review SQL** montre les instructions avant leur exécution, et **Discard** oublie les modifications. Une ligne est retrouvée par sa clé primaire, ou par une clé unique sans NULL. Faute de l'une et de l'autre, SQLite, PostgreSQL et DuckDB utilisent leur identifiant interne de ligne, et MariaDB, MySQL et SQL Server reconnaissent la ligne à toutes ses valeurs. Les vues, et les tables des connexions en lecture seule, ne se modifient pas.
+Quand vous avez fini, **Valider** (`Ctrl+S`) enregistre toutes les modifications en une transaction. Si l'une échoue, aucune n'est enregistrée et vous voyez laquelle et pourquoi. **Vérifier le SQL** montre les instructions avant leur exécution, et **Abandonner** oublie les modifications. Une ligne est retrouvée par sa clé primaire, ou par une clé unique sans NULL. Faute de l'une et de l'autre, SQLite, PostgreSQL et DuckDB utilisent leur identifiant interne de ligne, et MariaDB, MySQL et SQL Server reconnaissent la ligne à toutes ses valeurs. Les vues, et les tables des connexions en lecture seule, ne se modifient pas.
 
 ## Exécuter des requêtes
 
@@ -65,39 +65,41 @@ Quand vous avez fini, **Commit** (`Ctrl+S`) enregistre toutes les modifications 
 - `Ctrl+Entrée` exécute l'instruction sous le curseur, ou la sélection.
 - `Ctrl+Maj+Entrée` ou `F5` exécute tout l'onglet, une instruction après l'autre.
 - `Maj+Alt+F` met le SQL en forme.
-- **Explain** (`Ctrl+Maj+E`) montre comment le serveur exécutera l'instruction, sous forme de plan dépliable. **Analyze** (`Ctrl+Maj+Alt+E`) l'exécute pour la mesurer ; les instructions qui modifient des données s'exécutent dans une transaction annulée ensuite.
+- **Expliquer** (`Ctrl+Maj+E`) montre comment le serveur exécutera l'instruction, sous forme de plan dépliable. **Analyser** (`Ctrl+Maj+Alt+E`) l'exécute pour la mesurer ; les instructions qui modifient des données s'exécutent dans une transaction annulée ensuite.
 
-Chaque instruction qui renvoie des lignes a son onglet de résultat ; **Messages** liste ce qu'a fait chaque instruction et sa durée. Une requête renvoie au plus 1 000 lignes, sauf si vous relevez ce nombre dans **Settings → Data** ; un résultat tronqué l'indique par un `+` après son nombre de lignes. **Stop** annule une instruction en cours.
+Chaque instruction qui renvoie des lignes a son onglet de résultat ; **Messages** liste ce qu'a fait chaque instruction et sa durée. Une requête renvoie au plus 1 000 lignes, sauf si vous relevez ce nombre dans **Paramètres → Données** ; un résultat tronqué l'indique par un `+` après son nombre de lignes. **Arrêter** annule une instruction en cours.
 
-Les instructions qui suppriment, vident ou modifient des lignes sans `WHERE` demandent confirmation avant de s'exécuter. `BEGIN` dans un onglet de requête garde sa transaction ouverte, et la barre d'outils affiche alors **Commit** et **Roll back**.
+Les instructions qui suppriment, vident ou modifient des lignes sans `WHERE` demandent confirmation avant de s'exécuter. `BEGIN` dans un onglet de requête garde sa transaction ouverte, et la barre d'outils affiche alors **Valider** et **Annuler**.
 
-Les résultats peuvent être copiés, exportés ou affichés en **graphique** (barres, lignes ou nuage de points), enregistrable en SVG ou PNG. `Ctrl+O` ouvre un fichier `.sql` et `Ctrl+S` enregistre l'onglet dans un fichier. **History** (`Ctrl+H`) liste les instructions déjà exécutées, pour les relancer.
+Les résultats peuvent être copiés, exportés ou affichés en **graphique** (barres, lignes ou nuage de points), enregistrable en SVG ou PNG. `Ctrl+O` ouvre un fichier `.sql` et `Ctrl+S` enregistre l'onglet dans un fichier. **Historique** (`Ctrl+H`) liste les instructions déjà exécutées, pour les relancer.
 
 ## Modifier la structure
 
-**Structure** sur une table, ou **New table** dans la palette ou le menu de l'explorateur, ouvre le concepteur de tables : colonnes avec leurs types, valeurs par défaut et NULL, index et clés étrangères. **Review** montre le SQL qui sera exécuté, et l'enregistrement l'exécute en une transaction quand le moteur le permet. Les menus de l'explorateur créent, renomment et suppriment aussi bases de données, schémas, tables et vues, dupliquent une table (avec ou sans ses lignes), en vident une et lancent des maintenances comme `ANALYZE` ou `VACUUM`.
+**Structure** sur une table, ou **Nouvelle table** dans la palette ou le menu de l'explorateur, ouvre le concepteur de tables : colonnes avec leurs types, valeurs par défaut et NULL, index et clés étrangères. **Vérifier** montre le SQL qui sera exécuté, et l'enregistrement l'exécute en une transaction quand le moteur le permet. Les menus de l'explorateur créent, renomment et suppriment aussi bases de données, schémas, tables et vues, dupliquent une table (avec ou sans ses lignes), en vident une et lancent des maintenances comme `ANALYZE` ou `VACUUM`.
 
-**Server overview** (dans le menu d'une connexion à un serveur) montre ses bases de données avec leur taille, les sessions en cours (et peut en arrêter une), les utilisateurs et rôles avec leurs droits, ainsi que les réglages du serveur.
+**Vue d’ensemble du serveur** (dans le menu d'une connexion à un serveur) montre ses bases de données avec leur taille, les sessions en cours (et peut en arrêter une), les utilisateurs et rôles avec leurs droits, ainsi que les réglages du serveur.
 
 ## Comparer schémas et données
 
-**Compare schema…** (sur une base de données ou un schéma, ou dans la palette) compare deux schémas ou bases de données, sur le même serveur ou sur deux. Choisissez la source et la cible, puis **Compare** : la liste montre chaque table, vue, routine, déclencheur, séquence et type qui serait créé, modifié ou supprimé, et le script qui aligne la cible sur la source. Décochez ce que vous voulez laisser tel quel. **Open in query tab** place le script dans un éditeur pour le lire et l'exécuter. Lisez-le d'abord : une table ou une colonne supprimée emporte ses données.
+**Comparer le schéma…** (sur une base de données ou un schéma, ou dans la palette) compare deux schémas ou bases de données, sur le même serveur ou sur deux. Choisissez la source et la cible, puis **Comparer** : la liste montre chaque table, vue, routine, déclencheur, séquence et type qui serait créé, modifié ou supprimé, et le script qui aligne la cible sur la source. Décochez ce que vous voulez laisser tel quel. **Ouvrir dans un onglet de requête** place le script dans un éditeur pour le lire et l'exécuter. Lisez-le d'abord : une table ou une colonne supprimée emporte ses données.
 
-**Compare data…** (sur une table) compare les lignes de deux tables, appariées par leur clé primaire ou par une clé unique de votre choix. Les lignes sont comparées en tant que données : `1.50` et `1.5`, ou le même JSON dans un autre ordre, sont égaux. Le script insère, met à jour et supprime ce qu'il faut pour que les lignes de la cible correspondent.
+**Comparer les données…** (sur une table) compare les lignes de deux tables, appariées par leur clé primaire ou par une clé unique de votre choix. Les lignes sont comparées en tant que données : `1.50` et `1.5`, ou le même JSON dans un autre ordre, sont égaux. Le script insère, met à jour et supprime ce qu'il faut pour que les lignes de la cible correspondent.
 
 ## Diagrammes ER
 
-**ER diagram** (sur un schéma, ou dans la palette) dessine les tables d'un schéma et les clés étrangères qui les relient, disposées automatiquement. Faites glisser les tables pour les arranger, utilisez la molette pour zoomer, et enregistrez le diagramme en SVG ou PNG.
+**Diagramme ER** (sur un schéma, ou dans la palette) dessine les tables d'un schéma et les clés étrangères qui les relient, disposées automatiquement. Faites glisser les tables pour les arranger, utilisez la molette pour zoomer, et enregistrez le diagramme en SVG ou PNG.
 
 ## Exporter et importer
 
-**Export** (sur une table ou un résultat) écrit des lignes en CSV, TSV, JSON ou en instructions SQL `INSERT` ; pour une table, toutes ou seulement celles que laisse passer le filtre. **Import** lit un fichier CSV ou TSV dans une table : choisissez le séparateur, si la première ligne contient les noms de colonnes et si les cellules vides valent NULL, puis la colonne de la table où va chaque colonne du fichier.
+**Exporter** (sur une table ou un résultat) écrit des lignes en CSV, TSV, JSON ou en instructions SQL `INSERT` ; pour une table, toutes ou seulement celles que laisse passer le filtre. **Importer** lit un fichier CSV ou TSV dans une table : choisissez le séparateur, si la première ligne contient les noms de colonnes et si les cellules vides valent NULL, puis la colonne de la table où va chaque colonne du fichier.
 
 ## Réglages et mises à jour
 
 `Ctrl+,` ouvre les réglages : le thème (Graphite, sombre, ou Porcelain, clair), la taille de police de l'éditeur, si la mise en forme écrit les mots-clés en majuscules, les lignes par page, le nombre maximal de lignes d'une requête, et si les bases de données et schémas système apparaissent dans l'explorateur.
 
-Les copies installées cherchent une nouvelle version à chaque démarrage. S'il y en a une, une fenêtre l'annonce et montre les nouveautés : **Update now** l'installe et redémarre le logiciel, **Later** redemande au prochain démarrage, et **Skip this version** ne redemande qu'à la suivante. Cochez **Don't ask at start**, ou désactivez *Ask about updates at start* dans les réglages, pour n'avoir qu'un court avis. **Settings → Updates** cherche tout de suite et installe aussi. Seules les versions signées avec la clé du projet sont installées.
+L’interface existe en français, anglais, allemand et espagnol. Elle suit la langue d’affichage de Windows, sauf si vous en choisissez une sous **Paramètres → Langue** ; le changement s’applique au prochain démarrage, et **Redémarrer maintenant** le fait tout de suite.
+
+Les copies installées cherchent une nouvelle version à chaque démarrage. S'il y en a une, une fenêtre l'annonce et montre les nouveautés : **Mettre à jour** l'installe et redémarre le logiciel, **Plus tard** redemande au prochain démarrage, et **Ignorer cette version** ne redemande qu'à la suivante. Cochez **Ne pas demander au démarrage**, ou désactivez *Proposer les mises à jour au démarrage* dans les réglages, pour n'avoir qu'un court avis. **Paramètres → Mises à jour** cherche tout de suite et installe aussi. Seules les versions signées avec la clé du projet sont installées.
 
 ## Raccourcis clavier
 

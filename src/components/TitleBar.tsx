@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { t } from "../lib/i18n";
 
 /*
  * The window's own title bar, as in Logiq, Inq and Disq Studio: icon and name
@@ -45,8 +46,8 @@ export function TitleBar({ location }: { location: string | null }) {
         <button
           type="button"
           className="titlebar-button"
-          aria-label="Minimise"
-          data-tooltip="Minimise"
+          aria-label={t("Minimise")}
+          data-tooltip={t("Minimise")}
           tabIndex={-1}
           onClick={() => win().minimize().catch(() => {})}
         >
@@ -57,8 +58,8 @@ export function TitleBar({ location }: { location: string | null }) {
         <button
           type="button"
           className="titlebar-button"
-          aria-label={maximized ? "Restore" : "Maximise"}
-          data-tooltip={maximized ? "Restore" : "Maximise"}
+          aria-label={maximized ? t("Restore") : t("Maximise")}
+          data-tooltip={maximized ? t("Restore") : t("Maximise")}
           tabIndex={-1}
           onClick={() => win().toggleMaximize().catch(() => {})}
         >
@@ -73,8 +74,8 @@ export function TitleBar({ location }: { location: string | null }) {
         <button
           type="button"
           className="titlebar-button is-close"
-          aria-label="Close window"
-          data-tooltip="Close window"
+          aria-label={t("Close window")}
+          data-tooltip={t("Close window")}
           tabIndex={-1}
           onClick={() => win().close().catch(() => {})}
         >

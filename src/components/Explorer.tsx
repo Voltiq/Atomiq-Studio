@@ -54,6 +54,7 @@ import { connectionLabel, SQLITE_MAIN, type OpenSession, type TableSection } fro
 import { formatBytes, formatCompact, formatCount } from "../lib/format";
 import { loadCollapsedGroups, loadTree, saveCollapsedGroups, saveTree } from "../lib/storage";
 import { cx } from "../lib/utils";
+import { t } from "../lib/i18n";
 
 interface Props {
   catalog: Catalog;
@@ -220,18 +221,18 @@ export function Explorer(props: Props) {
       x: e.clientX,
       y: e.clientY,
       items: [
-        { label: "Open data", icon: Rows3, onSelect: () => live.current.onOpenObject(connId, ref, type, "data") },
-        { label: "Structure", icon: ListTree, onSelect: () => live.current.onOpenObject(connId, ref, type, "structure") },
+        { label: t("Open data"), icon: Rows3, onSelect: () => live.current.onOpenObject(connId, ref, type, "data") },
+        { label: t("Structure"), icon: ListTree, onSelect: () => live.current.onOpenObject(connId, ref, type, "structure") },
         { label: "DDL", icon: Code2, onSelect: () => live.current.onOpenObject(connId, ref, type, "ddl") },
         { type: "separator" },
         {
-          label: "New query on this " + type,
+          label: type === "view" ? t("New query on this view") : t("New query on this table"),
           icon: SquareTerminal,
           onSelect: () => live.current.onNewQuery(connId, s.dialect.hasDatabases ? ref.database : null, sampleQuery(s.dialect, ref)),
         },
-        { label: "Compare data…", icon: Rows3, onSelect: () => live.current.onCompareData(connId, ref) },
-        { label: "Copy name", icon: Copy, onSelect: () => void navigator.clipboard.writeText(ref.name) },
-        { label: "Copy qualified name", onSelect: () => void navigator.clipboard.writeText(q) },
+        { label: t("Compare data…"), icon: Rows3, onSelect: () => live.current.onCompareData(connId, ref) },
+        { label: t("Copy name"), icon: Copy, onSelect: () => void navigator.clipboard.writeText(ref.name) },
+        { label: t("Copy qualified name"), onSelect: () => void navigator.clipboard.writeText(q) },
         ...changeItems(connId, ref, type),
       ],
     });
@@ -246,7 +247,7 @@ export function Explorer(props: Props) {
     const items: MenuItem[] = [
       { type: "separator" },
       {
-        label: "Rename…",
+        label: t("Rename…"),
         icon: PencilLine,
         onSelect: async () => {
           const to = await actions.renameObject(ctx, ref, type);
@@ -259,16 +260,16 @@ export function Explorer(props: Props) {
     if (type === "table") {
       items.push(
         {
-          label: "Duplicate…",
+          label: t("Duplicate…"),
           icon: CopyPlus,
           onSelect: async () => (await actions.duplicateTable(ctx, ref, true)) && reload(),
         },
         {
-          label: "Copy structure only…",
+          label: t("Copy structure only…"),
           onSelect: async () => (await actions.duplicateTable(ctx, ref, false)) && reload(),
         },
         {
-          label: "Empty table…",
+          label: t("Empty table…"),
           icon: Eraser,
           danger: true,
           onSelect: async () => {
@@ -278,7 +279,7 @@ export function Explorer(props: Props) {
       );
     }
     items.push({
-      label: `Delete ${type}…`,
+      label: actions.DELETE_MENU[type],
       icon: Trash2,
       danger: true,
       onSelect: async () => {
@@ -288,7 +289,7 @@ export function Explorer(props: Props) {
       },
     });
     if (type === "table" && s.dialect.maintenance.length) {
-      items.push({ type: "heading", label: "Maintenance" });
+      items.push({ type: "heading", label: t("Maintenance") });
       for (const job of s.dialect.maintenance) {
         items.push({ label: job.label, icon: Wrench, onSelect: () => void actions.runMaintenance(ctx, ref, job) });
       }
@@ -304,7 +305,7 @@ export function Explorer(props: Props) {
       const sql = await s.dialect.schemaItemDdl(s.client, db, schema, item);
       live.current.onNewQuery(connId, s.dialect.hasDatabases ? db : null, sql, item.name);
     } catch (e) {
-      services.toast({ appearance: "error", title: `Couldn't read ${item.name}`, description: errorText(e) });
+      services.toast({ appearance: "error", title: t("Couldn't read {0}", item.name), description: errorText(e) });
     }
   }
 
@@ -317,14 +318,14 @@ export function Explorer(props: Props) {
       x: e.clientX,
       y: e.clientY,
       items: [
-        { label: "Open definition", icon: Code2, onSelect: () => void openSchemaItem(connId, db, schema, item) },
-        { label: "Copy name", icon: Copy, onSelect: () => void navigator.clipboard.writeText(item.name) },
+        { label: t("Open definition"), icon: Code2, onSelect: () => void openSchemaItem(connId, db, schema, item) },
+        { label: t("Copy name"), icon: Copy, onSelect: () => void navigator.clipboard.writeText(item.name) },
         ...(s.connection.readOnly || !s.dialect.dropSchemaItem
           ? []
           : ([
               { type: "separator" },
               {
-                label: `Delete ${item.kind}…`,
+                label: actions.DELETE_MENU[item.kind],
                 icon: Trash2,
                 danger: true,
                 onSelect: async () => {
@@ -344,24 +345,24 @@ export function Explorer(props: Props) {
       y: e.clientY,
       items: [
         open
-          ? { label: "Disconnect", icon: Unplug, onSelect: () => live.current.onDisconnect(c.id) }
-          : { label: "Connect", icon: Plug, onSelect: () => live.current.onConnect(c) },
+          ? { label: t("Disconnect"), icon: Unplug, onSelect: () => live.current.onDisconnect(c.id) }
+          : { label: t("Connect"), icon: Plug, onSelect: () => live.current.onConnect(c) },
         {
-          label: "New query",
+          label: t("New query"),
           icon: SquareTerminal,
           shortcut: "Ctrl+T",
           disabled: !open,
           onSelect: () => live.current.onNewQuery(c.id, null),
         },
-        { label: "Server overview", icon: ServerIcon, disabled: !open, onSelect: () => live.current.onServerOverview(c.id) },
+        { label: t("Server overview"), icon: ServerIcon, disabled: !open, onSelect: () => live.current.onServerOverview(c.id) },
         ...(open && !sessions[c.id]?.dialect.hasDatabases
           ? ([
-              { label: "ER diagram", icon: Network, onSelect: () => live.current.onDiagram(c.id, SQLITE_MAIN, null) },
-              { label: "Compare schema…", icon: GitCompareArrows, onSelect: () => live.current.onCompare(c.id, SQLITE_MAIN, null) },
+              { label: t("ER diagram"), icon: Network, onSelect: () => live.current.onDiagram(c.id, SQLITE_MAIN, null) },
+              { label: t("Compare schema…"), icon: GitCompareArrows, onSelect: () => live.current.onCompare(c.id, SQLITE_MAIN, null) },
             ] as MenuItem[])
           : []),
         {
-          label: "Refresh",
+          label: t("Refresh"),
           icon: RefreshCw,
           disabled: !open,
           onSelect: () => {
@@ -374,7 +375,7 @@ export function Explorer(props: Props) {
         ...(open && sessions[c.id]?.dialect.hasDatabases && !c.readOnly
           ? ([
               {
-                label: sessions[c.id]?.dialect.family === "duckdb" ? "Attach database file…" : "New database…",
+                label: sessions[c.id]?.dialect.family === "duckdb" ? t("Attach database file…") : t("New database…"),
                 icon: DatabaseZap,
                 onSelect: async () => {
                   const s = sessions[c.id];
@@ -384,23 +385,23 @@ export function Explorer(props: Props) {
             ] as MenuItem[])
           : []),
         { type: "separator" },
-        { label: "Edit connection…", icon: Pencil, onSelect: () => live.current.onEditConnection(c) },
-        { label: "Duplicate", icon: CopyPlus, onSelect: () => live.current.onDuplicateConnection(c) },
+        { label: t("Edit connection…"), icon: Pencil, onSelect: () => live.current.onEditConnection(c) },
+        { label: t("Duplicate"), icon: CopyPlus, onSelect: () => live.current.onDuplicateConnection(c) },
         {
-          label: c.group ? "Move to group…" : "Add to group…",
+          label: c.group ? t("Move to group…") : t("Add to group…"),
           icon: Folder,
           onSelect: async () => {
             const group = await services.prompt({
-              title: `Group for ${connectionLabel(c)}`,
-              label: "Group",
+              title: t("Group for {0}", connectionLabel(c)),
+              label: t("Group"),
               initial: c.group ?? "",
-              helper: "Connections with the same group share a folder. Leave empty for none.",
-              confirmLabel: "Save",
+              helper: t("Connections with the same group share a folder. Leave empty for none."),
+              confirmLabel: t("Save"),
             });
             if (group !== null) live.current.onSetGroup(c, group.trim());
           },
         },
-        { label: "Delete", icon: Trash2, danger: true, onSelect: () => live.current.onDeleteConnection(c) },
+        { label: t("Delete"), icon: Trash2, danger: true, onSelect: () => live.current.onDeleteConnection(c) },
       ],
     });
   }
@@ -411,14 +412,14 @@ export function Explorer(props: Props) {
     const out: Row[] = [];
     const statusRow = (key: string, depth: number, load: Load<unknown> | undefined, retry: () => void) => {
       if (!load || load.status === "loading") {
-        out.push({ key: key + SEP + "loading", depth, label: "Loading…", icon: <Spinner size={14} />, expandable: false, expanded: false, muted: true });
+        out.push({ key: key + SEP + "loading", depth, label: t("Loading…"), icon: <Spinner size={14} />, expandable: false, expanded: false, muted: true });
         return true;
       }
       if (load.status === "error") {
         out.push({
           key: key + SEP + "error",
           depth,
-          label: "Couldn't load. Retry",
+          label: t("Couldn't load. Retry"),
           error: load.message,
           icon: <RefreshCw size={14} aria-hidden="true" />,
           expandable: false,
@@ -443,7 +444,7 @@ export function Explorer(props: Props) {
         out.push({
           key: gKey,
           depth,
-          label: type === "table" ? "Tables" : "Views",
+          label: type === "table" ? t("Tables") : t("Views"),
           icon: <FolderTree size={14} aria-hidden="true" />,
           meta: <span className="tree-count">{items.length}</span>,
           expandable: true,
@@ -458,8 +459,8 @@ export function Explorer(props: Props) {
                     x: e.clientX,
                     y: e.clientY,
                     items: [
-                      { label: "New table…", icon: TablePlus, onSelect: () => live.current.onNewTable(connId, db, schema) },
-                      { label: "Refresh", icon: RefreshCw, onSelect: () => void loadObjects(connId, db, schema) },
+                      { label: t("New table…"), icon: TablePlus, onSelect: () => live.current.onNewTable(connId, db, schema) },
+                      { label: t("Refresh"), icon: RefreshCw, onSelect: () => void loadObjects(connId, db, schema) },
                     ],
                   });
                 }
@@ -478,7 +479,7 @@ export function Explorer(props: Props) {
               o.rows != null ? (
                 <span
                   className="tree-count"
-                  data-tooltip={`About ${formatCount(o.rows)} rows${o.dataBytes != null ? ` · ${formatBytes(o.dataBytes + (o.indexBytes ?? 0))}` : ""}`}
+                  data-tooltip={t("About {0} rows{1}", formatCount(o.rows), o.dataBytes != null ? ` · ${formatBytes(o.dataBytes + (o.indexBytes ?? 0))}` : "")}
                 >
                   {formatCompact(o.rows)}
                 </span>
@@ -575,9 +576,9 @@ export function Explorer(props: Props) {
         label: connectionLabel(c),
         icon: <EngineMark engine={c.engine} color={c.color} />,
         meta: busy ? (
-          <Spinner size={12} label="Connecting" />
+          <Spinner size={12} label={t("Connecting")} />
         ) : s ? (
-          <span className="tree-online" aria-label="Connected" />
+          <span className="tree-online" aria-label={t("Connected")} />
         ) : null,
         expandable: true,
         expanded: open,
@@ -614,20 +615,20 @@ export function Explorer(props: Props) {
               x: e.clientX,
               y: e.clientY,
               items: [
-                { label: "New query here", icon: SquareTerminal, onSelect: () => live.current.onNewQuery(c.id, db.name) },
+                { label: t("New query here"), icon: SquareTerminal, onSelect: () => live.current.onNewQuery(c.id, db.name) },
                 ...(s.dialect.hasSchemas
                   ? []
                   : [
-                      { label: "New table…", icon: TablePlus, onSelect: () => live.current.onNewTable(c.id, db.name, null) },
-                      { label: "ER diagram", icon: Network, onSelect: () => live.current.onDiagram(c.id, db.name, null) },
-                      { label: "Compare schema…", icon: GitCompareArrows, onSelect: () => live.current.onCompare(c.id, db.name, null) },
+                      { label: t("New table…"), icon: TablePlus, onSelect: () => live.current.onNewTable(c.id, db.name, null) },
+                      { label: t("ER diagram"), icon: Network, onSelect: () => live.current.onDiagram(c.id, db.name, null) },
+                      { label: t("Compare schema…"), icon: GitCompareArrows, onSelect: () => live.current.onCompare(c.id, db.name, null) },
                     ]),
                 {
-                  label: "Refresh",
+                  label: t("Refresh"),
                   icon: RefreshCw,
                   onSelect: () => (s.dialect.hasSchemas ? void loadSchemas(c.id, db.name) : void loadObjects(c.id, db.name, null)),
                 },
-                { label: "Copy name", icon: Copy, onSelect: () => void navigator.clipboard.writeText(db.name) },
+                { label: t("Copy name"), icon: Copy, onSelect: () => void navigator.clipboard.writeText(db.name) },
                 ...(c.readOnly
                   ? []
                   : ([
@@ -635,7 +636,7 @@ export function Explorer(props: Props) {
                       ...(s.dialect.hasSchemas
                         ? [
                             {
-                              label: "New schema…",
+                              label: t("New schema…"),
                               icon: FolderPlus,
                               onSelect: async () => {
                                 if (await actions.createSchema({ session: s, services }, db.name)) void loadSchemas(c.id, db.name);
@@ -644,14 +645,14 @@ export function Explorer(props: Props) {
                           ]
                         : []),
                       {
-                        label: sessions[c.id]?.dialect.family === "duckdb" ? "Attach database file…" : "New database…",
+                        label: sessions[c.id]?.dialect.family === "duckdb" ? t("Attach database file…") : t("New database…"),
                         icon: DatabaseZap,
                         onSelect: async () => {
                           if (await actions.createDatabase({ session: s, services })) void loadDatabases(c.id);
                         },
                       },
                       {
-                        label: s.dialect.family === "duckdb" ? "Detach database…" : "Delete database…",
+                        label: s.dialect.family === "duckdb" ? t("Detach database…") : t("Delete database…"),
                         icon: Trash2,
                         danger: true,
                         disabled: db.isSystem,
@@ -696,14 +697,14 @@ export function Explorer(props: Props) {
                 x: e.clientX,
                 y: e.clientY,
                 items: [
-                  { label: "New table…", icon: TablePlus, disabled: c.readOnly, onSelect: () => live.current.onNewTable(c.id, db.name, sc.name) },
-                  { label: "ER diagram", icon: Network, onSelect: () => live.current.onDiagram(c.id, db.name, sc.name) },
-                  { label: "Compare schema…", icon: GitCompareArrows, onSelect: () => live.current.onCompare(c.id, db.name, sc.name) },
-                  { label: "Refresh", icon: RefreshCw, onSelect: () => void loadObjects(c.id, db.name, sc.name) },
-                  { label: "Copy name", icon: Copy, onSelect: () => void navigator.clipboard.writeText(sc.name) },
+                  { label: t("New table…"), icon: TablePlus, disabled: c.readOnly, onSelect: () => live.current.onNewTable(c.id, db.name, sc.name) },
+                  { label: t("ER diagram"), icon: Network, onSelect: () => live.current.onDiagram(c.id, db.name, sc.name) },
+                  { label: t("Compare schema…"), icon: GitCompareArrows, onSelect: () => live.current.onCompare(c.id, db.name, sc.name) },
+                  { label: t("Refresh"), icon: RefreshCw, onSelect: () => void loadObjects(c.id, db.name, sc.name) },
+                  { label: t("Copy name"), icon: Copy, onSelect: () => void navigator.clipboard.writeText(sc.name) },
                   { type: "separator" },
                   {
-                    label: "Delete schema…",
+                    label: t("Delete schema…"),
                     icon: Trash2,
                     danger: true,
                     disabled: c.readOnly || sc.isSystem,
@@ -763,12 +764,12 @@ export function Explorer(props: Props) {
   }
 
   return (
-    <aside className="explorer panel" aria-label="Explorer">
+    <aside className="explorer panel" aria-label={t("Explorer")}>
       <div className="explorer-head">
-        <h2 className="explorer-title">Explorer</h2>
+        <h2 className="explorer-title">{t("Explorer")}</h2>
         <div className="explorer-actions">
-          <IconButton icon={FileInput} label="Import connections" spacing="compact" onClick={() => live.current.onImportConnections()} />
-          <IconButton icon={Plus} label="New connection" shortcut="Ctrl+N" spacing="compact" onClick={live.current.onNewConnection} />
+          <IconButton icon={FileInput} label={t("Import connections")} spacing="compact" onClick={() => live.current.onImportConnections()} />
+          <IconButton icon={Plus} label={t("New connection")} shortcut="Ctrl+N" spacing="compact" onClick={live.current.onNewConnection} />
         </div>
       </div>
       <div className="explorer-filter">
@@ -777,8 +778,8 @@ export function Explorer(props: Props) {
           ref={filterRef}
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
-          placeholder="Filter tables"
-          aria-label="Filter tables"
+          placeholder={t("Filter tables")}
+          aria-label={t("Filter tables")}
           spellCheck={false}
           onKeyDown={(e) => {
             if (e.key === "Escape") setFilter("");
@@ -788,17 +789,17 @@ export function Explorer(props: Props) {
             }
           }}
         />
-        {filter && <IconButton icon={X} label="Clear filter" spacing="compact" onClick={() => setFilter("")} />}
+        {filter && <IconButton icon={X} label={t("Clear filter")} spacing="compact" onClick={() => setFilter("")} />}
       </div>
-      <div ref={listRef} className="tree" role="tree" tabIndex={0} onKeyDown={onKeyDown} aria-label="Connections">
+      <div ref={listRef} className="tree" role="tree" tabIndex={0} onKeyDown={onKeyDown} aria-label={t("Connections")}>
         {connections.length === 0 && (
           <div className="tree-empty">
-            <p>No connections yet.</p>
+            <p>{t("No connections yet.")}</p>
             <button type="button" className="link-button" onClick={live.current.onNewConnection}>
-              Add your first connection
+              {t("Add your first connection")}
             </button>
             <button type="button" className="link-button" onClick={() => live.current.onImportConnections()}>
-              Import from DBeaver, HeidiSQL or pgpass
+              {t("Import from DBeaver, HeidiSQL or pgpass")}
             </button>
           </div>
         )}

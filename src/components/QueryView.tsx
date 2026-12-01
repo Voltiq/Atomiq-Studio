@@ -67,6 +67,7 @@ import { COPY_FORMATS, copyRows } from "../lib/copyAs";
 import { cellText } from "../lib/client";
 import { formatCount, formatDuration, plural } from "../lib/format";
 import { clamp, cx, MOD } from "../lib/utils";
+import { t } from "../lib/i18n";
 
 type QueryTab = Extract<Tab, { kind: "query" }>;
 
@@ -168,17 +169,20 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
     const write = isWriteStatement(span.text);
     if (analyze && write) {
       const ok = await services.confirm({
-        title: "Run this statement to measure it?",
+        title: t("Run this statement to measure it?"),
         body: (
           <>
             <p>
-              Explain analyze runs the statement for real. Atomiq Studio runs it inside a transaction and rolls it back, so data changes are undone
-              {d.family === "mysql" ? ", but MySQL can't undo structure changes (CREATE, ALTER, DROP)" : ""}.
+              {d.family === "mysql"
+                ? t(
+                    "Explain analyze runs the statement for real. Atomiq Studio runs it inside a transaction and rolls it back, so data changes are undone, but MySQL can't undo structure changes (CREATE, ALTER, DROP).",
+                  )
+                : t("Explain analyze runs the statement for real. Atomiq Studio runs it inside a transaction and rolls it back, so data changes are undone.")}
             </p>
             <pre className="confirm-sql">{summarize(span.text, 140)}</pre>
           </>
         ),
-        confirmLabel: "Run and roll back",
+        confirmLabel: t("Run and roll back"),
         appearance: "warning",
       });
       if (!ok) return;
@@ -208,7 +212,7 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
       const out = mssql ? [...res.results].reverse().find((r) => /showplan/i.test(r.columns[0]?.name ?? "")) : res.results[analyze && write ? 1 : 0];
       const failed = res.results.find((r) => r.error);
       if (failed?.error) throw new Error(failed.error.message);
-      if (!out) throw new Error("The server returned no plan.");
+      if (!out) throw new Error(t("The server returned no plan."));
       let parsed: Plan;
       let raw: string;
       if (mssql) {
@@ -233,7 +237,7 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
       }
       setPlan({ plan: parsed, raw, sql: span.text });
       setActive("plan");
-      addLog(true, analyze ? "Measured the plan" : "Explained the plan", span.text);
+      addLog(true, analyze ? t("Measured the plan") : t("Explained the plan"), span.text);
     } catch (e) {
       addLog(false, errorText(e), sql);
       setActive("log");
@@ -251,14 +255,14 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
     const risky = spans.filter((s) => isDestructive(s.text));
     if (risky.length) {
       const ok = await services.confirm({
-        title: "Run a destructive statement?",
+        title: t("Run a destructive statement?"),
         body: (
           <>
-            <p>This can delete data or structure and can't be undone outside a transaction:</p>
+            <p>{t("This can delete data or structure and can't be undone outside a transaction:")}</p>
             <pre className="confirm-sql">{risky.map((s) => summarize(s.text, 140)).join("\n")}</pre>
           </>
         ),
-        confirmLabel: "Run anyway",
+        confirmLabel: t("Run anyway"),
         appearance: "danger",
       });
       if (!ok) return;
@@ -278,11 +282,11 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
       setResults(res.results);
       setInTx(res.inTransaction);
       if (res.reconnected) {
-        addLog(false, "The connection had dropped and was reopened: session variables, temporary tables and any open transaction are gone", "");
+        addLog(false, t("The connection had dropped and was reopened: session variables, temporary tables and any open transaction are gone"), "");
         services.toast({
           appearance: "warning",
-          title: "Reconnected",
-          description: "This tab's connection had dropped. Session variables, temporary tables and any open transaction were lost.",
+          title: t("Reconnected"),
+          description: t("This tab's connection had dropped. Session variables, temporary tables and any open transaction were lost."),
         });
       }
       if (d.hasDatabases && res.database && res.database !== tab.database) onChange({ database: res.database });
@@ -293,14 +297,14 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
           addLog(
             true,
             r.truncated
-              ? `First ${plural(r.rows.length, "row")} returned in ${formatDuration(r.durationMs)}; there are more (raise the limit in Settings › Data)`
-              : `${plural(r.rowCount, "row")} returned in ${formatDuration(r.durationMs)}`,
+              ? t("First {0} returned in {1}; there are more (raise the limit in Settings › Data)", plural(r.rows.length, "row"), formatDuration(r.durationMs))
+              : t("{0} returned in {1}", plural(r.rowCount, "row"), formatDuration(r.durationMs)),
             sql,
           );
         else
           addLog(
             true,
-            r.message ?? `${r.affectedRows != null ? plural(r.affectedRows, "row") + " affected" : "Done"} in ${formatDuration(r.durationMs)}`,
+            r.message ?? `${r.affectedRows != null ? plural(r.affectedRows, "row") + " affected" : t("Done")} in ${formatDuration(r.durationMs)}`,
             sql,
           );
       }
@@ -308,10 +312,10 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
       const sets = res.results.filter((r) => r.hasRows && !r.error);
       setAnnouncement(
         failed
-          ? `Statement ${failed.index + 1} failed: ${failed.error?.message ?? ""}`
+          ? t("Statement {0} failed: {1}", failed.index + 1, failed.error?.message ?? "")
           : sets.length
-            ? `${sets.map((r) => `${plural(r.rows.length, "row")}${r.truncated ? " (there are more)" : ""}`).join(", ")} returned`
-            : `${plural(res.results.length, "statement")} run`,
+            ? t("{0} returned", sets.map((r) => `${plural(r.rows.length, "row")}${r.truncated ? t(" (there are more)") : ""}`).join(", "))
+            : t("{0} run", plural(res.results.length, "statement")),
       );
       if (failed) {
         setActive("log");
@@ -347,10 +351,10 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
       const err = res.results[0]?.error;
       if (err) throw new Error(err.message);
       setInTx(res.inTransaction);
-      addLog(true, sql === "COMMIT" ? "Transaction committed" : "Transaction rolled back", sql);
-      services.toast({ appearance: sql === "COMMIT" ? "success" : "info", title: sql === "COMMIT" ? "Committed" : "Rolled back" });
+      addLog(true, sql === "COMMIT" ? t("Transaction committed") : t("Transaction rolled back"), sql);
+      services.toast({ appearance: sql === "COMMIT" ? "success" : "info", title: sql === "COMMIT" ? t("Committed") : t("Rolled back") });
     } catch (e) {
-      services.toast({ appearance: "error", title: `${sql} failed`, description: errorText(e) });
+      services.toast({ appearance: "error", title: t("{0} failed", sql), description: errorText(e) });
     }
   }
 
@@ -369,7 +373,7 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
       await api.writeTextFile(path, text);
       onChange({ path, title: fileName(path), savedSql: text, sql: text });
     } catch (e) {
-      services.toast({ appearance: "error", title: "The file couldn't be saved", description: errorText(e) });
+      services.toast({ appearance: "error", title: t("The file couldn't be saved"), description: errorText(e) });
     }
   }
 
@@ -383,7 +387,7 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
       });
       editor.current?.replaceAll(formatted);
     } catch (e) {
-      services.toast({ appearance: "warning", title: "Couldn't format this SQL", description: errorText(e) });
+      services.toast({ appearance: "warning", title: t("Couldn't format this SQL"), description: errorText(e) });
     }
   }
 
@@ -432,20 +436,20 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
           iconBefore={Play}
           loading={!!running}
           onClick={() => void run("current")}
-          tooltip="Run the statement at the cursor, or the selection"
+          tooltip={t("Run the statement at the cursor, or the selection")}
           shortcut={`${MOD}+Enter`}
         >
-          Run
+          {t("Run")}
         </Button>
         <Button
           spacing="compact"
           iconBefore={PlayCircle}
           disabled={!!running}
           onClick={() => void run("all")}
-          tooltip="Run every statement"
+          tooltip={t("Run every statement")}
           shortcut={`${MOD}+Shift+Enter`}
         >
-          Run all
+          {t("Run all")}
         </Button>
         <Button
           spacing="compact"
@@ -453,10 +457,10 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
           iconBefore={Network}
           disabled={!!running}
           onClick={() => void explain(false)}
-          tooltip="Show how the statement at the cursor would run"
+          tooltip={t("Show how the statement at the cursor would run")}
           shortcut={`${MOD}+Shift+E`}
         >
-          Explain
+          {t("Explain")}
         </Button>
         {canAnalyze(connection.engine) && (
           <Button
@@ -465,26 +469,26 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
             iconBefore={Gauge}
             disabled={!!running}
             onClick={() => void explain(true)}
-            tooltip="Run the statement and measure each step"
+            tooltip={t("Run the statement and measure each step")}
             shortcut={`${MOD}+Shift+Alt+E`}
           >
-            Analyze
+            {t("Analyze")}
           </Button>
         )}
         {running && (
           <Button appearance="danger" spacing="compact" iconBefore={Square} onClick={() => void api.cancel(client.sessionId, running)}>
-            Stop
+            {t("Stop")}
           </Button>
         )}
         <span className="toolbar-divider" />
         <Button appearance="subtle" spacing="compact" iconBefore={WandSparkles} onClick={() => void format()} shortcut="Shift+Alt+F">
-          Format
+          {t("Format")}
         </Button>
-        <IconButton icon={History} label="History" shortcut={`${MOD}+H`} spacing="compact" onClick={() => setShowHistory(true)} />
-        <IconButton icon={FolderOpen} label="Open SQL file" shortcut={`${MOD}+O`} spacing="compact" onClick={onOpenFile} />
+        <IconButton icon={History} label={t("History")} shortcut={`${MOD}+H`} spacing="compact" onClick={() => setShowHistory(true)} />
+        <IconButton icon={FolderOpen} label={t("Open SQL file")} shortcut={`${MOD}+O`} spacing="compact" onClick={onOpenFile} />
         <IconButton
           icon={Save}
-          label={tab.path ? `Save ${fileName(tab.path)}` : "Save as .sql file"}
+          label={tab.path ? t("Save {0}", fileName(tab.path)) : t("Save as .sql file")}
           shortcut={`${MOD}+S`}
           spacing="compact"
           onClick={() => void save()}
@@ -492,8 +496,8 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
         {d.hasDatabases && (
           <label className="db-select">
             <Database size={14} aria-hidden="true" />
-            <select value={tab.database ?? ""} onChange={(e) => onChange({ database: e.target.value || null })} aria-label="Database">
-              <option value="">{connection.database || "Server default"}</option>
+            <select value={tab.database ?? ""} onChange={(e) => onChange({ database: e.target.value || null })} aria-label={t("Database")}>
+              <option value="">{connection.database || t("Server default")}</option>
               {databases
                 .filter((name) => name !== connection.database)
                 .map((name) => (
@@ -508,12 +512,12 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
         {inTx && (
           <div className="tx-pill" role="status">
             <span className="tx-dot" aria-hidden="true" />
-            Transaction open
+            {t("Transaction open")}
             <Button appearance="subtle" spacing="compact" iconBefore={Undo2} onClick={() => void endTransaction("ROLLBACK")}>
-              Roll back
+              {t("Roll back")}
             </Button>
             <Button appearance="primary" spacing="compact" iconBefore={Check} onClick={() => void endTransaction("COMMIT")}>
-              Commit
+              {t("Commit")}
             </Button>
           </div>
         )}
@@ -528,7 +532,7 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
             schema={schema}
             defaultSchema={d.defaultSchema ?? undefined}
             uppercaseKeywords={settings.uppercaseKeywords}
-            placeholder={`Write SQL here. ${MOD}+Enter runs the statement at the cursor.`}
+            placeholder={t("Write SQL here. {0}+Enter runs the statement at the cursor.", MOD)}
             onRun={(mode) => void run(mode)}
             onFormat={() => void format()}
             onSave={() => void save()}
@@ -549,7 +553,7 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
                 className={cx("results-tab", active === i && "is-selected")}
                 onClick={() => setActive(i)}
               >
-                Result {n + 1}
+                {t("Result")}{" "}{n + 1}
                 <span className="results-tab-count">
                   {formatCount(r.rowCount)}
                   {r.truncated && r.rowCount <= r.rows.length ? "+" : ""}
@@ -565,7 +569,7 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
                 onClick={() => setActive("plan")}
               >
                 <Network size={14} aria-hidden="true" />
-                Plan
+                {t("Plan")}
               </button>
             )}
             <button
@@ -576,17 +580,17 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
               onClick={() => setActive("log")}
             >
               <ListChecks size={14} aria-hidden="true" />
-              Messages
-              {log.some((l) => !l.ok) && <span className="results-tab-alert" aria-label="has errors" />}
+              {t("Messages")}
+              {log.some((l) => !l.ok) && <span className="results-tab-alert" aria-label={t("has errors")} />}
             </button>
             <span className="toolbar-spacer" />
             {current && (
               <span className="results-meta">
-                {current.truncated && <Lozenge appearance="warning">first {formatCount(current.rows.length)} rows</Lozenge>}
+                {current.truncated && <Lozenge appearance="warning">{t("first {0} rows", formatCount(current.rows.length))}</Lozenge>}
                 <span>{formatDuration(current.durationMs)}</span>
                 <IconButton
                   icon={Copy}
-                  label="Copy results"
+                  label={t("Copy results")}
                   spacing="compact"
                   onClick={(e) => {
                     const r = e.currentTarget.getBoundingClientRect();
@@ -601,7 +605,7 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
                     });
                   }}
                 />
-                <div className="segmented results-view" role="radiogroup" aria-label="Show results as">
+                <div className="segmented results-view" role="radiogroup" aria-label={t("Show results as")}>
                   <button
                     type="button"
                     role="radio"
@@ -610,7 +614,7 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
                     onClick={() => setView("grid")}
                   >
                     <Table2 size={14} aria-hidden="true" />
-                    Grid
+                    {t("Grid")}
                   </button>
                   <button
                     type="button"
@@ -620,13 +624,13 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
                     onClick={() => setView("chart")}
                   >
                     <ChartColumn size={14} aria-hidden="true" />
-                    Chart
+                    {t("Chart")}
                   </button>
                 </div>
-                <IconButton icon={Download} label="Export results…" spacing="compact" onClick={() => setExporting(true)} />
+                <IconButton icon={Download} label={t("Export results…")} spacing="compact" onClick={() => setExporting(true)} />
                 <IconButton
                   icon={PanelRight}
-                  label={inspector ? "Hide value panel" : "Show value panel"}
+                  label={inspector ? t("Hide value panel") : t("Show value panel")}
                   selected={inspector}
                   spacing="compact"
                   onClick={() => setInspector(!inspector)}
@@ -643,10 +647,10 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
             <div className="results-body">
               <DataGrid
                 key={active}
-                label={`Result ${typeof active === "number" ? active + 1 : ""}`}
+                label={t("Result {0}", typeof active === "number" ? active + 1 : "")}
                 columns={current.columns.map((c) => ({ name: c.name, typeName: c.typeName, kind: c.kind }))}
                 rows={current.rows}
-                empty={<span>No rows</span>}
+                empty={<span>{t("No rows")}</span>}
                 onActiveChange={setCell}
                 onInspect={() => setInspector(true)}
                 onCellMenu={(e, at, rows) => {
@@ -657,18 +661,18 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
                     y: e.clientY,
                     items: [
                       {
-                        label: "Copy value",
+                        label: t("Copy value"),
                         icon: Copy,
                         shortcut: "Ctrl+C",
                         onSelect: () => void navigator.clipboard.writeText(cellText(current.rows[at.row][at.col]) ?? ""),
                       },
                       ...COPY_FORMATS.map((f) => ({
-                        label: rows.length > 1 ? f.label.replace("Copy as", `Copy ${rows.length} rows as`) : f.label,
+                        label: rows.length > 1 ? f.label.replace(t("Copy as"), t("Copy {0} rows as", rows.length)) : f.label,
                         icon: ClipboardCopy,
                         onSelect: () => void navigator.clipboard.writeText(copyRows(f.id, current.columns, data, { dialect: d })),
                       })),
                       { type: "separator" as const },
-                      { label: "Show whole value", icon: PanelRight, shortcut: "Shift+Enter", onSelect: () => setInspector(true) },
+                      { label: t("Show whole value"), icon: PanelRight, shortcut: "Shift+Enter", onSelect: () => setInspector(true) },
                     ],
                   });
                 }}
@@ -685,14 +689,14 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
           ) : (
             <div className="log" role="log">
               {log.length === 0 ? (
-                <p className="log-empty">Results and messages show up here.</p>
+                <p className="log-empty">{t("Results and messages show up here.")}</p>
               ) : (
                 [...log].reverse().map((l) => (
                   <div key={l.id} className={cx("log-row", !l.ok && "is-error")}>
                     {l.ok ? (
-                      <CircleCheck size={14} className="log-icon" aria-label="Succeeded" />
+                      <CircleCheck size={14} className="log-icon" aria-label={t("Succeeded")} />
                     ) : (
-                      <CircleAlert size={14} className="log-icon" aria-label="Failed" />
+                      <CircleAlert size={14} className="log-icon" aria-label={t("Failed")} />
                     )}
                     <span className="log-time">{new Date(l.at).toLocaleTimeString()}</span>
                     <span className="log-text">{l.text}</span>
@@ -725,11 +729,11 @@ export function QueryView({ tab, session, settings, onChange, onOpenFile, onNewT
           session={session}
           onClose={() => setExporting(false)}
           source={{
-            label: "query results",
+            label: t("query results"),
             baseName: tab.path ? fileName(tab.path).replace(/\.sql$/i, "") : "results",
             database,
             table: d.quote("results"),
-            choices: [{ id: "query", label: "Every row the statement returns", sql: spansRef.current[current.index]?.text ?? "" }],
+            choices: [{ id: "query", label: t("Every row the statement returns"), sql: spansRef.current[current.index]?.text ?? "" }],
           }}
         />
       )}

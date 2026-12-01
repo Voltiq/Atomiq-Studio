@@ -7,6 +7,7 @@ import { Checkbox } from "./ui/Field";
 import { ProgressBar } from "./ui/Feedback";
 import { errorText } from "../lib/api";
 import { installUpdate, skipVersion, type Update } from "../lib/updates";
+import { t } from "../lib/i18n";
 
 /** The release notes as HTML: the changelog section the release was published with. */
 export function releaseNotes(body: string | undefined): string {
@@ -52,7 +53,7 @@ export function UpdateDialog({
 
   return (
     <Modal
-      title={`Atomiq Studio ${update.version} is available`}
+      title={t("Atomiq Studio {0} is available", update.version)}
       titleIcon={<CloudDownload size={18} aria-hidden="true" />}
       width="medium"
       className="update-dialog"
@@ -62,38 +63,37 @@ export function UpdateDialog({
       footer={
         <>
           <Button appearance="subtle" disabled={installing} onClick={() => leave(true)}>
-            Skip this version
+            {t("Skip this version")}
           </Button>
           <Button disabled={installing} onClick={() => leave(false)}>
-            Later
+            {t("Later")}
           </Button>
           <Button appearance="primary" iconBefore={CloudDownload} loading={installing} onClick={() => void install()} data-autofocus>
-            Update now
+            {t("Update now")}
           </Button>
         </>
       }
     >
       <p className="update-intro">
-        You have version {update.currentVersion}. The update downloads, installs on its own, and Atomiq Studio starts again. Open tabs come back;
-        connections open again when you use them.
+        {t("You have version {0}. The update downloads, installs on its own, and Atomiq Studio starts again. Open tabs come back; connections open again when you use them.", update.currentVersion)}
       </p>
       <p className="update-warning">
         <TriangleAlert size={15} aria-hidden="true" />
-        Save table edits first: changes you haven't saved to the database are lost when the app restarts.
+        {t("Save table edits first: changes you haven't saved to the database are lost when the app restarts.")}
       </p>
-      {notes && <div className="update-notes manual-text" tabIndex={0} aria-label="What's new" dangerouslySetInnerHTML={{ __html: notes }} />}
+      {notes && <div className="update-notes manual-text" tabIndex={0} aria-label={t("What's new")} dangerouslySetInnerHTML={{ __html: notes }} />}
       {installing ? (
         <div className="update-progress">
-          <ProgressBar value={progress ?? 0} indeterminate={progress == null} label="Downloading the update" />
-          <span>{progress == null ? "Downloading…" : `Downloading… ${Math.round(progress * 100)}%`}</span>
+          <ProgressBar value={progress ?? 0} indeterminate={progress == null} label={t("Downloading the update")} />
+          <span>{progress == null ? t("Downloading…") : t("Downloading… {0}%", Math.round(progress * 100))}</span>
         </div>
       ) : (
-        <Checkbox checked={quiet} onChange={setQuiet} label="Don't ask at start" />
+        <Checkbox checked={quiet} onChange={setQuiet} label={t("Don't ask at start")} />
       )}
       {error && (
         <p className="update-warning" role="alert">
           <TriangleAlert size={15} aria-hidden="true" />
-          Couldn't install the update: {error}
+          {t("Couldn't install the update: {0}", error)}
         </p>
       )}
     </Modal>

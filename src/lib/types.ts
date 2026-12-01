@@ -309,6 +309,8 @@ export interface TableDetails {
 export type ThemePreference = "system" | "light" | "dark";
 
 export interface Settings {
+  /** "system" follows Windows' display language. */
+  language: "system" | "en" | "de" | "es" | "fr";
   theme: ThemePreference;
   pageSize: number;
   maxResultRows: number;

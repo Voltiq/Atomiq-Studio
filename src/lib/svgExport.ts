@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 /**
  * Saving an on-screen SVG (ER diagram, chart) as a file: colours written out
  * so it stands alone, and a PNG rendered from it.
@@ -49,18 +50,18 @@ export async function rasterize(svgText: string, b: Box, scale: number): Promise
     const img = new Image();
     await new Promise<void>((resolve, reject) => {
       img.onload = () => resolve();
-      img.onerror = () => reject(new Error("The diagram couldn't be turned into an image."));
+      img.onerror = () => reject(new Error(t("The diagram couldn't be turned into an image.")));
       img.src = url;
     });
     const canvas = document.createElement("canvas");
     canvas.width = Math.ceil(b.w * scale);
     canvas.height = Math.ceil(b.h * scale);
     const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Drawing isn't available.");
+    if (!ctx) throw new Error(t("Drawing isn't available."));
     ctx.scale(scale, scale);
     ctx.drawImage(img, 0, 0, b.w, b.h);
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-    if (!blob) throw new Error("The image couldn't be encoded.");
+    if (!blob) throw new Error(t("The image couldn't be encoded."));
     return new Uint8Array(await blob.arrayBuffer());
   } finally {
     URL.revokeObjectURL(url);

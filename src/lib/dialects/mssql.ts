@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { isNumericLiteral, quoteIdent, quoteString } from "../sql";
 import type { ColumnInfo, ForeignKeyInfo, IndexInfo, ObjectRef, ReferentialAction, TableDetails, TableSummary } from "../types";
 import {
@@ -166,36 +167,36 @@ IF @drop IS NOT NULL EXEC(@drop)`;
       users: true,
     },
     typeGroups: [
-      { label: "Numbers", types: ["int", "bigint", "smallint", "tinyint", "decimal(18,2)", "float", "real", "money"] },
-      { label: "Text", types: ["nvarchar(255)", "nvarchar(max)", "varchar(255)", "nchar(10)", "uniqueidentifier", "xml"] },
-      { label: "Date and time", types: ["datetime2", "date", "time", "datetimeoffset", "datetime"] },
-      { label: "Other", types: ["bit", "varbinary(max)", "binary(16)", "sql_variant", "rowversion"] },
+      { label: t("Numbers"), types: ["int", "bigint", "smallint", "tinyint", "decimal(18,2)", "float", "real", "money"] },
+      { label: t("Text"), types: ["nvarchar(255)", "nvarchar(max)", "varchar(255)", "nchar(10)", "uniqueidentifier", "xml"] },
+      { label: t("Date and time"), types: ["datetime2", "date", "time", "datetimeoffset", "datetime"] },
+      { label: t("Other"), types: ["bit", "varbinary(max)", "binary(16)", "sql_variant", "rowversion"] },
     ],
     indexKinds: ["index", "unique"],
     referentialActions: ["NO ACTION", "CASCADE", "SET NULL", "SET DEFAULT"],
     maintenance: [
       {
         id: "statistics",
-        label: "Update statistics",
-        description: "Refreshes the statistics the query optimizer uses.",
+        label: t("Update statistics"),
+        description: t("Refreshes the statistics the query optimizer uses."),
         sql: (ref) => [`UPDATE STATISTICS ${qualify(ref)}`],
       },
       {
         id: "rebuild",
-        label: "Rebuild indexes",
-        description: "Rebuilds every index on the table, removing fragmentation. Can lock the table while it runs.",
+        label: t("Rebuild indexes"),
+        description: t("Rebuilds every index on the table, removing fragmentation. Can lock the table while it runs."),
         sql: (ref) => [`ALTER INDEX ALL ON ${qualify(ref)} REBUILD`],
       },
       {
         id: "reorganize",
-        label: "Reorganize indexes",
-        description: "Defragments the indexes in place, without long locks.",
+        label: t("Reorganize indexes"),
+        description: t("Defragments the indexes in place, without long locks."),
         sql: (ref) => [`ALTER INDEX ALL ON ${qualify(ref)} REORGANIZE`],
       },
       {
         id: "check",
-        label: "Check",
-        description: "Checks the table and its indexes for corruption.",
+        label: t("Check"),
+        description: t("Checks the table and its indexes for corruption."),
         sql: (ref) => [`DBCC CHECKTABLE (${lit(qualify(ref))})`],
       },
     ],
@@ -568,16 +569,16 @@ IF @drop IS NOT NULL EXEC(@drop)`;
 
       if (identityChanged) {
         plan.warnings.push(
-          "SQL Server can't turn IDENTITY on or off for an existing column, so that change is left out. Add a new column, or copy the table, instead.",
+          t("SQL Server can't turn IDENTITY on or off for an existing column, so that change is left out. Add a new column, or copy the table, instead."),
         );
       }
       if (dropped.length) {
         plan.warnings.push(
-          `Deleting ${dropped.length === 1 ? "the column" : "the columns"} ${dropped.map((c) => `“${c.name}”`).join(", ")} also deletes the data in ${dropped.length === 1 ? "it" : "them"}.`,
+          dropped.length === 1 ? t("Deleting the column {0} also deletes the data in it.", dropped.map((c) => `“${c.name}”`).join(", ")) : t("Deleting the columns {0} also deletes the data in them.", dropped.map((c) => `“${c.name}”`).join(", ")),
         );
       }
       if (design.columns.some((c) => c.original && c.type.trim().toLowerCase() !== c.original.type.toLowerCase())) {
-        plan.warnings.push("Changing a column's type converts every value. If one can't be converted, nothing is changed.");
+        plan.warnings.push(t("Changing a column's type converts every value. If one can't be converted, nothing is changed."));
       }
       return plan;
     },
@@ -614,7 +615,7 @@ IF @drop IS NOT NULL EXEC(@drop)`;
         "SELECT name, CAST(value_in_use AS nvarchar(100)) AS value, description FROM sys.configurations ORDER BY name",
       );
       return {
-        columns: ["Setting", "Value", "Description"],
+        columns: [t("Setting"), t("Value"), t("Description")],
         rows: rows.map((row) => [row.name ?? "", row.value, row.description]),
       };
     },

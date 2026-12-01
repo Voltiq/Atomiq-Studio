@@ -18,6 +18,7 @@ import {
 } from "./common";
 import { ROWID_ALIAS } from "./rowid";
 import type { ColumnDesign, DefaultValue, Dialect, IndexDesign, Plan, TableDesign } from "./types";
+import { t } from "../i18n";
 
 const q = (name: string) => quoteIdent(name, "sqlite");
 const lit = (value: string) => quoteString(value, "sqlite");
@@ -209,34 +210,34 @@ export function sqliteDialect(): Dialect {
       users: false,
     },
     typeGroups: [
-      { label: "Storage classes", types: ["INTEGER", "REAL", "TEXT", "BLOB", "NUMERIC"] },
-      { label: "Common names", types: ["VARCHAR(255)", "BOOLEAN", "DATETIME", "DATE", "DECIMAL(10,2)", "JSON"] },
+      { label: t("Storage classes"), types: ["INTEGER", "REAL", "TEXT", "BLOB", "NUMERIC"] },
+      { label: t("Common names"), types: ["VARCHAR(255)", "BOOLEAN", "DATETIME", "DATE", "DECIMAL(10,2)", "JSON"] },
     ],
     indexKinds: ["index", "unique"],
     referentialActions: ["NO ACTION", "RESTRICT", "CASCADE", "SET NULL", "SET DEFAULT"],
     maintenance: [
       {
         id: "analyze",
-        label: "Analyze",
-        description: "Refreshes the statistics the query planner uses.",
+        label: t("Analyze"),
+        description: t("Refreshes the statistics the query planner uses."),
         sql: (ref) => [`ANALYZE ${qualify(ref)}`],
       },
       {
         id: "reindex",
-        label: "Reindex",
-        description: "Rebuilds every index on the table.",
+        label: t("Reindex"),
+        description: t("Rebuilds every index on the table."),
         sql: (ref) => [`REINDEX ${qualify(ref)}`],
       },
       {
         id: "vacuum",
-        label: "Vacuum database",
-        description: "Rebuilds the whole database file to reclaim unused space.",
+        label: t("Vacuum database"),
+        description: t("Rebuilds the whole database file to reclaim unused space."),
         sql: () => ["VACUUM"],
       },
       {
         id: "integrity",
-        label: "Check integrity",
-        description: "Checks the whole database file for damage.",
+        label: t("Check integrity"),
+        description: t("Checks the whole database file for damage."),
         sql: () => ["PRAGMA integrity_check"],
       },
     ],
@@ -533,15 +534,15 @@ export function sqliteDialect(): Dialect {
         const triggers = details.triggers ?? [];
         if (newName === ref.name) s.push(...triggers);
         plan.warnings.push(
-          "SQLite can't make this change in place, so the table is rebuilt: a new table is created, the rows are copied across, and it replaces the old one. It all happens in one transaction.",
+          t("SQLite can't make this change in place, so the table is rebuilt: a new table is created, the rows are copied across, and it replaces the old one. It all happens in one transaction."),
         );
         if (triggers.length && newName !== ref.name) {
-          plan.warnings.push("The table's triggers mention its old name, so they are removed. Recreate them afterwards.");
+          plan.warnings.push(t("The table's triggers mention its old name, so they are removed. Recreate them afterwards."));
         }
       }
       if (dropped.length) {
         plan.warnings.push(
-          `Deleting ${dropped.length === 1 ? "the column" : "the columns"} ${dropped.map((c) => `“${c.name}”`).join(", ")} also deletes the data in ${dropped.length === 1 ? "it" : "them"}.`,
+          dropped.length === 1 ? t("Deleting the column {0} also deletes the data in it.", dropped.map((c) => `“${c.name}”`).join(", ")) : t("Deleting the columns {0} also deletes the data in them.", dropped.map((c) => `“${c.name}”`).join(", ")),
         );
       }
       return plan;
@@ -577,7 +578,7 @@ export function sqliteDialect(): Dialect {
     async variables(r) {
       const pragmas = ["journal_mode", "synchronous", "foreign_keys", "encoding", "page_size", "page_count", "freelist_count", "cache_size", "auto_vacuum", "user_version", "application_id"];
       const rows = await r.rows(pragmas.map((p) => `SELECT '${p}' AS name, * FROM pragma_${p}`).join(" UNION ALL "));
-      return { columns: ["Setting", "Value"], rows: rows.map((row) => [row.name ?? "", Object.values(row)[1] ?? null]) };
+      return { columns: [t("Setting"), t("Value")], rows: rows.map((row) => [row.name ?? "", Object.values(row)[1] ?? null]) };
     },
   };
   return dialect;

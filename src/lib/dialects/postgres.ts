@@ -28,6 +28,7 @@ import {
 } from "./common";
 import { ROWID_ALIAS } from "./rowid";
 import type { ColumnDesign, DefaultValue, Dialect, ForeignKeyDesign, IndexDesign, Plan, TableDesign } from "./types";
+import { t } from "../i18n";
 
 const q = (name: string) => quoteIdent(name, "postgres");
 const lit = (value: string) => quoteString(value, "postgres");
@@ -129,37 +130,37 @@ export function postgresDialect(): Dialect {
       users: true,
     },
     typeGroups: [
-      { label: "Numbers", types: ["integer", "bigint", "smallint", "numeric(10,2)", "real", "double precision"] },
-      { label: "Text", types: ["text", "varchar(255)", "char(10)", "citext"] },
-      { label: "Date and time", types: ["timestamptz", "timestamp", "date", "time", "interval"] },
-      { label: "Structured", types: ["jsonb", "json", "uuid", "text[]", "integer[]", "xml"] },
-      { label: "Other", types: ["boolean", "bytea", "inet", "cidr", "macaddr", "money", "tsvector"] },
+      { label: t("Numbers"), types: ["integer", "bigint", "smallint", "numeric(10,2)", "real", "double precision"] },
+      { label: t("Text"), types: ["text", "varchar(255)", "char(10)", "citext"] },
+      { label: t("Date and time"), types: ["timestamptz", "timestamp", "date", "time", "interval"] },
+      { label: t("Structured"), types: ["jsonb", "json", "uuid", "text[]", "integer[]", "xml"] },
+      { label: t("Other"), types: ["boolean", "bytea", "inet", "cidr", "macaddr", "money", "tsvector"] },
     ],
     indexKinds: ["index", "unique"],
     referentialActions: ["NO ACTION", "RESTRICT", "CASCADE", "SET NULL", "SET DEFAULT"],
     maintenance: [
       {
         id: "vacuum",
-        label: "Vacuum",
-        description: "Reclaims space from deleted rows and updates statistics.",
+        label: t("Vacuum"),
+        description: t("Reclaims space from deleted rows and updates statistics."),
         sql: (ref) => [`VACUUM (ANALYZE) ${qualify(ref)}`],
       },
       {
         id: "vacuum-full",
-        label: "Vacuum full",
-        description: "Rewrites the whole table to return space to the disk. Locks the table while it runs.",
+        label: t("Vacuum full"),
+        description: t("Rewrites the whole table to return space to the disk. Locks the table while it runs."),
         sql: (ref) => [`VACUUM FULL ${qualify(ref)}`],
       },
       {
         id: "analyze",
-        label: "Analyze",
-        description: "Refreshes the statistics the planner uses.",
+        label: t("Analyze"),
+        description: t("Refreshes the statistics the planner uses."),
         sql: (ref) => [`ANALYZE ${qualify(ref)}`],
       },
       {
         id: "reindex",
-        label: "Reindex",
-        description: "Rebuilds every index on the table.",
+        label: t("Reindex"),
+        description: t("Rebuilds every index on the table."),
         sql: (ref) => [`REINDEX TABLE ${qualify(ref)}`],
       },
     ],
@@ -545,11 +546,11 @@ export function postgresDialect(): Dialect {
 
       if (dropped.length) {
         plan.warnings.push(
-          `Deleting ${dropped.length === 1 ? "the column" : "the columns"} ${dropped.map((c) => `“${c.name}”`).join(", ")} also deletes the data in ${dropped.length === 1 ? "it" : "them"}.`,
+          dropped.length === 1 ? t("Deleting the column {0} also deletes the data in it.", dropped.map((c) => `“${c.name}”`).join(", ")) : t("Deleting the columns {0} also deletes the data in them.", dropped.map((c) => `“${c.name}”`).join(", ")),
         );
       }
       if (design.columns.some((c) => c.original && c.type.trim().toLowerCase() !== c.original.type.toLowerCase())) {
-        plan.warnings.push("Changing a column's type converts every value. If one can't be converted, nothing is changed.");
+        plan.warnings.push(t("Changing a column's type converts every value. If one can't be converted, nothing is changed."));
       }
       return plan;
     },
@@ -579,7 +580,7 @@ export function postgresDialect(): Dialect {
     async variables(r) {
       const rows = await r.rows("SELECT name, setting, unit, short_desc FROM pg_settings ORDER BY name");
       return {
-        columns: ["Setting", "Value", "Unit", "Description"],
+        columns: [t("Setting"), t("Value"), t("Unit"), t("Description")],
         rows: rows.map((row) => [row.name ?? "", row.setting, row.unit, row.short_desc]),
       };
     },

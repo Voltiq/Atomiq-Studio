@@ -5,6 +5,7 @@ import { Modal } from "./ui/Modal";
 import { Shortcut } from "./ui/Feedback";
 import { SHORTCUTS } from "../lib/shortcuts";
 import { cx } from "../lib/utils";
+import { language, t, tx } from "../lib/i18n";
 import english from "../../docs/GUIDE.md?raw";
 import german from "../../docs/ANLEITUNG.md?raw";
 import spanish from "../../docs/GUIA.md?raw";
@@ -24,6 +25,7 @@ const MANUALS = {
 };
 type Language = keyof typeof MANUALS;
 
+
 const LANGUAGE_KEY = "atomiq-studio.manual-language";
 
 function startLanguage(): Language {
@@ -31,10 +33,9 @@ function startLanguage(): Language {
     const saved = localStorage.getItem(LANGUAGE_KEY);
     if (saved && saved in MANUALS) return saved as Language;
   } catch {
-    // No storage: go by the system's language.
+    // No storage: go by the interface's language.
   }
-  const system = (navigator.language || "en").slice(0, 2).toLowerCase();
-  return system in MANUALS ? (system as Language) : "en";
+  return language();
 }
 
 export interface Chapter {
@@ -97,8 +98,8 @@ export function ManualDialog({ onClose }: { onClose: () => void }) {
   return (
     <Modal title={manual.title} titleIcon={<BookOpen size={18} aria-hidden="true" />} width="large" className="manual" onClose={onClose}>
       <div className="manual-layout">
-        <nav className="manual-nav" aria-label="Chapters">
-          <div className="manual-languages" role="group" aria-label="Language">
+        <nav className="manual-nav" aria-label={t("Chapters")}>
+          <div className="manual-languages" role="group" aria-label={t("Language")}>
             {(Object.keys(MANUALS) as Language[]).map((l) => (
               <button
                 key={l}
@@ -143,7 +144,7 @@ export function ManualDialog({ onClose }: { onClose: () => void }) {
 export function ShortcutsDialog({ onClose, onManual }: { onClose: () => void; onManual: () => void }) {
   return (
     <Modal
-      title="Keyboard shortcuts"
+      title={t("Keyboard shortcuts")}
       titleIcon={<Keyboard size={18} aria-hidden="true" />}
       width="large"
       className="shortcut-sheet"
@@ -161,7 +162,7 @@ export function ShortcutsDialog({ onClose, onManual }: { onClose: () => void; on
                   <dt className="shortcut-keys">
                     {item.keys.map((k, i) => (
                       <span key={k} className="shortcut-alt">
-                        {i > 0 && <span className="shortcut-or">or</span>}
+                        {i > 0 && <span className="shortcut-or">{t("or")}</span>}
                         <Shortcut keys={k} />
                       </span>
                     ))}
@@ -174,11 +175,12 @@ export function ShortcutsDialog({ onClose, onManual }: { onClose: () => void; on
         ))}
       </div>
       <p className="shortcut-foot">
-        The{" "}
-        <button type="button" className="link-button" onClick={onManual}>
-          manual
-        </button>{" "}
-        (F1) explains what they do.
+        {tx(
+          "The {0} (F1) explains what they do.",
+          <button type="button" className="link-button" onClick={onManual}>
+            {t("manual")}
+          </button>,
+        )}
       </p>
     </Modal>
   );

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Select } from "./ui/Field";
 import { connectionLabel, SQLITE_MAIN, type OpenSession } from "../lib/workspace";
 import type { Connection, Family } from "../lib/types";
+import { t } from "../lib/i18n";
 
 export interface Place {
   connId: string;
@@ -92,14 +93,14 @@ export function PlacePicker({
       <span className="diff-place-label">{label}</span>
       <div className="diff-place-fields">
         <Select
-          label="Connection"
+          label={t("Connection")}
           value={place?.connId ?? ""}
-          options={[...(place ? [] : [{ value: "", label: "Choose…" }]), ...open.map((c) => ({ value: c.id, label: connectionLabel(c) }))]}
+          options={[...(place ? [] : [{ value: "", label: t("Choose…") }]), ...open.map((c) => ({ value: c.id, label: connectionLabel(c) }))]}
           onChange={pickConnection}
         />
         {s?.dialect.hasDatabases && place && (
           <Select
-            label="Database"
+            label={t("Database")}
             value={place.database}
             options={withCurrent(databases, place.database).map((n) => ({ value: n, label: n }))}
             onChange={(database) =>
@@ -114,7 +115,7 @@ export function PlacePicker({
         )}
         {s?.dialect.hasSchemas && place && (
           <Select
-            label="Schema"
+            label={t("Schema")}
             value={place.schema ?? ""}
             options={withCurrent(schemas, place.schema).map((n) => ({ value: n, label: n }))}
             onChange={(schema) => onChange({ ...place, schema, ...(table ? { table: "" } : {}) })}
@@ -122,10 +123,10 @@ export function PlacePicker({
         )}
         {table && place && (
           <Select
-            label="Table"
+            label={t("Table")}
             value={place.table ?? ""}
             options={[
-              ...(place.table ? [] : [{ value: "", label: "Choose…" }]),
+              ...(place.table ? [] : [{ value: "", label: t("Choose…") }]),
               ...withCurrent(tables, place.table).map((n) => ({ value: n, label: n })),
             ]}
             onChange={(name) => onChange({ ...place, table: name })}

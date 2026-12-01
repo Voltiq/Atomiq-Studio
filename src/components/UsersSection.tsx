@@ -47,6 +47,8 @@ import {
 import type { OpenSession } from "../lib/workspace";
 import { plural } from "../lib/format";
 import { cx } from "../lib/utils";
+import { t, tx } from "../lib/i18n";
+import { kindName } from "../lib/kindNames";
 
 type Selection =
   | { kind: "existing"; account: AccountSummary }
@@ -102,17 +104,17 @@ export function UsersSection({ session }: { session: OpenSession }) {
   async function remove(a: AccountSummary) {
     const label = a.host != null && a.host !== "" ? `${a.name}@${a.host}` : a.name;
     const typed = await services.prompt({
-      title: `Delete ${a.kind === "role" ? "the role" : "the account"} ${label}?`,
-      label: `Type ${a.name} to confirm`,
-      helper: "It can no longer sign in, and its privileges are gone. This can't be undone.",
-      confirmLabel: "Delete",
+      title: a.kind === "role" ? t("Delete the role {0}?", label) : t("Delete the account {0}?", label),
+      label: t("Type {0} to confirm", a.name),
+      helper: t("It can no longer sign in, and its privileges are gone. This can't be undone."),
+      confirmLabel: t("Delete"),
       appearance: "danger",
-      validate: (v) => (v === a.name ? null : `Type ${a.name} exactly.`),
+      validate: (v) => (v === a.name ? null : t("Type {0} exactly.", a.name)),
     });
     if (typed !== a.name) return;
     try {
       await client.exec(api.dropStatements(a), db);
-      services.toast({ appearance: "success", title: `Deleted ${label}` });
+      services.toast({ appearance: "success", title: t("Deleted {0}", label) });
       setSelected(null);
       load();
     } catch (e) {
@@ -121,20 +123,20 @@ export function UsersSection({ session }: { session: OpenSession }) {
         d.family === "postgres" && ((e instanceof SqlFailure && e.error.code === "2BP01") || /owned by|depend/i.test(errorText(e)));
       services.toast({
         appearance: "error",
-        title: `Couldn't delete ${label}`,
+        title: t("Couldn't delete {0}", label),
         description: errorText(e),
         actions: owned
           ? [
               {
-                label: "Hand its objects to me and delete",
+                label: t("Hand its objects to me and delete"),
                 onClick: async () => {
                   try {
                     await client.exec([...postgresAccountsFor().cleanupStatements(a.name), ...api.dropStatements(a)], db, { transaction: true });
-                    services.toast({ appearance: "success", title: `Deleted ${label}` });
+                    services.toast({ appearance: "success", title: t("Deleted {0}", label) });
                     setSelected(null);
                     load();
                   } catch (err) {
-                    services.toast({ appearance: "error", title: `Couldn't delete ${label}`, description: errorText(err) });
+                    services.toast({ appearance: "error", title: t("Couldn't delete {0}", label), description: errorText(err) });
                   }
                 },
               },
@@ -148,33 +150,36 @@ export function UsersSection({ session }: { session: OpenSession }) {
     return (
       <div className="users-denied">
         <div className="inline-error dz-warning" role="note">
-          <p className="inline-error-title">This account can't manage users</p>
+          <p className="inline-error-title">{t("This account can't manage users")}</p>
           <p className="inline-error-body">
-            Listing accounts needs read access to the <code>mysql</code> system database (or the CREATE USER privilege). Here is what{" "}
-            {connection.user ? <strong>{connection.user}</strong> : "this account"} itself is allowed to do.
+            {tx(
+              "Listing accounts needs read access to the {0} system database (or the CREATE USER privilege). Here is what {1} itself is allowed to do.",
+              <code>mysql</code>,
+              connection.user ? <strong>{connection.user}</strong> : t("this account"),
+            )}
           </p>
         </div>
-        <p className="users-denied-heading">Your grants</p>
+        <p className="users-denied-heading">{t("Your grants")}</p>
         <pre className="plan-raw users-denied-grants">{ownGrants.map((g) => `${g.replace(/(IDENTIFIED (?:BY PASSWORD|VIA \w+ USING)\s+)'[^']*'/gi, `$1'${MASK}'`)};`).join("\n")}</pre>
         <Button spacing="compact" iconBefore={RefreshCw} onClick={load}>
-          Try again
+          {t("Try again")}
         </Button>
       </div>
     );
   if (error && !list)
     return (
       <div className="inline-error" role="alert">
-        <p className="inline-error-title">The accounts couldn't be read</p>
+        <p className="inline-error-title">{t("The accounts couldn't be read")}</p>
         <p className="inline-error-body">{error}</p>
         <Button spacing="compact" onClick={load}>
-          Try again
+          {t("Try again")}
         </Button>
       </div>
     );
   if (!list)
     return (
       <div className="view-loading">
-        <Spinner size={20} label="Loading accounts" />
+        <Spinner size={20} label={t("Loading accounts")} />
       </div>
     );
 
@@ -188,14 +193,14 @@ export function UsersSection({ session }: { session: OpenSession }) {
         <div className="users-list-head">
           <div className="explorer-filter users-filter">
             <Search size={14} aria-hidden="true" />
-            <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter accounts" aria-label="Filter accounts" spellCheck={false} />
+            <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("Filter accounts")} aria-label={t("Filter accounts")} spellCheck={false} />
           </div>
-          <IconButton icon={RefreshCw} label="Reload" spacing="compact" onClick={load} />
+          <IconButton icon={RefreshCw} label={t("Reload")} spacing="compact" onClick={load} />
         </div>
         {editable && d.family === "mssql" && (
           <div className="users-new">
             <Button spacing="compact" iconBefore={Plus} onClick={() => setSelected({ kind: "new", role: false, login: "sql" })}>
-              Login
+              {t("Login")}
             </Button>
             <Button
               spacing="compact"
@@ -206,21 +211,21 @@ export function UsersSection({ session }: { session: OpenSession }) {
               Windows
             </Button>
             <Button spacing="compact" appearance="subtle" iconBefore={Users} onClick={() => setSelected({ kind: "new", role: true, login: "role" })}>
-              Role
+              {t("Role")}
             </Button>
           </div>
         )}
         {editable && d.family !== "mssql" && (
           <div className="users-new">
             <Button spacing="compact" iconBefore={Plus} onClick={() => setSelected({ kind: "new", role: false })}>
-              {d.family === "postgres" ? "Login role" : "User"}
+              {d.family === "postgres" ? t("Login role") : t("User")}
             </Button>
             <Button spacing="compact" appearance="subtle" iconBefore={Users} onClick={() => setSelected({ kind: "new", role: true })}>
-              {d.family === "postgres" ? "Group role" : "Role"}
+              {d.family === "postgres" ? t("Group role") : t("Role")}
             </Button>
           </div>
         )}
-        <ul className="users-items" role="listbox" aria-label="Accounts">
+        <ul className="users-items" role="listbox" aria-label={t("Accounts")}>
           {shown.map((a) => (
             <li
               key={a.id}
@@ -235,21 +240,21 @@ export function UsersSection({ session }: { session: OpenSession }) {
                   {a.name}
                   {a.host != null && a.host !== "" && <span className="users-host">@{a.host}</span>}
                 </span>
-                <span className="users-summary">{a.summary || "No privileges"}</span>
+                <span className="users-summary">{a.summary || t("No privileges")}</span>
               </span>
               <span className="users-badges">
-                {a.you && <Lozenge appearance="information">you</Lozenge>}
-                {a.superuser && <Lozenge appearance="danger" icon={ShieldCheck}>all</Lozenge>}
-                {a.locked && <Lozenge appearance="warning" icon={Lock}>locked</Lozenge>}
-                {a.passwordExpired && <Lozenge appearance="warning">expired</Lozenge>}
-                {a.hasPassword === false && a.canLogin && <Lozenge appearance="warning">no password</Lozenge>}
+                {a.you && <Lozenge appearance="information">{t("you")}</Lozenge>}
+                {a.superuser && <Lozenge appearance="danger" icon={ShieldCheck}>{t("all")}</Lozenge>}
+                {a.locked && <Lozenge appearance="warning" icon={Lock}>{t("locked")}</Lozenge>}
+                {a.passwordExpired && <Lozenge appearance="warning">{t("expired")}</Lozenge>}
+                {a.hasPassword === false && a.canLogin && <Lozenge appearance="warning">{t("no password")}</Lozenge>}
               </span>
             </li>
           ))}
         </ul>
         <label className="users-system">
           <input type="checkbox" checked={showSystem} onChange={(e) => setShowSystem(e.target.checked)} />
-          Show built-in accounts
+          {t("Show built-in accounts")}
         </label>
       </aside>
 
@@ -257,8 +262,8 @@ export function UsersSection({ session }: { session: OpenSession }) {
         {!current ? (
           <div className="users-empty">
             <UserRound size={20} aria-hidden="true" />
-            <p>Choose an account to see and change what it can do.</p>
-            <p className="is-muted">{plural(list.filter((a) => !a.system).length, "account")} on this server.</p>
+            <p>{t("Choose an account to see and change what it can do.")}</p>
+            <p className="is-muted">{t("{0} on this server.", plural(list.filter((a) => !a.system).length, "account"))}</p>
           </div>
         ) : d.family === "mssql" ? (
           <MsEditor
@@ -271,7 +276,7 @@ export function UsersSection({ session }: { session: OpenSession }) {
             onSaved={(name) => {
               load();
               setSelected(null);
-              services.toast({ appearance: "success", title: `Saved ${name}` });
+              services.toast({ appearance: "success", title: t("Saved {0}", name) });
             }}
           />
         ) : d.family === "postgres" ? (
@@ -285,7 +290,7 @@ export function UsersSection({ session }: { session: OpenSession }) {
             onSaved={(name) => {
               load();
               setSelected(null);
-              services.toast({ appearance: "success", title: `Saved ${name}` });
+              services.toast({ appearance: "success", title: t("Saved {0}", name) });
             }}
           />
         ) : (
@@ -301,7 +306,7 @@ export function UsersSection({ session }: { session: OpenSession }) {
             onSaved={(name) => {
               load();
               setSelected(null);
-              services.toast({ appearance: "success", title: `Saved ${name}` });
+              services.toast({ appearance: "success", title: t("Saved {0}", name) });
             }}
           />
         )}
@@ -356,12 +361,12 @@ function PasswordField({
         autoComplete="new-password"
         value={value ?? ""}
         disabled={disabled}
-        placeholder={existing ? "Leave empty to keep the current one" : ""}
+        placeholder={existing ? t("Leave empty to keep the current one") : ""}
         onChange={(e) => onChange(existing && e.target.value === "" ? null : e.target.value)}
       />
       <IconButton
         icon={Wand2}
-        label="Generate a strong password"
+        label={t("Generate a strong password")}
         spacing="compact"
         disabled={disabled}
         onClick={() => {
@@ -370,7 +375,7 @@ function PasswordField({
         }}
       />
       <Button spacing="compact" appearance="subtle" disabled={disabled || !value} onClick={() => setShown(!shown)}>
-        {shown ? "Hide" : "Show"}
+        {shown ? t("Hide") : t("Show")}
       </Button>
     </div>
   );
@@ -402,20 +407,20 @@ function useApply(session: OpenSession, onSaved: (name: string) => void) {
 
   const dialog = review && (
     <Modal
-      title={`Review changes to ${review.name}`}
+      title={t("Review changes to {0}", review.name)}
       width="large"
       closeOnBlanket={false}
       onClose={() => !applying && setReview(null)}
       footer={
         <>
           <div className="modal-footer-start">
-            <span className="dz-tx">{review.plan.transactional ? "Runs in one transaction." : "Runs statement by statement."} Passwords are shown as {MASK}.</span>
+            <span className="dz-tx">{review.plan.transactional ? t("Runs in one transaction.") : t("Runs statement by statement.")}{" "}{t("Passwords are shown as {0}.", MASK)}</span>
           </div>
           <Button appearance="subtle" disabled={applying} onClick={() => setReview(null)}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button appearance="primary" loading={applying} onClick={() => void apply()}>
-            Apply
+            {t("Apply")}
           </Button>
         </>
       }
@@ -429,7 +434,7 @@ function useApply(session: OpenSession, onSaved: (name: string) => void) {
         <pre className="confirm-sql dz-sql">{(review.plan.display ?? review.plan.statements).map((s) => `${s};`).join("\n\n")}</pre>
         {failure && (
           <div className="inline-error conn-error" role="alert">
-            <p className="inline-error-title">Nothing was changed</p>
+            <p className="inline-error-title">{t("Nothing was changed")}</p>
             <p className="inline-error-body">{failure}</p>
           </div>
         )}
@@ -455,8 +460,8 @@ function EditorBar({
     <div className={cx("commit-bar", "dz-bar", showProblems && problems.length > 0 && "has-problems")}>
       <span className="commit-dot" aria-hidden="true" />
       <span className="commit-summary">
-        <b>{pending ? plural(pending, "change") : "No changes"}</b>
-        <span className="commit-detail">{showProblems && problems.length ? problems[0] : problems.length ? plural(problems.length, "thing") + " to fix" : ""}</span>
+        <b>{pending ? plural(pending, "change") : t("No changes")}</b>
+        <span className="commit-detail">{showProblems && problems.length ? problems[0] : problems.length ? t("{0} to fix", plural(problems.length, "thing")) : ""}</span>
       </span>
       <div className="commit-actions">
         {extra}
@@ -466,7 +471,7 @@ function EditorBar({
           disabled={!pending && !problems.length}
           onClick={() => (problems.length ? setShowProblems(true) : onReview())}
         >
-          Review and apply
+          {t("Review and apply")}
         </Button>
       </div>
     </div>
@@ -481,7 +486,7 @@ function SqlButton({ load }: { load: () => Promise<string> }) {
         SQL
       </Button>
       {sql !== null && (
-        <Modal title="The account as SQL" width="large" onClose={() => setSql(null)}>
+        <Modal title={t("The account as SQL")} width="large" onClose={() => setSql(null)}>
           <pre className="confirm-sql dz-sql">{sql}</pre>
         </Modal>
       )}
@@ -562,7 +567,7 @@ function MyEditor({
   const all = cat.privileges.map((p) => p.name);
   const groups = [
     ...PRIVILEGE_GROUPS.map((g) => ({ ...g, privileges: g.privileges.filter((p) => all.includes(p)) })),
-    { id: "admin", label: "Administration", privileges: all.filter((p) => !grouped.has(p)) },
+    { id: "admin", label: t("Administration"), privileges: all.filter((p) => !grouped.has(p)) },
   ].filter((g) => g.privileges.length);
   const describe = (p: string) => cat.privileges.find((x) => x.name === p)?.description || undefined;
   const everything = all.every((p) => dz.global.privileges.includes(p));
@@ -574,56 +579,56 @@ function MyEditor({
         <section className="struct-card dz-card">
           <h2 className="struct-title">
             {isRole ? <Users size={14} aria-hidden="true" /> : <UserRound size={14} aria-hidden="true" />}
-            {dz.original ? `${dz.original.name}${dz.original.host ? `@${dz.original.host}` : ""}` : isRole ? "New role" : "New user"}
+            {dz.original ? `${dz.original.name}${dz.original.host ? `@${dz.original.host}` : ""}` : isRole ? t("New role") : t("New user")}
             <span className="toolbar-spacer" />
             {dz.original && <SqlButton load={async () => dz.original!.sql} />}
             {onCopy && !readOnly && (
               <Button spacing="compact" appearance="subtle" iconBefore={CopyPlus} onClick={onCopy}>
-                Copy
+                {t("Copy")}
               </Button>
             )}
             {onDelete && !readOnly && (
               <Button spacing="compact" appearance="subtle" iconBefore={Trash2} onClick={onDelete}>
-                Delete
+                {t("Delete")}
               </Button>
             )}
           </h2>
           <div className="dz-table-props">
-            <Field label="Name" grow>
+            <Field label={t("Name")} grow>
               <input className="dz-input dz-mono" value={dz.name} disabled={readOnly} spellCheck={false} onChange={(e) => set({ name: e.target.value })} />
             </Field>
             {!(isRole && cat.maria) && (
-              <Field label="Signs in from (host)">
+              <Field label={t("Signs in from (host)")}>
                 <input
                   className="dz-input dz-mono"
                   value={dz.host}
                   disabled={readOnly}
                   spellCheck={false}
-                  placeholder="% for anywhere"
+                  placeholder={t("% for anywhere")}
                   onChange={(e) => set({ host: e.target.value })}
                 />
               </Field>
             )}
             {!isRole && (
-              <Field label={dz.original ? "New password" : "Password"} grow>
+              <Field label={dz.original ? t("New password") : t("Password")} grow>
                 <PasswordField value={dz.password} existing={!!dz.original} disabled={readOnly} onChange={(password) => set({ password })} />
               </Field>
             )}
           </div>
           {!isRole && (
             <div className="users-flags">
-              <Check label="Locked (can't sign in)" checked={dz.locked} disabled={readOnly} onChange={(locked) => set({ locked })} />
-              <Check label="Must change password at next sign-in" checked={dz.expirePassword} disabled={readOnly} onChange={(expirePassword) => set({ expirePassword })} />
+              <Check label={t("Locked (can't sign in)")} checked={dz.locked} disabled={readOnly} onChange={(locked) => set({ locked })} />
+              <Check label={t("Must change password at next sign-in")} checked={dz.expirePassword} disabled={readOnly} onChange={(expirePassword) => set({ expirePassword })} />
               <label className="users-inline">
-                Encryption
+                {t("Encryption")}
                 <select className="dz-input" value={dz.ssl} disabled={readOnly || dz.ssl === "SPECIFIED"} onChange={(e) => set({ ssl: e.target.value })}>
-                  <option value="NONE">Not required</option>
-                  <option value="SSL">Required</option>
-                  <option value="X509">Client certificate</option>
-                  {dz.ssl === "SPECIFIED" && <option value="SPECIFIED">Specific certificate rules</option>}
+                  <option value="NONE">{t("Not required")}</option>
+                  <option value="SSL">{t("Required")}</option>
+                  <option value="X509">{t("Client certificate")}</option>
+                  {dz.ssl === "SPECIFIED" && <option value="SPECIFIED">{t("Specific certificate rules")}</option>}
                 </select>
               </label>
-              {dz.original?.plugin && <span className="users-plugin">signs in with {dz.original.plugin}{dz.original.multiAuth ? " (and other ways)" : ""}</span>}
+              {dz.original?.plugin && <span className="users-plugin">{dz.original.multiAuth ? t("signs in with {0} (and other ways)", dz.original.plugin) : t("signs in with {0}", dz.original.plugin)}</span>}
             </div>
           )}
         </section>
@@ -631,7 +636,7 @@ function MyEditor({
         <section className="struct-card dz-card">
           <h2 className="struct-title">
             <KeyRound size={14} aria-hidden="true" />
-            Server-wide privileges
+            {t("Server-wide privileges")}
             <span className="toolbar-spacer" />
             {!readOnly && (
               <Button
@@ -639,7 +644,7 @@ function MyEditor({
                 appearance="subtle"
                 onClick={() => set({ global: { ...dz.global, privileges: everything ? [] : [...all] } })}
               >
-                {everything ? "Clear all" : "Grant all"}
+                {everything ? t("Clear all") : t("Grant all")}
               </Button>
             )}
           </h2>
@@ -662,7 +667,7 @@ function MyEditor({
               </div>
             ))}
             <Check
-              label="Can grant its privileges to others (GRANT OPTION)"
+              label={t("Can grant its privileges to others (GRANT OPTION)")}
               checked={dz.global.grantOption}
               disabled={readOnly}
               onChange={(grantOption) => set({ global: { ...dz.global, grantOption } })}
@@ -672,7 +677,7 @@ function MyEditor({
 
         <section className="struct-card dz-card">
           <h2 className="struct-title">
-            Databases <span className="struct-count">{dz.databases.length}</span>
+            {t("Databases")}{" "}<span className="struct-count">{dz.databases.length}</span>
             <span className="toolbar-spacer" />
             {!readOnly && (
               <span className="users-add">
@@ -680,7 +685,7 @@ function MyEditor({
                   className="dz-input dz-mono"
                   list="atomiq-db-names"
                   value={newDb}
-                  placeholder="database or pattern%"
+                  placeholder={t("database or pattern%")}
                   onChange={(e) => setNewDb(e.target.value)}
                 />
                 <datalist id="atomiq-db-names">
@@ -701,13 +706,13 @@ function MyEditor({
                     setNewDb("");
                   }}
                 >
-                  Add
+                  {t("Add")}
                 </Button>
               </span>
             )}
           </h2>
           {dz.databases.length === 0 ? (
-            <p className="struct-empty">No privileges on single databases.</p>
+            <p className="struct-empty">{t("No privileges on single databases.")}</p>
           ) : (
             dz.databases.map((g) => {
               const { name, wildcard } = readPattern(g.pattern);
@@ -716,7 +721,7 @@ function MyEditor({
                 <div key={g.key} className={cx("db-grant", !g.original && "is-new")}>
                   <div className="db-grant-head">
                     <b className="dz-mono">{name}</b>
-                    {wildcard && <Lozenge appearance="information" title="Matches every database whose name fits the pattern">pattern {g.pattern}</Lozenge>}
+                    {wildcard && <Lozenge appearance="information" title={t("Matches every database whose name fits the pattern")}>{t("pattern")}{" "}{g.pattern}</Lozenge>}
                     <span className="toolbar-spacer" />
                     {!readOnly &&
                       DATABASE_PRESETS.map((p) => (
@@ -725,7 +730,7 @@ function MyEditor({
                         </Button>
                       ))}
                     {!readOnly && (
-                      <IconButton icon={Trash2} label={`Remove privileges on ${name}`} spacing="compact" onClick={() => set({ databases: dz.databases.filter((x) => x.key !== g.key) })} />
+                      <IconButton icon={Trash2} label={t("Remove privileges on {0}", name)} spacing="compact" onClick={() => set({ databases: dz.databases.filter((x) => x.key !== g.key) })} />
                     )}
                   </div>
                   <div className="priv-grid">
@@ -743,7 +748,7 @@ function MyEditor({
         {dz.objects.length > 0 && (
           <section className="struct-card dz-card">
             <h2 className="struct-title">
-              Tables, columns and routines <span className="struct-count">{dz.objects.length}</span>
+              {t("Tables, columns and routines")}{" "}<span className="struct-count">{dz.objects.length}</span>
             </h2>
             <table className="struct-table">
               <tbody>
@@ -763,7 +768,7 @@ function MyEditor({
                           appearance="subtle"
                           onClick={() => set({ objects: dz.objects.map((x) => (x.key === o.key ? { ...x, removed: !x.removed } : x)) })}
                         >
-                          {o.removed ? "Keep" : "Revoke"}
+                          {o.removed ? t("Keep") : t("Revoke")}
                         </Button>
                       )}
                     </td>
@@ -778,7 +783,7 @@ function MyEditor({
           <section className="struct-card dz-card">
             <h2 className="struct-title">
               <Users size={14} aria-hidden="true" />
-              Roles
+              {t("Roles")}
             </h2>
             <div className="priv-grid users-pad">
               {cat.roles
@@ -803,14 +808,14 @@ function MyEditor({
             </div>
             {!isRole && dz.roles.length > 0 && (
               <label className="users-inline users-pad">
-                Active at sign-in
+                {t("Active at sign-in")}
                 <select
                   className="dz-input"
                   disabled={readOnly}
                   value={dz.defaultRole ? `${dz.defaultRole.name}@${dz.defaultRole.host ?? ""}` : ""}
                   onChange={(e) => set({ defaultRole: dz.roles.find((r) => `${r.name}@${r.host ?? ""}` === e.target.value) ?? null })}
                 >
-                  <option value="">None</option>
+                  <option value="">{t("None")}</option>
                   {dz.roles.map((r) => (
                     <option key={`${r.name}@${r.host ?? ""}`} value={`${r.name}@${r.host ?? ""}`}>
                       {r.host ? `${r.name}@${r.host}` : r.name}
@@ -824,14 +829,14 @@ function MyEditor({
 
         {!isRole && (
           <section className="struct-card dz-card">
-            <h2 className="struct-title">Limits per hour</h2>
+            <h2 className="struct-title">{t("Limits per hour")}</h2>
             <div className="dz-table-props">
               {(
                 [
-                  ["queries", "Queries"],
-                  ["updates", "Updates"],
-                  ["connections", "Connections"],
-                  ["userConnections", "Open at once"],
+                  ["queries", t("Queries")],
+                  ["updates", t("Updates")],
+                  ["connections", t("Connections")],
+                  ["userConnections", t("Open at once")],
                 ] as const
               ).map(([k, label]) => (
                 <Field key={k} label={label}>
@@ -839,7 +844,7 @@ function MyEditor({
                     className="dz-input dz-mono"
                     inputMode="numeric"
                     value={dz.limits[k] || ""}
-                    placeholder="No limit"
+                    placeholder={t("No limit")}
                     disabled={readOnly}
                     onChange={(e) => set({ limits: { ...dz.limits, [k]: Number(e.target.value.replace(/\D/g, "")) || 0 } })}
                   />
@@ -929,20 +934,20 @@ function PgEditor({
         <section className="struct-card dz-card">
           <h2 className="struct-title">
             {dz.canLogin ? <UserRound size={14} aria-hidden="true" /> : <Users size={14} aria-hidden="true" />}
-            {dz.original ? dz.original.name : dz.canLogin ? "New login role" : "New group role"}
+            {dz.original ? dz.original.name : dz.canLogin ? t("New login role") : t("New group role")}
             <span className="toolbar-spacer" />
             {dz.original && <SqlButton load={async () => api.script(dz.original!)} />}
             {onDelete && !readOnly && (
               <Button spacing="compact" appearance="subtle" iconBefore={Trash2} onClick={onDelete}>
-                Delete
+                {t("Delete")}
               </Button>
             )}
           </h2>
           <div className="dz-table-props">
-            <Field label="Name" grow>
+            <Field label={t("Name")} grow>
               <input className="dz-input dz-mono" value={dz.name} disabled={readOnly} spellCheck={false} onChange={(e) => set({ name: e.target.value })} />
             </Field>
-            <Field label={dz.original ? "New password" : "Password"} grow>
+            <Field label={dz.original ? t("New password") : t("Password")} grow>
               <PasswordField
                 value={dz.password}
                 existing={!!dz.original}
@@ -952,23 +957,23 @@ function PgEditor({
             </Field>
           </div>
           <div className="users-flags">
-            <Check label="Can sign in" checked={dz.canLogin} disabled={readOnly} onChange={(canLogin) => set({ canLogin })} />
+            <Check label={t("Can sign in")} checked={dz.canLogin} disabled={readOnly} onChange={(canLogin) => set({ canLogin })} />
             {dz.original?.hasPassword && (
-              <Check label="Remove the password" checked={dz.removePassword} disabled={readOnly} onChange={(removePassword) => set({ removePassword, password: null })} />
+              <Check label={t("Remove the password")} checked={dz.removePassword} disabled={readOnly} onChange={(removePassword) => set({ removePassword, password: null })} />
             )}
             <label className="users-inline">
-              Connection limit
+              {t("Connection limit")}
               <input
                 className="dz-input dz-mono users-narrow"
                 inputMode="numeric"
                 value={dz.connectionLimit < 0 ? "" : String(dz.connectionLimit)}
-                placeholder="None"
+                placeholder={t("None")}
                 disabled={readOnly}
                 onChange={(e) => set({ connectionLimit: e.target.value.trim() === "" ? -1 : Number(e.target.value.replace(/\D/g, "")) })}
               />
             </label>
             <label className="users-inline">
-              Password expires
+              {t("Password expires")}
               <input
                 className="dz-input dz-mono"
                 type="date"
@@ -979,7 +984,7 @@ function PgEditor({
             </label>
           </div>
           <div className="dz-table-props">
-            <Field label="Comment" grow>
+            <Field label={t("Comment")} grow>
               <input className="dz-input" value={dz.comment} disabled={readOnly} onChange={(e) => set({ comment: e.target.value })} />
             </Field>
           </div>
@@ -988,7 +993,7 @@ function PgEditor({
         <section className="struct-card dz-card">
           <h2 className="struct-title">
             <ShieldCheck size={14} aria-hidden="true" />
-            Attributes
+            {t("Attributes")}
           </h2>
           <div className="priv-grid users-pad">
             {ROLE_ATTRIBUTES.map((a) => (
@@ -999,19 +1004,19 @@ function PgEditor({
 
         <section className="struct-card dz-card">
           <h2 className="struct-title">
-            Databases <span className="struct-count">{dz.databases.length}</span>
+            {t("Databases")}{" "}<span className="struct-count">{dz.databases.length}</span>
           </h2>
           <table className="struct-table">
             <thead>
               <tr>
-                <th>Database</th>
+                <th>{t("Database")}</th>
                 {DATABASE_PRIVILEGES.map((p) => (
                   <th key={p} className="dz-check">
                     {p}
                   </th>
                 ))}
-                <th className="dz-check">Grant</th>
-                <th>Also for everyone</th>
+                <th className="dz-check">{t("Grant")}</th>
+                <th>{t("Also for everyone")}</th>
               </tr>
             </thead>
             <tbody>
@@ -1023,7 +1028,7 @@ function PgEditor({
                   <tr key={row.name}>
                     <td className="is-name">
                       {row.name}
-                      {owner && <Lozenge appearance="information">owner</Lozenge>}
+                      {owner && <Lozenge appearance="information">{t("owner")}</Lozenge>}
                     </td>
                     {DATABASE_PRIVILEGES.map((p) => (
                       <td key={p} className="dz-check">
@@ -1031,7 +1036,7 @@ function PgEditor({
                           type="checkbox"
                           checked={owner || row.privileges.includes(p)}
                           disabled={readOnly || owner}
-                          aria-label={`${p} on ${row.name}`}
+                          aria-label={t("{0} on {1}", p, row.name)}
                           onChange={(e) => setRow({ privileges: toggle(row.privileges, p, e.target.checked) })}
                         />
                       </td>
@@ -1041,7 +1046,7 @@ function PgEditor({
                         type="checkbox"
                         checked={row.grantOption}
                         disabled={readOnly || owner}
-                        aria-label={`Grant option on ${row.name}`}
+                        aria-label={t("Grant option on {0}", row.name)}
                         onChange={(e) => setRow({ grantOption: e.target.checked })}
                       />
                     </td>
@@ -1065,7 +1070,7 @@ function PgEditor({
           <section className="struct-card dz-card">
             <h2 className="struct-title">
               <Users size={14} aria-hidden="true" />
-              Member of
+              {t("Member of")}
             </h2>
             {regular.length > 0 && (
               <div className="priv-grid users-pad">
@@ -1083,7 +1088,7 @@ function PgEditor({
             )}
             {predefined.length > 0 && (
               <>
-                <p className="settings-title users-pad">Built-in roles</p>
+                <p className="settings-title users-pad">{t("Built-in roles")}</p>
                 <div className="priv-grid users-pad">
                   {predefined.map((r) => (
                     <Check
@@ -1112,12 +1117,12 @@ function PgEditor({
 // ---------------------------------------------------------------------------
 
 const KIND_TITLE: Record<LoginKind, string> = {
-  sql: "New SQL login",
-  windows: "New Windows login",
-  group: "New Windows group",
-  role: "New server role",
+  sql: t("New SQL login"),
+  windows: t("New Windows login"),
+  group: t("New Windows group"),
+  role: t("New server role"),
 };
-const KIND_BADGE: Record<LoginKind, string> = { sql: "SQL login", windows: "Windows login", group: "Windows group", role: "server role" };
+const KIND_BADGE: Record<LoginKind, string> = { sql: t("SQL login"), windows: t("Windows login"), group: t("Windows group"), role: t("server role") };
 
 function MsEditor({
   session,
@@ -1211,20 +1216,19 @@ function MsEditor({
             )}
             {onDelete && !readOnly && (
               <Button spacing="compact" appearance="subtle" iconBefore={Trash2} onClick={onDelete}>
-                Delete
+                {t("Delete")}
               </Button>
             )}
           </h2>
           {isSql && cat.windowsOnly && (
             <div className="inline-error dz-warning users-pad" role="note">
               <p className="inline-error-body">
-                This server only accepts Windows sign-in, so SQL logins can't connect until it's switched to “SQL Server and Windows
-                Authentication mode”.
+                {t("This server only accepts Windows sign-in, so SQL logins can't connect until it's switched to “SQL Server and Windows Authentication mode”.")}
               </p>
             </div>
           )}
           <div className="dz-table-props">
-            <Field label={windows ? "Windows account (DOMAIN\\name)" : "Name"} grow>
+            <Field label={windows ? t("Windows account (DOMAIN\\name)") : t("Name")} grow>
               <input
                 className="dz-input dz-mono"
                 value={dz.name}
@@ -1235,12 +1239,12 @@ function MsEditor({
               />
             </Field>
             {isSql && (
-              <Field label={o ? "New password" : "Password"} grow>
+              <Field label={o ? t("New password") : t("Password")} grow>
                 <PasswordField value={dz.password} existing={!!o} disabled={readOnly} onChange={(password) => set({ password })} />
               </Field>
             )}
             {!isRole && (
-              <Field label="Default database">
+              <Field label={t("Default database")}>
                 <select className="dz-input" value={dz.defaultDatabase} disabled={readOnly} onChange={(e) => set({ defaultDatabase: e.target.value })}>
                   {[...new Set(["master", dz.defaultDatabase, ...cat.databases.map((x) => x.name)])].map((n) => (
                     <option key={n} value={n}>
@@ -1253,12 +1257,12 @@ function MsEditor({
           </div>
           {!isRole && (
             <div className="users-flags">
-              <Check label="Disabled (can't sign in)" checked={dz.disabled} disabled={readOnly} onChange={(disabled) => set({ disabled })} />
+              <Check label={t("Disabled (can't sign in)")} checked={dz.disabled} disabled={readOnly} onChange={(disabled) => set({ disabled })} />
               {isSql && (
                 <>
                   <Check
-                    label="Windows password policy"
-                    hint="Passwords must meet the Windows rules for length and complexity, and repeated wrong passwords lock the login."
+                    label={t("Windows password policy")}
+                    hint={t("Passwords must meet the Windows rules for length and complexity, and repeated wrong passwords lock the login.")}
                     checked={dz.checkPolicy}
                     disabled={readOnly}
                     onChange={(checkPolicy) =>
@@ -1266,26 +1270,26 @@ function MsEditor({
                     }
                   />
                   <Check
-                    label="Password expires"
+                    label={t("Password expires")}
                     checked={dz.checkExpiration}
                     disabled={readOnly || !dz.checkPolicy}
                     onChange={(checkExpiration) => set({ checkExpiration, mustChange: checkExpiration && dz.mustChange })}
                   />
                   <Check
-                    label="Must change password at next sign-in"
+                    label={t("Must change password at next sign-in")}
                     checked={dz.mustChange}
                     disabled={readOnly || !dz.checkExpiration}
                     onChange={(mustChange) => set({ mustChange })}
                   />
-                  {o?.locked && <Check label="Unlock" checked={dz.unlock} disabled={readOnly} onChange={(unlock) => set({ unlock })} />}
+                  {o?.locked && <Check label={t("Unlock")} checked={dz.unlock} disabled={readOnly} onChange={(unlock) => set({ unlock })} />}
                 </>
               )}
               {o?.locked && (
                 <Lozenge appearance="warning" icon={Lock}>
-                  locked after wrong passwords
+                  {t("locked after wrong passwords")}
                 </Lozenge>
               )}
-              {o?.expired && <Lozenge appearance="warning">password expired</Lozenge>}
+              {o?.expired && <Lozenge appearance="warning">{t("password expired")}</Lozenge>}
             </div>
           )}
         </section>
@@ -1293,7 +1297,7 @@ function MsEditor({
         <section className="struct-card dz-card">
           <h2 className="struct-title">
             <ShieldCheck size={14} aria-hidden="true" />
-            Server roles
+            {t("Server roles")}
           </h2>
           <div className="priv-grid users-pad">
             {fixed.map((r) => (
@@ -1309,7 +1313,7 @@ function MsEditor({
           </div>
           {granular.length > 0 && (
             <>
-              <p className="settings-title users-pad">Granular roles</p>
+              <p className="settings-title users-pad">{t("Granular roles")}</p>
               <div className="priv-grid users-pad">
                 {granular.map((r) => (
                   <Check
@@ -1326,7 +1330,7 @@ function MsEditor({
           )}
           {custom.length > 0 && (
             <>
-              <p className="settings-title users-pad">Your server roles</p>
+              <p className="settings-title users-pad">{t("Your server roles")}</p>
               <div className="priv-grid users-pad">
                 {custom.map((r) => (
                   <Check
@@ -1345,7 +1349,7 @@ function MsEditor({
         <section className="struct-card dz-card">
           <h2 className="struct-title">
             <KeyRound size={14} aria-hidden="true" />
-            Server permissions
+            {t("Server permissions")}
           </h2>
           <div className="priv-grid users-pad">
             {SERVER_PERMISSIONS.filter((x) => !(isRole && x.name === "CONNECT SQL")).map((x) => (
@@ -1359,19 +1363,19 @@ function MsEditor({
               />
             ))}
           </div>
-          {o && o.denied.length > 0 && <p className="dz-hint users-hint">Denied, and left as it is: {o.denied.join(", ")}.</p>}
+          {o && o.denied.length > 0 && <p className="dz-hint users-hint">{t("Denied, and left as it is: {0}.", o.denied.join(", "))}</p>}
         </section>
 
         {!isRole && (
           <section className="struct-card dz-card">
             <h2 className="struct-title">
               <Database size={14} aria-hidden="true" />
-              Databases <span className="struct-count">{dz.databases.filter((r) => !r.removed).length}</span>
+              {t("Databases")}{" "}<span className="struct-count">{dz.databases.filter((r) => !r.removed).length}</span>
               <span className="toolbar-spacer" />
               {!readOnly && freeDbs.length > 0 && (
                 <span className="users-add">
-                  <select className="dz-input" value={newDb} aria-label="Database to add" onChange={(e) => setNewDb(e.target.value)}>
-                    <option value="">Choose a database</option>
+                  <select className="dz-input" value={newDb} aria-label={t("Database to add")} onChange={(e) => setNewDb(e.target.value)}>
+                    <option value="">{t("Choose a database")}</option>
                     {freeDbs.map((x) => (
                       <option key={x.name} value={x.name}>
                         {x.name}
@@ -1388,13 +1392,13 @@ function MsEditor({
                       setNewDb("");
                     }}
                   >
-                    Add
+                    {t("Add")}
                   </Button>
                 </span>
               )}
             </h2>
             {dz.databases.length === 0 ? (
-              <p className="struct-empty">No user in any database yet. Without one, the login can sign in but only reaches master and tempdb.</p>
+              <p className="struct-empty">{t("No user in any database yet. Without one, the login can sign in but only reaches master and tempdb.")}</p>
             ) : (
               dz.databases.map((row) => {
                 const owner = row.original?.user === "dbo";
@@ -1406,12 +1410,12 @@ function MsEditor({
                     <div className="db-grant-head">
                       <b className="dz-mono">{row.database}</b>
                       {owner ? (
-                        <Lozenge appearance="information" title="The login owns this database and is its dbo user">
-                          owner
+                        <Lozenge appearance="information" title={t("The login owns this database and is its dbo user")}>
+                          {t("owner")}
                         </Lozenge>
                       ) : (
                         <label className="users-inline">
-                          as user
+                          {t("as user")}
                           <input
                             className="dz-input dz-mono"
                             value={row.user}
@@ -1430,7 +1434,7 @@ function MsEditor({
                             row.original ? setRow({ removed: !row.removed }) : set({ databases: dz.databases.filter((x) => x.key !== row.key) })
                           }
                         >
-                          {row.removed ? "Keep" : "Remove"}
+                          {row.removed ? t("Keep") : t("Remove")}
                         </Button>
                       )}
                     </div>
@@ -1476,7 +1480,7 @@ function MsEditor({
 /** Most rows drawn at once; the filter narrows the rest down. */
 const OBJECT_ROWS = 300;
 
-const GRANT_LABEL: Record<GrantState, string> = { G: "granted", W: "granted, and can grant it on", D: "denied" };
+const GRANT_LABEL: Record<GrantState, string> = { G: t("granted"), W: t("granted, and can grant it on"), D: t("denied") };
 
 /**
  * Permissions on schemas, tables, views, procedures and functions for one
@@ -1542,10 +1546,10 @@ function MsObjectGrants({
     <div className="obj-grants">
       <div className="obj-grants-bar">
         <Button spacing="compact" appearance="subtle" onClick={() => void toggleOpen()}>
-          {open ? "Hide tables and schemas" : "Tables and schemas"}
+          {open ? t("Hide tables and schemas") : t("Tables and schemas")}
         </Button>
-        {items && granted > 0 && <span className="dz-hint">{plural(granted, "object")} with permissions</span>}
-        {loading && <Spinner size={14} label="Loading objects" />}
+        {items && granted > 0 && <span className="dz-hint">{t("{0} with permissions", plural(granted, "object"))}</span>}
+        {loading && <Spinner size={14} label={t("Loading objects")} />}
       </div>
       {error && <p className="inline-error-body">{error}</p>}
       {open && items && (
@@ -1554,31 +1558,31 @@ function MsObjectGrants({
             <input
               className="dz-input"
               value={filter}
-              placeholder="Filter tables, views, procedures…"
-              aria-label={`Filter objects in ${row.database}`}
+              placeholder={t("Filter tables, views, procedures…")}
+              aria-label={t("Filter objects in {0}", row.database)}
               onChange={(e) => setFilter(e.target.value)}
             />
             <label className="users-inline">
               <input type="checkbox" checked={onlySet} onChange={(e) => setOnlySet(e.target.checked)} />
-              Only with permissions
+              {t("Only with permissions")}
             </label>
             <span className="toolbar-spacer" />
-            <span className="dz-hint">✓ granted · ✕ denied. A schema's permissions cover everything in it.</span>
+            <span className="dz-hint">{t("✓ granted · ✕ denied. A schema's permissions cover everything in it.")}</span>
           </div>
           {shown.length === 0 ? (
-            <p className="struct-empty">{items.length === 0 ? "This database has no tables, views or procedures yet." : "Nothing matches."}</p>
+            <p className="struct-empty">{items.length === 0 ? t("This database has no tables, views or procedures yet.") : t("Nothing matches.")}</p>
           ) : (
             <div className="obj-grants-scroll">
               <table className="struct-table">
                 <thead>
                   <tr>
-                    <th>Object</th>
+                    <th>{t("Object")}</th>
                     {OBJECT_PERMISSIONS.map((p) => (
                       <th key={p} className="dz-check">
                         {p}
                       </th>
                     ))}
-                    <th>Also</th>
+                    <th>{t("Also")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1587,11 +1591,11 @@ function MsObjectGrants({
                       <td className="is-name">
                         {x.kind === "schema" ? (
                           <>
-                            <b>{x.schema}</b> <span className="obj-kind">schema</span>
+                            <b>{x.schema}</b> <span className="obj-kind">{t("schema")}</span>
                           </>
                         ) : (
                           <>
-                            {x.schema}.{x.name} <span className="obj-kind">{x.kind}</span>
+                            {x.schema}.{x.name} <span className="obj-kind">{kindName(x.kind)}</span>
                           </>
                         )}
                       </td>
@@ -1599,8 +1603,8 @@ function MsObjectGrants({
                         if (!PERMISSIONS_FOR[x.kind].includes(perm)) return <td key={perm} className="dz-check" />;
                         const state = x.perms[perm];
                         const changed = state !== x.original[perm] && !(state === "G" && x.original[perm] === "W");
-                        const what = state ? GRANT_LABEL[state] : "not set";
-                        const target = x.kind === "schema" ? `schema ${x.schema}` : `${x.schema}.${x.name}`;
+                        const what = state ? GRANT_LABEL[state] : t("not set");
+                        const target = x.kind === "schema" ? t("schema {0}", x.schema) : `${x.schema}.${x.name}`;
                         return (
                           <td key={perm} className="dz-check">
                             <button
@@ -1608,7 +1612,7 @@ function MsObjectGrants({
                               className={cx("perm-cell", state === "D" && "is-deny", state && state !== "D" && "is-grant", changed && "is-changed")}
                               disabled={readOnly}
                               title={`${perm}: ${what}`}
-                              aria-label={`${perm} on ${target}: ${what}`}
+                              aria-label={t("{0} on {1}: {2}", perm, target, what)}
                               onClick={() => cycle(x, perm)}
                             >
                               {state === "D" ? "✕" : state ? "✓" : ""}
@@ -1625,7 +1629,7 @@ function MsObjectGrants({
           )}
           {shown.length > OBJECT_ROWS && (
             <p className="dz-hint">
-              Showing {OBJECT_ROWS} of {shown.length}. Filter to find the rest.
+              {t("Showing {0} of {1}. Filter to find the rest.", OBJECT_ROWS, shown.length)}
             </p>
           )}
         </>
@@ -1706,7 +1710,7 @@ function PgObjectGrants({
             className={cx(on !== original.includes(p) && "is-changed")}
             checked={on}
             disabled={readOnly}
-            aria-label={`${p} on ${label}`}
+            aria-label={t("{0} on {1}", p, label)}
             onChange={(e) => set(toggle(held, p, e.target.checked))}
           />
         </td>
@@ -1716,24 +1720,24 @@ function PgObjectGrants({
   return (
     <div className="obj-grants users-pad">
       <div className="obj-grants-bar">
-        <span className="field-label">Tables and schemas in</span>
+        <span className="field-label">{t("Tables and schemas in")}</span>
         <select
           className="dz-input"
           value={objects?.database ?? ""}
           disabled={loading || changed}
-          aria-label="Database to show tables and schemas from"
-          title={changed ? "Apply or undo the changes in this database first" : undefined}
+          aria-label={t("Database to show tables and schemas from")}
+          title={changed ? t("Apply or undo the changes in this database first") : undefined}
           onChange={(e) => void pick(e.target.value)}
         >
-          <option value="">Choose a database</option>
+          <option value="">{t("Choose a database")}</option>
           {cat.databases.map((d) => (
             <option key={d.name} value={d.name}>
               {d.name}
             </option>
           ))}
         </select>
-        {loading && <Spinner size={14} label="Loading objects" />}
-        {changed && <span className="dz-hint">Apply these changes before switching database.</span>}
+        {loading && <Spinner size={14} label={t("Loading objects")} />}
+        {changed && <span className="dz-hint">{t("Apply these changes before switching database.")}</span>}
       </div>
       {error && <p className="inline-error-body">{error}</p>}
       {objects && (
@@ -1742,27 +1746,27 @@ function PgObjectGrants({
             <input
               className="dz-input"
               value={filter}
-              placeholder="Filter schemas, tables, sequences…"
-              aria-label={`Filter objects in ${objects.database}`}
+              placeholder={t("Filter schemas, tables, sequences…")}
+              aria-label={t("Filter objects in {0}", objects.database)}
               onChange={(e) => setFilter(e.target.value)}
             />
             <label className="users-inline">
               <input type="checkbox" checked={onlySet} onChange={(e) => setOnlySet(e.target.checked)} />
-              Only with privileges
+              {t("Only with privileges")}
             </label>
             <span className="toolbar-spacer" />
-            <span className="dz-hint">Tables need USAGE on their schema too.</span>
+            <span className="dz-hint">{t("Tables need USAGE on their schema too.")}</span>
           </div>
           {schemas.length + rows.length === 0 ? (
             <p className="struct-empty">
-              {objects.schemas.length + objects.objects.length === 0 ? "This database has no schemas or tables of its own yet." : "Nothing matches."}
+              {objects.schemas.length + objects.objects.length === 0 ? t("This database has no schemas or tables of its own yet.") : t("Nothing matches.")}
             </p>
           ) : (
             <div className="obj-grants-scroll">
               <table className="struct-table">
                 <thead>
                   <tr>
-                    <th>Object</th>
+                    <th>{t("Object")}</th>
                     {columns.map((p) => (
                       <th key={p} className="dz-check">
                         {p}
@@ -1774,7 +1778,7 @@ function PgObjectGrants({
                   {schemas.map((s) => (
                     <tr key={`schema:${s.name}`}>
                       <td className="is-name">
-                        <b>{s.name}</b> <span className="obj-kind">schema</span>
+                        <b>{s.name}</b> <span className="obj-kind">{t("schema")}</span>
                       </td>
                       {cell("schema", `schema ${s.name}`, s.privileges, s.original, (p) => setSchema(s.name, p))}
                     </tr>
@@ -1782,7 +1786,7 @@ function PgObjectGrants({
                   {rows.slice(0, OBJECT_ROWS).map((x) => (
                     <tr key={x.key}>
                       <td className="is-name">
-                        {x.schema}.{x.name} <span className="obj-kind">{x.kind}</span>
+                        {x.schema}.{x.name} <span className="obj-kind">{kindName(x.kind)}</span>
                       </td>
                       {cell(x.kind, `${x.schema}.${x.name}`, x.privileges, x.original, (p) => setObject(x.key, p))}
                     </tr>
@@ -1793,7 +1797,7 @@ function PgObjectGrants({
           )}
           {rows.length > OBJECT_ROWS && (
             <p className="dz-hint">
-              Showing {OBJECT_ROWS} of {rows.length}. Filter to find the rest.
+              {t("Showing {0} of {1}. Filter to find the rest.", OBJECT_ROWS, rows.length)}
             </p>
           )}
         </>

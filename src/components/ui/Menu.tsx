@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, type LucideIcon } from "lucide-react";
+import { shortcutText } from "./Feedback";
 import { cx } from "../../lib/utils";
 
 export type MenuItem =
@@ -196,7 +197,7 @@ export function Menu({ request, onClose }: { request: MenuRequest; onClose: () =
               )}
             </span>
             <span className="menu-item-label">{item.label}</span>
-            {item.shortcut && <span className="menu-item-shortcut">{item.shortcut}</span>}
+            {item.shortcut && <span className="menu-item-shortcut">{shortcutText(item.shortcut)}</span>}
           </div>
         );
       })}

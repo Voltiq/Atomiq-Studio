@@ -12,6 +12,7 @@ import { connectionLabel, type OpenSession, type Tab } from "../lib/workspace";
 import type { Connection } from "../lib/types";
 import { plural } from "../lib/format";
 import { cx } from "../lib/utils";
+import { t } from "../lib/i18n";
 
 const SqlEditor = lazy(() => import("./SqlEditor").then((m) => ({ default: m.SqlEditor })));
 
@@ -23,21 +24,21 @@ export interface DiffPlace {
 }
 
 const CHANGE: Record<DiffChange, { label: string; appearance: "success" | "information" | "danger" }> = {
-  create: { label: "Create", appearance: "success" },
-  alter: { label: "Change", appearance: "information" },
-  drop: { label: "Drop", appearance: "danger" },
+  create: { label: t("Create"), appearance: "success" },
+  alter: { label: t("Change"), appearance: "information" },
+  drop: { label: t("Drop"), appearance: "danger" },
 };
 
 const KIND_LABEL: Record<ObjectDiff["kind"], string> = {
-  table: "Table",
-  view: "View",
-  function: "Function",
-  procedure: "Procedure",
-  macro: "Macro",
-  trigger: "Trigger",
-  event: "Event",
-  sequence: "Sequence",
-  type: "Type",
+  table: t("Table"),
+  view: t("View"),
+  function: t("Function"),
+  procedure: t("Procedure"),
+  macro: t("Macro"),
+  trigger: t("Trigger"),
+  event: t("Event"),
+  sequence: t("Sequence"),
+  type: t("Type"),
 };
 
 function kindIcon(kind: ObjectDiff["kind"]) {
@@ -140,8 +141,8 @@ export function SchemaDiffView({
     if (!result || !rs) return "";
     const chosen = result.diffs.filter((x) => checked.has(x.key));
     return migrationScript(chosen, rs.dialect, [
-      `Makes ${placeText(result.target, rs, connections)} match ${placeText(result.source, sessions[result.source.connId], connections)}.`,
-      "Read it through before running it: dropped tables and columns take their data with them.",
+      t("Makes {0} match {1}.", placeText(result.target, rs, connections), placeText(result.source, sessions[result.source.connId], connections)),
+      t("Read it through before running it: dropped tables and columns take their data with them."),
     ]);
   }, [result, checked, rs, connections, sessions]);
 
@@ -155,19 +156,19 @@ export function SchemaDiffView({
   const allOn = !!result && result.diffs.length > 0 && checked.size === result.diffs.length;
 
   return (
-    <section className="schema-diff" aria-label="Schema diff">
+    <section className="schema-diff" aria-label={t("Schema diff")}>
       <header className="view-header">
         <div className="view-title">
           <GitCompareArrows size={16} aria-hidden="true" />
-          <h1 className="view-name">Schema diff</h1>
+          <h1 className="view-name">{t("Schema diff")}</h1>
           {result && counts && !stale && (
             <span className="view-where">
               {result.diffs.length === 0
-                ? "no differences"
+                ? t("no differences")
                 : [
-                    counts.create && `${counts.create} to create`,
-                    counts.alter && `${counts.alter} to change`,
-                    counts.drop && `${counts.drop} to drop`,
+                    counts.create && t("{0} to create", counts.create),
+                    counts.alter && t("{0} to change", counts.alter),
+                    counts.drop && t("{0} to drop", counts.drop),
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -178,7 +179,7 @@ export function SchemaDiffView({
 
       <div className="diff-places">
         <PlacePicker
-          label="Source: how it should be"
+          label={t("Source: how it should be")}
           place={source}
           sessions={sessions}
           connections={connections}
@@ -195,7 +196,7 @@ export function SchemaDiffView({
           <ArrowRight size={16} aria-hidden="true" className="diff-arrow" />
           <IconButton
             icon={ArrowLeftRight}
-            label="Swap source and target"
+            label={t("Swap source and target")}
             spacing="compact"
             disabled={!target || !ts}
             onClick={() =>
@@ -210,7 +211,7 @@ export function SchemaDiffView({
           />
         </div>
         <PlacePicker
-          label="Target: what the script changes"
+          label={t("Target: what the script changes")}
           place={target}
           sessions={sessions}
           connections={connections}
@@ -225,7 +226,7 @@ export function SchemaDiffView({
             loading={!!running}
             onClick={() => void compare()}
           >
-            {result ? "Compare again" : "Compare"}
+            {result ? t("Compare again") : t("Compare")}
           </Button>
         </div>
       </div>
@@ -233,14 +234,14 @@ export function SchemaDiffView({
       {running ? (
         <div className="view-loading">
           <div className="diff-progress">
-            <Spinner size={20} label="Reading both schemas" />
+            <Spinner size={20} label={t("Reading both schemas")} />
             {running.total > 0 && <ProgressBar value={running.done / running.total} />}
-            <span>{running.total > 0 ? `Read ${running.done} of ${running.total} objects` : "Listing objects"}</span>
+            <span>{running.total > 0 ? t("Read {0} of {1} objects", running.done, running.total) : t("Listing objects")}</span>
           </div>
         </div>
       ) : error ? (
         <div className="diff-message">
-          <SectionMessage appearance="danger" title="Couldn't compare">
+          <SectionMessage appearance="danger" title={t("Couldn't compare")}>
             {error}
           </SectionMessage>
         </div>
@@ -248,31 +249,30 @@ export function SchemaDiffView({
         <div className="diff-empty">
           <EmptyState
             icon={GitCompareArrows}
-            title={same ? "Choose a different target" : target ? "Ready to compare" : "Choose what to compare with"}
+            title={same ? t("Choose a different target") : target ? t("Ready to compare") : t("Choose what to compare with")}
           >
             {same
-              ? "The source and target are the same schema."
+              ? t("The source and target are the same schema.")
               : target && !ts
-                ? "Connect to the target's connection first."
-                : "Atomiq Studio reads tables, views, routines, triggers, sequences and types on both sides, then writes the script that makes the target match the source. Nothing runs until you run the script."}
+                ? t("Connect to the target's connection first.")
+                : t("Atomiq Studio reads tables, views, routines, triggers, sequences and types on both sides, then writes the script that makes the target match the source. Nothing runs until you run the script.")}
           </EmptyState>
         </div>
       ) : result.diffs.length === 0 ? (
         <div className="diff-empty">
-          <EmptyState icon={GitCompareArrows} title="No differences">
-            {placeText(result.target, rs, connections)} has the same structure as{" "}
-            {placeText(result.source, sessions[result.source.connId], connections)}.
+          <EmptyState icon={GitCompareArrows} title={t("No differences")}>
+            {t("{0} has the same structure as {1}.", placeText(result.target, rs, connections), placeText(result.source, sessions[result.source.connId], connections))}
           </EmptyState>
         </div>
       ) : (
         <div className={cx("diff-body", stale && "is-stale")}>
-          <div className="diff-list" role="list" aria-label="Differences">
+          <div className="diff-list" role="list" aria-label={t("Differences")}>
             <div className="diff-list-head">
               <Checkbox
                 checked={allOn}
                 indeterminate={checked.size > 0 && !allOn}
                 onChange={toggleAll}
-                label={`${checked.size} of ${plural(result.diffs.length, "difference")} in the script`}
+                label={t("{0} of {1} in the script", checked.size, plural(result.diffs.length, "difference"))}
               />
             </div>
             {result.diffs.map((x) => (
@@ -296,7 +296,7 @@ export function SchemaDiffView({
                         return next;
                       })
                     }
-                    label={<span className="visually-hidden">Include {x.name}</span>}
+                    label={<span className="visually-hidden">{t("Include")}{" "}{x.name}</span>}
                   />
                 </span>
                 <span className="diff-row-icon" data-tooltip={KIND_LABEL[x.kind]}>
@@ -314,12 +314,12 @@ export function SchemaDiffView({
           <div className="diff-pane">
             <div className="diff-pane-head">
               <Segmented
-                label="Show"
+                label={t("Show")}
                 value={pane}
                 onChange={setPane}
                 options={[
-                  { value: "script", label: "Migration script" },
-                  { value: "object", label: current ? current.name : "Object" },
+                  { value: "script", label: t("Migration script") },
+                  { value: "object", label: current ? current.name : t("Object") },
                 ]}
               />
               <span className="diff-pane-spacer" />
@@ -334,11 +334,11 @@ export function SchemaDiffView({
                       void navigator.clipboard.writeText(script);
                       services.toast({
                         appearance: "success",
-                        title: "Copied the migration script",
+                        title: t("Copied the migration script"),
                       });
                     }}
                   >
-                    Copy
+                    {t("Copy")}
                   </Button>
                   <Button
                     appearance="primary"
@@ -347,21 +347,21 @@ export function SchemaDiffView({
                     disabled={!script || !rs}
                     onClick={() => onOpenQuery(result.target.connId, rs?.dialect.hasDatabases ? result.target.database : null, script)}
                   >
-                    Open in query tab
+                    {t("Open in query tab")}
                   </Button>
                 </>
               )}
             </div>
             {stale && (
-              <SectionMessage appearance="warning" title="The places changed since this comparison">
-                Compare again to see the differences for what's chosen now.
+              <SectionMessage appearance="warning" title={t("The places changed since this comparison")}>
+                {t("Compare again to see the differences for what's chosen now.")}
               </SectionMessage>
             )}
             {pane === "script" ? (
               <div className="diff-script">
                 {(drops > 0 || uniqueWarnings.length > 0) && (
                   <SectionMessage appearance="warning">
-                    {drops > 0 && <p>The script drops {plural(drops, "table")} on the target, and their rows with them.</p>}
+                    {drops > 0 && <p>{t("The script drops {0} on the target, and their rows with them.", plural(drops, "table"))}</p>}
                     {uniqueWarnings.map((w, i) => (
                       <p key={i}>{w}</p>
                     ))}
@@ -378,8 +378,8 @@ export function SchemaDiffView({
                     <SqlEditor value={script} readOnly dialect={rs!.dialect} className="sql-editor ddl-editor" />
                   </Suspense>
                 ) : (
-                  <EmptyState icon={GitCompareArrows} title="Nothing chosen" compact>
-                    Tick the differences the script should take care of.
+                  <EmptyState icon={GitCompareArrows} title={t("Nothing chosen")} compact>
+                    {t("Tick the differences the script should take care of.")}
                   </EmptyState>
                 )}
               </div>
@@ -424,24 +424,24 @@ function ObjectPane({ diff, session }: { diff: ObjectDiff; session: OpenSession 
         {(diff.source != null || diff.target != null) && (
           <div className="diff-sides">
             <div className="diff-side">
-              <h3 className="diff-side-label">Source</h3>
+              <h3 className="diff-side-label">{t("Source")}</h3>
               {diff.source != null ? (
                 <SqlEditor value={diff.source} readOnly dialect={d} lineNumbers={false} className="sql-editor ddl-editor" />
               ) : (
-                <p className="diff-side-none">Not in the source</p>
+                <p className="diff-side-none">{t("Not in the source")}</p>
               )}
             </div>
             <div className="diff-side">
-              <h3 className="diff-side-label">Target</h3>
+              <h3 className="diff-side-label">{t("Target")}</h3>
               {diff.target != null ? (
                 <SqlEditor value={diff.target} readOnly dialect={d} lineNumbers={false} className="sql-editor ddl-editor" />
               ) : (
-                <p className="diff-side-none">Not in the target</p>
+                <p className="diff-side-none">{t("Not in the target")}</p>
               )}
             </div>
           </div>
         )}
-        <h3 className="diff-side-label">Statements</h3>
+        <h3 className="diff-side-label">{t("Statements")}</h3>
         <div className="diff-own">
           <SqlEditor value={own} readOnly dialect={d} className="sql-editor ddl-editor" />
         </div>

@@ -1,3 +1,6 @@
+import { t } from "../lib/i18n";
+
+const FOREIGN_KEY = t("foreign key");
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { Download, KeyRound, LayoutGrid, Maximize, Minus, Plus, RefreshCw, Network } from "lucide-react";
@@ -88,7 +91,7 @@ export function ErdView({
       const objects = await d.listObjects(client, tab.database, tab.schema, false);
       const tables = objects.filter((o) => o.type === "table");
       if (tables.length > MAX_TABLES) {
-        throw new Error(`This ${d.hasSchemas ? "schema" : "database"} has ${tables.length} tables; the diagram draws up to ${MAX_TABLES}.`);
+        throw new Error((d.hasSchemas ? t("This schema has {0} tables; the diagram draws up to {1}.", tables.length, MAX_TABLES) : t("This database has {0} tables; the diagram draws up to {1}.", tables.length, MAX_TABLES)));
       }
       setProgress({ done: 0, total: tables.length });
       const details: TableDetails[] = [];
@@ -213,9 +216,9 @@ export function ErdView({
       } else {
         await api.writeBinaryFile(path, await rasterize(text, b, 2));
       }
-      services.toast({ appearance: "success", title: `Saved the diagram as ${format.toUpperCase()}`, description: path });
+      services.toast({ appearance: "success", title: t("Saved the diagram as {0}", format.toUpperCase()), description: path });
     } catch (e) {
-      services.toast({ appearance: "error", title: "Couldn't save the diagram", description: errorText(e) });
+      services.toast({ appearance: "error", title: t("Couldn't save the diagram"), description: errorText(e) });
     }
   }
 
@@ -225,7 +228,7 @@ export function ErdView({
   const active = hover ?? selected;
 
   return (
-    <section className="erd" aria-label={`Diagram of ${where}`}>
+    <section className="erd" aria-label={t("Diagram of {0}", where)}>
       <header className="view-header">
         <div className="view-title">
           <Network size={16} aria-hidden="true" />
@@ -235,21 +238,21 @@ export function ErdView({
             {model && ` · ${plural(ownTables, "table")}, ${plural(relations, "relation")}`}
           </span>
         </div>
-        <Toggle checked={saved.keysOnly} onChange={(keysOnly) => update({ keysOnly })} label="Keys only" />
+        <Toggle checked={saved.keysOnly} onChange={(keysOnly) => update({ keysOnly })} label={t("Keys only")} />
         <div className="erd-zoom">
-          <IconButton icon={Minus} label="Zoom out" spacing="compact" onClick={() => zoomAt(1 / 1.2, (canvasRef.current?.clientWidth ?? 0) / 2, (canvasRef.current?.clientHeight ?? 0) / 2)} />
+          <IconButton icon={Minus} label={t("Zoom out")} spacing="compact" onClick={() => zoomAt(1 / 1.2, (canvasRef.current?.clientWidth ?? 0) / 2, (canvasRef.current?.clientHeight ?? 0) / 2)} />
           <span className="erd-zoom-value">{Math.round(view.k * 100)}%</span>
-          <IconButton icon={Plus} label="Zoom in" spacing="compact" onClick={() => zoomAt(1.2, (canvasRef.current?.clientWidth ?? 0) / 2, (canvasRef.current?.clientHeight ?? 0) / 2)} />
-          <IconButton icon={Maximize} label="Fit to window" spacing="compact" onClick={fitView} />
+          <IconButton icon={Plus} label={t("Zoom in")} spacing="compact" onClick={() => zoomAt(1.2, (canvasRef.current?.clientWidth ?? 0) / 2, (canvasRef.current?.clientHeight ?? 0) / 2)} />
+          <IconButton icon={Maximize} label={t("Fit to window")} spacing="compact" onClick={fitView} />
         </div>
         <IconButton
           icon={LayoutGrid}
-          label="Lay out again"
+          label={t("Lay out again")}
           spacing="compact"
           disabled={Object.keys(saved.moved).length === 0}
           onClick={() => update({ moved: {} })}
         />
-        <IconButton icon={RefreshCw} label="Reload" spacing="compact" onClick={() => void load()} />
+        <IconButton icon={RefreshCw} label={t("Reload")} spacing="compact" onClick={() => void load()} />
         <Button spacing="compact" appearance="subtle" iconBefore={Download} disabled={!model} onClick={() => void exportAs("svg")}>
           SVG
         </Button>
@@ -260,24 +263,24 @@ export function ErdView({
 
       {error ? (
         <div className="inline-error" role="alert">
-          <p className="inline-error-title">The diagram couldn't be drawn</p>
+          <p className="inline-error-title">{t("The diagram couldn't be drawn")}</p>
           <p className="inline-error-body">{error}</p>
           <Button spacing="compact" onClick={() => void load()}>
-            Try again
+            {t("Try again")}
           </Button>
         </div>
       ) : !model ? (
         <div className="view-loading">
-          <Spinner size={20} label={progress ? `Reading ${progress.done} of ${plural(progress.total, "table")}` : "Reading tables"} />
+          <Spinner size={20} label={progress ? t("Reading {0} of {1}", progress.done, plural(progress.total, "table")) : t("Reading tables")} />
           {progress && progress.total > 0 && (
             <p className="erd-progress">
-              Reading {progress.done} of {plural(progress.total, "table")}
+              {t("Reading {0} of {1}", progress.done, plural(progress.total, "table"))}
             </p>
           )}
         </div>
       ) : ownTables === 0 ? (
         <div className="view-loading">
-          <p className="erd-progress">No tables here yet.</p>
+          <p className="erd-progress">{t("No tables here yet.")}</p>
         </div>
       ) : (
         <div
@@ -316,7 +319,7 @@ export function ErdView({
                 const t = p.end;
                 return (
                   <g key={e.key} className={cx("erd-edge", e.optional && "is-optional", on && "is-active")}>
-                    <title>{`${e.name || "foreign key"}: ${e.from.replace(/^\./, "")} (${e.fromColumns.join(", ")}) → ${e.toLabel} (${e.toColumns.join(", ")})`}</title>
+                    <title>{`${e.name || FOREIGN_KEY}: ${e.from.replace(/^\./, "")} (${e.fromColumns.join(", ")}) → ${e.toLabel} (${e.toColumns.join(", ")})`}</title>
                     <path d={p.d} />
                     {/* Many: a crow's foot at the referencing table. */}
                     <path className="erd-mark" d={`M ${s.x + s.dir * 12} ${s.y} L ${s.x} ${s.y - 6} M ${s.x + s.dir * 12} ${s.y} L ${s.x} ${s.y + 6} M ${s.x + s.dir * 12} ${s.y} L ${s.x} ${s.y}`} />
@@ -341,8 +344,7 @@ export function ErdView({
             </g>
           </svg>
           <p className="erd-hint">
-            <KeyRound size={12} aria-hidden="true" /> Drag tables to arrange them, the background to move around, and scroll to zoom.
-            Double-click a table to open it.
+            <KeyRound size={12} aria-hidden="true" />{" "}{t("Drag tables to arrange them, the background to move around, and scroll to zoom. Double-click a table to open it.")}
           </p>
         </div>
       )}
@@ -387,7 +389,7 @@ function TableBox({
       <text className="erd-name" x={ERD.pad + 2} y={ERD.header / 2 + 4}>
         {fit(table.external ? `${table.ref.schema ? `${table.ref.schema}.` : ""}${table.ref.name}` : table.ref.name, box.w - ERD.pad * 2)}
       </text>
-      {table.external && <title>In another schema; only the columns pointed at are shown.</title>}
+      {table.external && <title>{t("In another schema; only the columns pointed at are shown.")}</title>}
       {cols.map((c, i) => {
         const y = ERD.header + i * ERD.row + ERD.row / 2 + 4;
         // The name keeps what it needs (up to 60%); the type gets the rest of the row.
@@ -420,7 +422,7 @@ function TableBox({
       )}
       {cols.length === 0 && hidden === 0 && (
         <text className="erd-more" x={ERD.pad + 22} y={ERD.header + ERD.row / 2 + 4}>
-          No columns
+          {t("No columns")}
         </text>
       )}
     </g>

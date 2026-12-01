@@ -508,3 +508,5 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
 - [x] 1.1.0 (2026-11-30): SQL Server named instances (`host\INSTANCE`) through SQL Server Browser
 - [x] 1.2.0 (2026-11-30): update window at start with the release notes, *Update now* / *Later* / *Skip this
   version*, and a setting to get a short notice instead (as in Inq and Logiq Studio)
+- [x] 1.3.0 (2026-12-01): the interface in German, French and Spanish, following Windows' language or the one
+  chosen in Settings; the backend's own error messages too; the installer in the same four languages

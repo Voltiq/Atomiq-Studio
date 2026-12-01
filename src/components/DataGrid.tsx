@@ -4,6 +4,7 @@ import type { CellValue, ValueKind } from "../lib/types";
 import type { SortSpec } from "../lib/dialects/types";
 import { cellText } from "../lib/client";
 import { clamp, cx, isEditableTarget } from "../lib/utils";
+import { t } from "../lib/i18n";
 
 export interface GridColumn {
   name: string;
@@ -414,7 +415,7 @@ export function DataGrid({
                 onClick={(e) => onSort?.(col.name, e.shiftKey)}
                 data-tooltip={`${col.name} · ${col.typeName || col.kind}`}
               >
-                {col.primary && <KeyRound size={12} className="grid-key" aria-label="Primary key" />}
+                {col.primary && <KeyRound size={12} className="grid-key" aria-label={t("Primary key")} />}
                 <span className="grid-head-name">{col.name}</span>
                 <span className="grid-head-type">{col.typeName.toLowerCase()}</span>
                 {s && (
@@ -545,8 +546,8 @@ const GridRow = memo(function GridRow({
                 type="button"
                 className="grid-link"
                 tabIndex={-1}
-                aria-label={`Open the row this ${col.name} points to`}
-                data-tooltip="Open the referenced row"
+                aria-label={t("Open the row this {0} points to", col.name)}
+                data-tooltip={t("Open the referenced row")}
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
                   e.stopPropagation();

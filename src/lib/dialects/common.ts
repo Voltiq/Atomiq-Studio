@@ -12,6 +12,7 @@ import type {
   TableDesign,
   WriteValue,
 } from "./types";
+import { t } from "../i18n";
 
 let counter = 0;
 export function newKey(): string {
@@ -256,38 +257,38 @@ export function emptyDesign(d: Dialect): TableDesign {
 /** Problems that stop a design from being saved. */
 export function validateDesign(design: TableDesign, d: Dialect): string[] {
   const problems: string[] = [];
-  if (!design.name.trim()) problems.push("Give the table a name.");
-  if (design.columns.length === 0) problems.push("Add at least one column.");
+  if (!design.name.trim()) problems.push(t("Give the table a name."));
+  if (design.columns.length === 0) problems.push(t("Add at least one column."));
   const seen = new Set<string>();
   for (const [i, c] of design.columns.entries()) {
-    const label = c.name.trim() || `Column ${i + 1}`;
-    if (!c.name.trim()) problems.push(`${label} needs a name.`);
-    else if (seen.has(c.name.toLowerCase())) problems.push(`There are two columns called “${c.name}”.`);
+    const label = c.name.trim() || t("Column {0}", i + 1);
+    if (!c.name.trim()) problems.push(t("{0} needs a name.", label));
+    else if (seen.has(c.name.toLowerCase())) problems.push(t("There are two columns called “{0}”.", c.name));
     seen.add(c.name.toLowerCase());
-    if (!c.type.trim()) problems.push(`${label} needs a type.`);
-    if (c.default.kind === "null" && !c.nullable) problems.push(`${label} can't default to NULL when it doesn't allow NULL.`);
+    if (!c.type.trim()) problems.push(t("{0} needs a type.", label));
+    if (c.default.kind === "null" && !c.nullable) problems.push(t("{0} can't default to NULL when it doesn't allow NULL.", label));
   }
   const autos = design.columns.filter((c) => c.autoIncrement);
-  if (autos.length > 1) problems.push("Only one column can auto-increment.");
+  if (autos.length > 1) problems.push(t("Only one column can auto-increment."));
   if (autos.length === 1 && (d.family === "mysql" || d.family === "sqlite") && !autos[0].primaryKey) {
     const inIndex = design.indexes.some((i) => i.columns[0] === autos[0].key);
-    if (!inIndex) problems.push(`The auto-increment column “${autos[0].name}” must be part of the primary key.`);
+    if (!inIndex) problems.push(t("The auto-increment column “{0}” must be part of the primary key.", autos[0].name));
   }
   if (d.family === "sqlite" && autos.length === 1) {
     const pk = design.columns.filter((c) => c.primaryKey);
     if (pk.length !== 1 || !/^integer$/i.test(autos[0].type.trim())) {
-      problems.push("In SQLite, only a single INTEGER primary key column can auto-increment.");
+      problems.push(t("In SQLite, only a single INTEGER primary key column can auto-increment."));
     }
   }
   for (const [i, idx] of design.indexes.entries()) {
-    if (idx.columns.length === 0) problems.push(`Index ${idx.name || i + 1} needs at least one column.`);
+    if (idx.columns.length === 0) problems.push(t("Index {0} needs at least one column.", idx.name || i + 1));
   }
   for (const [i, fk] of design.foreignKeys.entries()) {
-    const label = fk.name || `Foreign key ${i + 1}`;
+    const label = fk.name || t("Foreign key {0}", i + 1);
     if (fk.columns.length === 0 || !fk.refTable || fk.refColumns.length === 0) {
-      problems.push(`${label} needs columns, a table and the columns it points to.`);
+      problems.push(t("{0} needs columns, a table and the columns it points to.", label));
     } else if (fk.columns.length !== fk.refColumns.length) {
-      problems.push(`${label} must point to as many columns as it uses.`);
+      problems.push(t("{0} must point to as many columns as it uses.", label));
     }
   }
   return problems;

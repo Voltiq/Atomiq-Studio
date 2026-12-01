@@ -1,3 +1,5 @@
+import { t } from "./i18n";
+
 const UNITS = ["B", "KB", "MB", "GB", "TB"];
 
 export function formatBytes(bytes: number | null | undefined): string {
@@ -25,8 +27,9 @@ export function formatDuration(ms: number): string {
   return `${min} min ${Math.round((ms % 60_000) / 1000)} s`;
 }
 
+/** "3 rows" in the language in use. `one` and `many` are the English words, which are the keys. */
 export function plural(n: number, one: string, many = `${one}s`): string {
-  return `${n.toLocaleString()} ${n === 1 ? one : many}`;
+  return `${n.toLocaleString()} ${t(n === 1 ? one : many)}`;
 }
 
 /** "980", "12.4k", "3.1M": short counts for tight spaces. */

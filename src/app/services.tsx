@@ -21,6 +21,7 @@ import { TextField } from "../components/ui/Field";
 import { Menu, type MenuRequest } from "../components/ui/Menu";
 import { Modal } from "../components/ui/Modal";
 import { cx } from "../lib/utils";
+import { t } from "../lib/i18n";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -160,7 +161,7 @@ function ConfirmDialog({
       footer={
         <>
           <Button appearance="subtle" onClick={() => onDone(false)}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button
             appearance={options.appearance ?? "primary"}
@@ -213,7 +214,7 @@ function PromptDialog({
       footer={
         <>
           <Button appearance="subtle" onClick={() => onDone(null)}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button appearance={options.appearance ?? "primary"} onClick={submit}>
             {options.confirmLabel}
@@ -309,7 +310,7 @@ function ToastView({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
       </div>
       <IconButton
         icon={X}
-        label="Dismiss"
+        label={t("Dismiss")}
         spacing="compact"
         onClick={() => onDismiss(toast.id)}
       />

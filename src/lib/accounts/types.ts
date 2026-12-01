@@ -1,4 +1,5 @@
 import type { Runner } from "../dialects/types";
+import { t } from "../i18n";
 
 /** One row in the list of accounts. */
 export interface AccountSummary {
@@ -64,5 +65,5 @@ export function sortAccounts(list: AccountSummary[]): AccountSummary[] {
 export function summarizeList(items: string[], max = 4): string {
   if (items.length === 0) return "";
   if (items.length <= max) return items.join(", ");
-  return `${items.slice(0, max).join(", ")} and ${items.length - max} more`;
+  return t("{0} and {1} more", items.slice(0, max).join(", "), items.length - max);
 }

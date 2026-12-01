@@ -2,6 +2,7 @@ import { FolderOpen } from "lucide-react";
 import { Button } from "./ui/Button";
 import { Segmented, TextField, Toggle } from "./ui/Field";
 import type { Connection, SshSettings } from "../lib/types";
+import { t } from "../lib/i18n";
 
 type CertField = "sslCa" | "sslCert" | "sslKey";
 
@@ -24,20 +25,20 @@ export function SshSection({
   onSecret: (value: string) => void;
   onBrowse: () => void;
 }) {
-  const savedHint = !isNew && ssh.savePassword && secret === null ? "Saved — leave empty to keep" : "";
+  const savedHint = !isNew && ssh.savePassword && secret === null ? t("Saved — leave empty to keep") : "";
   return (
     <>
       <Toggle
         checked={ssh.enabled}
         onChange={(enabled) => onChange({ enabled })}
-        label="Connect through an SSH tunnel"
-        description="The database is reached from the SSH server, so its host can be a private address, or localhost for the SSH server itself. Host keys are checked against your known_hosts."
+        label={t("Connect through an SSH tunnel")}
+        description={t("The database is reached from the SSH server, so its host can be a private address, or localhost for the SSH server itself. Host keys are checked against your known_hosts.")}
       />
       {ssh.enabled && (
         <>
           <div className="conn-row">
             <TextField
-              label="SSH host"
+              label={t("SSH host")}
               value={ssh.host}
               mono
               placeholder="bastion.example.com"
@@ -45,7 +46,7 @@ export function SshSection({
               onChange={(e) => onChange({ host: e.target.value })}
             />
             <TextField
-              label="Port"
+              label={t("Port")}
               value={String(ssh.port || "")}
               mono
               inputMode="numeric"
@@ -55,20 +56,20 @@ export function SshSection({
           </div>
           <div className="conn-row">
             <TextField
-              label="SSH user"
+              label={t("SSH user")}
               value={ssh.user}
               autoComplete="off"
               containerClassName="grow"
               onChange={(e) => onChange({ user: e.target.value })}
             />
             <div className="grow field">
-              <span className="field-label">Sign in with</span>
+              <span className="field-label">{t("Sign in with")}</span>
               <Segmented
-                label="SSH sign-in"
+                label={t("SSH sign-in")}
                 value={ssh.auth}
                 options={[
-                  { value: "password", label: "Password" },
-                  { value: "key", label: "Key file" },
+                  { value: "password", label: t("Password") },
+                  { value: "key", label: t("Key file") },
                 ]}
                 onChange={(auth) => onChange({ auth })}
               />
@@ -77,7 +78,7 @@ export function SshSection({
           {ssh.auth === "key" && (
             <div className="conn-row is-end">
               <TextField
-                label="Private key"
+                label={t("Private key")}
                 value={ssh.keyFile}
                 mono
                 placeholder={"C:\\Users\\you\\.ssh\\id_ed25519"}
@@ -85,23 +86,23 @@ export function SshSection({
                 onChange={(e) => onChange({ keyFile: e.target.value })}
               />
               <Button iconBefore={FolderOpen} onClick={onBrowse}>
-                Browse…
+                {t("Browse…")}
               </Button>
             </div>
           )}
           <TextField
-            label={ssh.auth === "key" ? "Key passphrase" : "SSH password"}
+            label={ssh.auth === "key" ? t("Key passphrase") : t("SSH password")}
             type="password"
             autoComplete="new-password"
             value={secret ?? ""}
-            placeholder={savedHint || (ssh.auth === "key" ? "Only if the key has one" : "")}
+            placeholder={savedHint || (ssh.auth === "key" ? t("Only if the key has one") : "")}
             onChange={(e) => onSecret(e.target.value)}
           />
           <Toggle
             checked={ssh.savePassword}
             onChange={(savePassword) => onChange({ savePassword })}
-            label={ssh.auth === "key" ? "Remember passphrase" : "Remember SSH password"}
-            description="Kept in Windows Credential Manager."
+            label={ssh.auth === "key" ? t("Remember passphrase") : t("Remember SSH password")}
+            description={t("Kept in Windows Credential Manager.")}
           />
         </>
       )}
@@ -122,7 +123,7 @@ export function TlsSection({
   if (c.ssl === "disable")
     return (
       <p className="field-message conn-note">
-        Encryption is off for this connection. Choose an encryption mode under Server to use certificates.
+        {t("Encryption is off for this connection. Choose an encryption mode under Server to use certificates.")}
       </p>
     );
   const fileRow = (field: CertField, label: string, placeholder: string, helper: string) => (
@@ -137,7 +138,7 @@ export function TlsSection({
           onChange={(e) => onChange({ [field]: e.target.value })}
         />
         <Button iconBefore={FolderOpen} onClick={() => pick(field)}>
-          Browse…
+          {t("Browse…")}
         </Button>
       </div>
       <p className="field-message">{helper}</p>
@@ -145,21 +146,21 @@ export function TlsSection({
   );
   const caHelp =
     c.ssl === "prefer"
-      ? "Used from “Require” upwards; “Prefer” encrypts without checking the server."
+      ? t("Used from “Require” upwards; “Prefer” encrypts without checking the server.")
       : c.ssl === "require"
-        ? "The server's certificate must be signed by this CA (its host name isn't checked)."
-        : "The server's certificate must be signed by this CA and match the host name.";
+        ? t("The server's certificate must be signed by this CA (its host name isn't checked).")
+        : t("The server's certificate must be signed by this CA and match the host name.");
   return (
     <>
-      {fileRow("sslCa", "CA certificate", "Windows trust store", caHelp)}
+      {fileRow("sslCa", t("CA certificate"), t("Windows trust store"), caHelp)}
       {fileRow(
         "sslCert",
-        "Client certificate",
-        "None",
-        "For servers that ask for one: a PEM certificate with its key below, or a .p12 / .pfx bundle without a password.",
+        t("Client certificate"),
+        t("None"),
+        t("For servers that ask for one: a PEM certificate with its key below, or a .p12 / .pfx bundle without a password."),
       )}
       {!isBundle(c.sslCert ?? "") &&
-        fileRow("sslKey", "Client key", "None", "The certificate's private key as PKCS#8 PEM (BEGIN PRIVATE KEY).")}
+        fileRow("sslKey", t("Client key"), t("None"), t("The certificate's private key as PKCS#8 PEM (BEGIN PRIVATE KEY)."))}
     </>
   );
 }

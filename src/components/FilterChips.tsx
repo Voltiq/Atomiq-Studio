@@ -5,6 +5,7 @@ import { Button } from "./ui/Button";
 import { FILTER_OPS, opInfo, type ColumnFilter, type FilterOp } from "../lib/filters";
 import { newId } from "../lib/storage";
 import { cx } from "../lib/utils";
+import { t } from "../lib/i18n";
 
 interface Props {
   columns: { name: string; typeName: string }[];
@@ -57,7 +58,7 @@ function FilterEditor({
     >
       <div className="filter-editor-row">
         <select
-          aria-label="Column"
+          aria-label={t("Column")}
           value={f.column}
           onChange={(e) => setF({ ...f, column: e.target.value })}
         >
@@ -67,7 +68,7 @@ function FilterEditor({
             </option>
           ))}
         </select>
-        <select aria-label="Condition" value={f.op} onChange={(e) => setF({ ...f, op: e.target.value as FilterOp })}>
+        <select aria-label={t("Condition")} value={f.op} onChange={(e) => setF({ ...f, op: e.target.value as FilterOp })}>
           {FILTER_OPS.map((o) => (
             <option key={o.op} value={o.op}>
               {o.label}
@@ -79,19 +80,19 @@ function FilterEditor({
         <input
           ref={valueRef}
           className="filter-editor-value"
-          aria-label="Value"
+          aria-label={t("Value")}
           value={f.value}
           spellCheck={false}
-          placeholder={f.op === "in" ? "DE, FR, GB" : "Value"}
+          placeholder={f.op === "in" ? "DE, FR, GB" : t("Value")}
           onChange={(e) => setF({ ...f, value: e.target.value })}
         />
       )}
       <div className="filter-editor-actions">
         <Button appearance="subtle" spacing="compact" onClick={onClose}>
-          Cancel
+          {t("Cancel")}
         </Button>
         <Button appearance="primary" spacing="compact" type="submit">
-          Apply
+          {t("Apply")}
         </Button>
       </div>
     </form>,
@@ -105,7 +106,7 @@ export function FilterChips({ columns, filters, onChange }: Props) {
   if (columns.length === 0) return null;
 
   return (
-    <div className="filter-chips" role="group" aria-label="Column filters">
+    <div className="filter-chips" role="group" aria-label={t("Column filters")}>
       <ListFilter size={14} className="filter-chips-icon" aria-hidden="true" />
       {filters.map((f) => {
         const info = opInfo(f.op);
@@ -122,7 +123,7 @@ export function FilterChips({ columns, filters, onChange }: Props) {
             <button
               type="button"
               className="chip-remove"
-              aria-label={`Remove filter on ${f.column}`}
+              aria-label={t("Remove filter on {0}", f.column)}
               onClick={() => onChange(filters.filter((x) => x.id !== f.id))}
             >
               <X size={12} aria-hidden="true" />
@@ -142,11 +143,11 @@ export function FilterChips({ columns, filters, onChange }: Props) {
         }
       >
         <Plus size={12} aria-hidden="true" />
-        Filter
+        {t("Filter")}
       </button>
       {filters.length > 1 && (
         <button type="button" className="link-button chip-clear" onClick={() => onChange([])}>
-          Clear all
+          {t("Clear all")}
         </button>
       )}
       {editing && (

@@ -1,12 +1,13 @@
+import { t } from "./i18n";
 /** Reading CSV and similar files for import. */
 
 export type Delimiter = "," | ";" | "\t" | "|";
 
 export const DELIMITERS: { value: Delimiter; label: string }[] = [
-  { value: ",", label: "Comma" },
-  { value: ";", label: "Semicolon" },
-  { value: "\t", label: "Tab" },
-  { value: "|", label: "Pipe" },
+  { value: ",", label: t("Comma") },
+  { value: ";", label: t("Semicolon") },
+  { value: "\t", label: t("Tab") },
+  { value: "|", label: t("Pipe") },
 ];
 
 /** The delimiter that splits the first lines most consistently. */

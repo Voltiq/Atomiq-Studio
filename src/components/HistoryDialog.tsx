@@ -8,6 +8,7 @@ import { clearHistory, loadHistory, loadSnippets, newId, saveSnippets, type Snip
 import { formatDuration } from "../lib/format";
 import { summarize } from "../lib/sql";
 import { cx } from "../lib/utils";
+import { t } from "../lib/i18n";
 
 interface Props {
   connectionId: string;
@@ -86,18 +87,18 @@ export function HistoryDialog({ connectionId, connectionName, onPick, onClose, i
 
   async function saveAsSnippet(item: Item) {
     const name = await services.prompt({
-      title: "Save as snippet",
-      label: "Name",
+      title: t("Save as snippet"),
+      label: t("Name"),
       initial: summarize(item.sql, 48),
-      confirmLabel: "Save snippet",
-      helper: "Snippets work with every connection. Find them here and in the command palette (Ctrl+P).",
-      validate: (v) => (v.trim() ? null : "Give the snippet a name."),
+      confirmLabel: t("Save snippet"),
+      helper: t("Snippets work with every connection. Find them here and in the command palette (Ctrl+P)."),
+      validate: (v) => (v.trim() ? null : t("Give the snippet a name.")),
     });
     if (name === null) return;
     const next = [{ id: newId(), name: name.trim(), sql: item.sql, createdAt: Date.now() }, ...snippets];
     setSnippets(next);
     saveSnippets(next);
-    services.toast({ appearance: "success", title: "Snippet saved", description: name.trim() });
+    services.toast({ appearance: "success", title: t("Snippet saved"), description: name.trim() });
   }
 
   function deleteSnippet(s: Snippet) {
@@ -108,7 +109,7 @@ export function HistoryDialog({ connectionId, connectionName, onPick, onClose, i
 
   return (
     <Modal
-      title={mode === "history" ? `History · ${connectionName}` : "Snippets"}
+      title={mode === "history" ? t("History · {0}", connectionName) : t("Snippets")}
       titleIcon={mode === "history" ? <History size={16} aria-hidden="true" /> : <Bookmark size={16} aria-hidden="true" />}
       width="large"
       onClose={onClose}
@@ -124,7 +125,7 @@ export function HistoryDialog({ connectionId, connectionName, onPick, onClose, i
                   disabled={!current}
                   onClick={() => current && void saveAsSnippet(current)}
                 >
-                  Save as snippet
+                  {t("Save as snippet")}
                 </Button>
                 <Button
                   appearance="subtle"
@@ -135,7 +136,7 @@ export function HistoryDialog({ connectionId, connectionName, onPick, onClose, i
                     setEntries([]);
                   }}
                 >
-                  Clear history
+                  {t("Clear history")}
                 </Button>
               </>
             ) : (
@@ -145,18 +146,18 @@ export function HistoryDialog({ connectionId, connectionName, onPick, onClose, i
                 disabled={!current?.snippet}
                 onClick={() => current?.snippet && deleteSnippet(current.snippet)}
               >
-                Delete snippet
+                {t("Delete snippet")}
               </Button>
             )}
           </div>
           <Button appearance="subtle" disabled={!current} onClick={() => pick(current, "tab")}>
-            Open in new tab
+            {t("Open in new tab")}
           </Button>
           <Button disabled={!current} onClick={() => pick(current, "insert")}>
-            Insert at cursor
+            {t("Insert at cursor")}
           </Button>
           <Button appearance="primary" disabled={!current} onClick={() => pick(current, "replace")}>
-            Replace editor text
+            {t("Replace editor text")}
           </Button>
         </>
       }
@@ -164,15 +165,15 @@ export function HistoryDialog({ connectionId, connectionName, onPick, onClose, i
       <div className="history">
         <div className="history-top">
           <Segmented<Mode>
-            label="Show"
+            label={t("Show")}
             value={mode}
             onChange={(m) => {
               setMode(m);
               setActive(0);
             }}
             options={[
-              { value: "history", label: "History", icon: History },
-              { value: "snippets", label: `Snippets${snippets.length ? ` (${snippets.length})` : ""}`, icon: Bookmark },
+              { value: "history", label: t("History"), icon: History },
+              { value: "snippets", label: t("Snippets{0}", snippets.length ? ` (${snippets.length})` : ""), icon: Bookmark },
             ]}
           />
           <div className="explorer-filter history-search">
@@ -180,8 +181,8 @@ export function HistoryDialog({ connectionId, connectionName, onPick, onClose, i
             <input
               autoFocus
               value={query}
-              placeholder={mode === "history" ? "Search statements" : "Search snippets"}
-              aria-label="Search"
+              placeholder={mode === "history" ? t("Search statements") : t("Search snippets")}
+              aria-label={t("Search")}
               spellCheck={false}
               onChange={(e) => {
                 setQuery(e.target.value);
@@ -203,14 +204,14 @@ export function HistoryDialog({ connectionId, connectionName, onPick, onClose, i
           </div>
         </div>
         <div className="history-split">
-          <div className="history-list" role="listbox" aria-label={mode === "history" ? "Statements" : "Snippets"}>
+          <div className="history-list" role="listbox" aria-label={mode === "history" ? t("Statements") : t("Snippets")}>
             {shown.length === 0 && (
               <p className="log-empty">
                 {items.length
-                  ? "Nothing matches."
+                  ? t("Nothing matches.")
                   : mode === "history"
-                    ? "Statements you run show up here."
-                    : "No snippets yet. Pick a statement in History and choose “Save as snippet”."}
+                    ? t("Statements you run show up here.")
+                    : t("No snippets yet. Pick a statement in History and choose “Save as snippet”.")}
               </p>
             )}
             {shown.map((item, i) => (
@@ -225,9 +226,9 @@ export function HistoryDialog({ connectionId, connectionName, onPick, onClose, i
                 {item.snippet ? (
                   <Bookmark size={13} className="log-icon" aria-hidden="true" />
                 ) : item.ok ? (
-                  <CircleCheck size={13} className="log-icon" aria-label="Succeeded" />
+                  <CircleCheck size={13} className="log-icon" aria-label={t("Succeeded")} />
                 ) : (
-                  <CircleAlert size={13} className="log-icon is-error" aria-label="Failed" />
+                  <CircleAlert size={13} className="log-icon is-error" aria-label={t("Failed")} />
                 )}
                 <code className="history-sql">{item.title ?? item.sql.replace(/\s+/g, " ").slice(0, 160)}</code>
                 <span className="history-when">{when(item.at)}</span>

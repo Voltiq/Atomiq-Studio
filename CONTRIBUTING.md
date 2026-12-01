@@ -43,6 +43,11 @@ in Docker, on each push and pull request, so you don't need every server install
   Rust with `cargo fmt`.
 - `npm run build` must pass: it type-checks everything.
 - Words in the interface are short and plain: say what happens, not how it's implemented. Buttons are verbs.
+- Interface text goes through `t("English text")` (`src/lib/i18n.ts`), with `{0}`, `{1}` for values and `tx()`
+  when a sentence holds an element such as a bold name. Write whole sentences, never English pieces glued
+  together, and add the German, Spanish and French in `src/lib/de.ts`, `es.ts` and `fr.ts`: the test in
+  `src/lib/i18n.test.ts` fails when one is missing. A new error message from the Rust side goes in
+  `src/lib/backendText.ts` as well.
 - New features go in [CHANGELOG.md](CHANGELOG.md) under *Unreleased* and, if they're on the roadmap, in
   [ROADMAP.md](ROADMAP.md). If they change how something is used, update the manual in `docs/` too (all four
   languages: the test in `src/components/HelpDialogs.test.ts` checks that they have the same chapters).

@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { isNumericLiteral, quoteIdent, quoteString } from "../sql";
 import type {
   ColumnInfo,
@@ -147,17 +148,17 @@ export function mysqlDialect(engine: "mariadb" | "mysql"): Dialect {
     },
     typeGroups: [
       {
-        label: "Numbers",
+        label: t("Numbers"),
         types: ["int", "int unsigned", "bigint", "bigint unsigned", "tinyint", "tinyint(1)", "smallint", "mediumint", "decimal(10,2)", "float", "double", "bit(1)"],
       },
       {
-        label: "Text",
+        label: t("Text"),
         types: ["varchar(255)", "char(36)", "text", "mediumtext", "longtext", "tinytext", "json", "enum('a','b')", "set('a','b')"],
       },
-      { label: "Date and time", types: ["datetime", "timestamp", "date", "time", "year"] },
-      { label: "Binary", types: ["blob", "mediumblob", "longblob", "binary(16)", "varbinary(255)"] },
+      { label: t("Date and time"), types: ["datetime", "timestamp", "date", "time", "year"] },
+      { label: t("Binary"), types: ["blob", "mediumblob", "longblob", "binary(16)", "varbinary(255)"] },
       {
-        label: "Other",
+        label: t("Other"),
         types: maria ? ["uuid", "inet4", "inet6", "point", "geometry"] : ["point", "geometry"],
       },
     ],
@@ -166,26 +167,26 @@ export function mysqlDialect(engine: "mariadb" | "mysql"): Dialect {
     maintenance: [
       {
         id: "optimize",
-        label: "Optimize",
-        description: "Reclaims unused space and defragments the table.",
+        label: t("Optimize"),
+        description: t("Reclaims unused space and defragments the table."),
         sql: (ref) => [`OPTIMIZE TABLE ${qualify(ref)}`],
       },
       {
         id: "analyze",
-        label: "Analyze",
-        description: "Refreshes the statistics the server uses to plan queries.",
+        label: t("Analyze"),
+        description: t("Refreshes the statistics the server uses to plan queries."),
         sql: (ref) => [`ANALYZE TABLE ${qualify(ref)}`],
       },
       {
         id: "check",
-        label: "Check",
-        description: "Looks for errors in the table.",
+        label: t("Check"),
+        description: t("Looks for errors in the table."),
         sql: (ref) => [`CHECK TABLE ${qualify(ref)}`],
       },
       {
         id: "repair",
-        label: "Repair",
-        description: "Fixes a damaged MyISAM or Aria table.",
+        label: t("Repair"),
+        description: t("Fixes a damaged MyISAM or Aria table."),
         sql: (ref) => [`REPAIR TABLE ${qualify(ref)}`],
       },
     ],
@@ -546,12 +547,12 @@ export function mysqlDialect(engine: "mariadb" | "mysql"): Dialect {
 
       if (dropped.length) {
         plan.warnings.push(
-          `Deleting ${dropped.length === 1 ? "the column" : "the columns"} ${dropped.map((c) => `“${c.name}”`).join(", ")} also deletes the data in ${dropped.length === 1 ? "it" : "them"}.`,
+          dropped.length === 1 ? t("Deleting the column {0} also deletes the data in it.", dropped.map((c) => `“${c.name}”`).join(", ")) : t("Deleting the columns {0} also deletes the data in them.", dropped.map((c) => `“${c.name}”`).join(", ")),
         );
       }
       const retyped = design.columns.filter((c) => c.original && c.type.trim().toLowerCase() !== c.original.type.toLowerCase());
       if (retyped.length) {
-        plan.warnings.push("Changing a column's type converts its values. Values that don't fit can be cut off or rejected.");
+        plan.warnings.push(t("Changing a column's type converts its values. Values that don't fit can be cut off or rejected."));
       }
       return plan;
     },
@@ -582,7 +583,7 @@ export function mysqlDialect(engine: "mariadb" | "mysql"): Dialect {
     async variables(r) {
       const rows = await r.rows("SHOW GLOBAL VARIABLES");
       return {
-        columns: ["Variable", "Value"],
+        columns: [t("Variable"), t("Value")],
         rows: rows.map((row) => [row.Variable_name ?? "", row.Value]),
       };
     },

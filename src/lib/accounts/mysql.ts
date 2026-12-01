@@ -2,6 +2,7 @@ import { emptyPlan, newKey } from "../dialects/common";
 import type { Plan, Runner } from "../dialects/types";
 import { quoteIdent, quoteString } from "../sql";
 import { MASK, summarizeList, type AccountSummary, type AccountsApi } from "./types";
+import { t } from "../i18n";
 
 const q = (name: string) => quoteIdent(name, "mysql");
 const lit = (value: string) => quoteString(value, "mysql");
@@ -161,10 +162,10 @@ const TABLE_LEVEL = [
 
 /** How the checkboxes are grouped. Anything not listed is administration. */
 export const PRIVILEGE_GROUPS: { id: string; label: string; privileges: string[] }[] = [
-  { id: "data", label: "Data", privileges: ["SELECT", "INSERT", "UPDATE", "DELETE", "DELETE HISTORY", "FILE"] },
+  { id: "data", label: t("Data"), privileges: ["SELECT", "INSERT", "UPDATE", "DELETE", "DELETE HISTORY", "FILE"] },
   {
     id: "structure",
-    label: "Structure",
+    label: t("Structure"),
     privileges: [
       "CREATE",
       "ALTER",
@@ -188,8 +189,8 @@ export const PRIVILEGE_GROUPS: { id: string; label: string; privileges: string[]
 
 /** Presets for a database's privileges. */
 export const DATABASE_PRESETS: { id: string; label: string; privileges: string[] }[] = [
-  { id: "read", label: "Read only", privileges: ["SELECT", "SHOW VIEW", "EXECUTE"] },
-  { id: "write", label: "Read and write", privileges: ["SELECT", "SHOW VIEW", "EXECUTE", "INSERT", "UPDATE", "DELETE", "LOCK TABLES", "CREATE TEMPORARY TABLES"] },
+  { id: "read", label: t("Read only"), privileges: ["SELECT", "SHOW VIEW", "EXECUTE"] },
+  { id: "write", label: t("Read and write"), privileges: ["SELECT", "SHOW VIEW", "EXECUTE", "INSERT", "UPDATE", "DELETE", "LOCK TABLES", "CREATE TEMPORARY TABLES"] },
 ];
 
 const SYSTEM_ACCOUNTS = new Set(["mariadb.sys", "mysql.sys", "mysql.session", "mysql.infoschema", "PUBLIC"]);
@@ -333,7 +334,7 @@ export function mysqlAccounts(engine: "mariadb" | "mysql") {
         plugin: row.plugin || null,
         superuser,
         system: SYSTEM_ACCOUNTS.has(name),
-        summary: superuser ? "All privileges" : summarizeList(privileges),
+        summary: superuser ? t("All privileges") : summarizeList(privileges),
         databases: dbRows.filter((d) => d.g === key).map((d) => readPattern(d.db ?? "").name),
         memberOf: (edges.get(key) ?? []).map((x) => x.name),
         you: name === me.name && host === me.host,
@@ -390,7 +391,7 @@ export function mysqlAccounts(engine: "mariadb" | "mysql") {
         r.rows(`SHOW GRANTS FOR ${acct}`).catch(() => []),
       ]);
     const row = userRows[0];
-    if (!row) throw new Error(`The account ${name}@${host} doesn't exist any more.`);
+    if (!row) throw new Error(t("The account {0}@{1} doesn't exist any more.", name, host));
 
     const createSql = createRows.map((x) => Object.values(x)[0] ?? "");
     const grantSql = grantRows.map((x) => Object.values(x)[0] ?? "");
@@ -545,28 +546,28 @@ export function mysqlAccounts(engine: "mariadb" | "mysql") {
 
   function validate(dz: MyAccountDesign): string[] {
     const problems: string[] = [];
-    if (!dz.name.trim() && !dz.original) problems.push(dz.kind === "role" ? "Give the role a name." : "Enter a user name.");
-    if (dz.kind === "user" && !dz.host.trim()) problems.push("Enter the host the user connects from, or % for any host.");
+    if (!dz.name.trim() && !dz.original) problems.push(dz.kind === "role" ? t("Give the role a name.") : t("Enter a user name."));
+    if (dz.kind === "user" && !dz.host.trim()) problems.push(t("Enter the host the user connects from, or % for any host."));
     const seen = new Set<string>();
     for (const row of dz.databases) {
-      if (!row.pattern.trim()) problems.push("Choose a database for every row under Databases.");
-      else if (seen.has(row.pattern)) problems.push(`“${readPattern(row.pattern).name}” is listed twice under Databases.`);
+      if (!row.pattern.trim()) problems.push(t("Choose a database for every row under Databases."));
+      else if (seen.has(row.pattern)) problems.push(t("“{0}” is listed twice under Databases.", readPattern(row.pattern).name));
       seen.add(row.pattern);
       if (!row.original && row.privileges.length === 0 && !row.grantOption) {
-        problems.push(`Choose at least one privilege for “${readPattern(row.pattern).name || "the new database"}”.`);
+        problems.push(t("Choose at least one privilege for “{0}”.", readPattern(row.pattern).name || "the new database"));
       }
     }
     const tables = new Set<string>();
     for (const x of dz.objects) {
       if (x.kind !== "table" || x.removed) continue;
       const id = `${x.database}.${x.name}`;
-      if (!x.database || !x.name) problems.push("Choose a table for every row under Tables.");
-      else if (tables.has(id)) problems.push(`“${id}” is listed twice under Tables.`);
+      if (!x.database || !x.name) problems.push(t("Choose a table for every row under Tables."));
+      else if (tables.has(id)) problems.push(t("“{0}” is listed twice under Tables.", id));
       tables.add(id);
-      if (!x.original && x.privileges.length === 0 && !x.grantOption) problems.push(`Choose at least one privilege for “${id}”.`);
+      if (!x.original && x.privileges.length === 0 && !x.grantOption) problems.push(t("Choose at least one privilege for “{0}”.", id));
     }
     for (const [label, value] of Object.entries(dz.limits)) {
-      if (!Number.isInteger(value) || value < 0) problems.push(`The ${label} limit must be a whole number, 0 or more.`);
+      if (!Number.isInteger(value) || value < 0) problems.push(t("The {0} limit must be a whole number, 0 or more.", label));
     }
     return problems;
   }
@@ -683,10 +684,10 @@ export function mysqlAccounts(engine: "mariadb" | "mysql") {
     p.display = shown;
     p.transactional = false;
     if (!o && !role && !dz.password) {
-      p.warnings.push(`Anyone who can reach the server can sign in as “${name}” without a password.`);
+      p.warnings.push(t("Anyone who can reach the server can sign in as “{0}” without a password.", name));
     }
     if (o && cat.current.name === o.name && cat.current.host === o.host) {
-      p.warnings.push("DB Studio is signed in as this account. If you take away privileges it needs, you may lose access until you reconnect as another user.");
+      p.warnings.push(t("Atomiq Studio is signed in as this account. If you take away privileges it needs, you may lose access until you reconnect as another user."));
     }
     for (const x of dz.objects) {
       if (x.kind !== "table" || !x.original) continue;
@@ -694,11 +695,11 @@ export function mysqlAccounts(engine: "mariadb" | "mysql") {
       const kept = dz.objects.find((c) => c.kind === "column" && !c.removed && c.database === x.database && c.name === x.name);
       const lost = kept?.columns.filter((c) => revoked.includes(c.privilege)).map((c) => c.privilege) ?? [];
       if (lost.length) {
-        p.warnings.push(`Revoking ${lost.join(", ")} on “${x.name}” also revokes ${lost.length === 1 ? "it" : "them"} on its columns.`);
+        p.warnings.push(t("Revoking {0} on “{1}” also revokes {2} on its columns.", lost.join(", "), x.name, lost.length === 1 ? "it" : "them"));
       }
     }
     if (p.statements.length > 1) {
-      p.warnings.push("Account changes take effect one statement at a time. If one fails, the ones before it stay applied.");
+      p.warnings.push(t("Account changes take effect one statement at a time. If one fails, the ones before it stay applied."));
     }
     return p;
   }

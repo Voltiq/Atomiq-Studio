@@ -1,4 +1,5 @@
 import type { Dialect } from "./dialects";
+import { t } from "./i18n";
 
 /**
  * Column filters, the point-and-click alternative to typing a WHERE clause.
@@ -16,18 +17,18 @@ export interface ColumnFilter {
 }
 
 export const FILTER_OPS: { op: FilterOp; label: string; short: string; needsValue: boolean }[] = [
-  { op: "=", label: "equals", short: "=", needsValue: true },
-  { op: "!=", label: "is not", short: "≠", needsValue: true },
-  { op: "contains", label: "contains", short: "contains", needsValue: true },
-  { op: "starts", label: "starts with", short: "starts with", needsValue: true },
-  { op: "ends", label: "ends with", short: "ends with", needsValue: true },
-  { op: "<", label: "less than", short: "<", needsValue: true },
-  { op: "<=", label: "at most", short: "≤", needsValue: true },
-  { op: ">", label: "greater than", short: ">", needsValue: true },
-  { op: ">=", label: "at least", short: "≥", needsValue: true },
-  { op: "in", label: "is one of (comma separated)", short: "in", needsValue: true },
-  { op: "null", label: "is NULL", short: "is NULL", needsValue: false },
-  { op: "notnull", label: "is not NULL", short: "is not NULL", needsValue: false },
+  { op: "=", label: t("equals"), short: "=", needsValue: true },
+  { op: "!=", label: t("is not"), short: "≠", needsValue: true },
+  { op: "contains", label: t("contains"), short: t("contains"), needsValue: true },
+  { op: "starts", label: t("starts with"), short: t("starts with"), needsValue: true },
+  { op: "ends", label: t("ends with"), short: t("ends with"), needsValue: true },
+  { op: "<", label: t("less than"), short: "<", needsValue: true },
+  { op: "<=", label: t("at most"), short: "≤", needsValue: true },
+  { op: ">", label: t("greater than"), short: ">", needsValue: true },
+  { op: ">=", label: t("at least"), short: "≥", needsValue: true },
+  { op: "in", label: t("is one of (comma separated)"), short: t("in"), needsValue: true },
+  { op: "null", label: t("is NULL"), short: t("is NULL"), needsValue: false },
+  { op: "notnull", label: t("is not NULL"), short: t("is not NULL"), needsValue: false },
 ];
 
 export function opInfo(op: FilterOp) {

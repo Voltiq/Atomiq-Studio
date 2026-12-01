@@ -1,3 +1,4 @@
+import { t, tx } from "../lib/i18n";
 import { useEffect, useState } from "react";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { CircleAlert, CircleCheck, FilePlus2, FolderOpen, Plug, ShieldCheck, Waypoints, type LucideIcon } from "lucide-react";
@@ -94,7 +95,7 @@ export function ConnectionDialog({ initial, isNew, groups, onCancel, onSave }: P
     const path = await openDialog({
       filters: [
         { name, extensions },
-        { name: "All files", extensions: ["*"] },
+        { name: t("All files"), extensions: ["*"] },
       ],
       multiple: false,
       directory: false,
@@ -130,10 +131,10 @@ export function ConnectionDialog({ initial, isNew, groups, onCancel, onSave }: P
       if (secret === null) return;
       const res = await withSshPrompts(c, services, secret, (s) => api.test(connectConfig(c, pw, createFile, s)));
       if (!res) return;
-      const extras = [res.encrypted && "encrypted", res.tunneled && "through the SSH tunnel"].filter(Boolean).join(", ");
+      const extras = [res.encrypted && t("encrypted"), res.tunneled && t("through the SSH tunnel")].filter(Boolean).join(", ");
       setTest({
         ok: true,
-        text: `Connected to ${ENGINES[c.engine].label} ${shortVersion(res.serverVersion)}${extras ? `, ${extras}` : ""}.`,
+        text: t("Connected to {0} {1}{2}.", ENGINES[c.engine].label, shortVersion(res.serverVersion), extras ? `, ${extras}` : ""),
       });
     } catch (e) {
       setTest({ ok: false, text: errorText(e) });
@@ -146,9 +147,9 @@ export function ConnectionDialog({ initial, isNew, groups, onCancel, onSave }: P
     const duck = c.engine === "duckdb";
     const filters = [
       duck
-        ? { name: "DuckDB database", extensions: ["duckdb", "ddb", "db"] }
-        : { name: "SQLite database", extensions: ["db", "sqlite", "sqlite3", "db3"] },
-      { name: "All files", extensions: ["*"] },
+        ? { name: t("DuckDB database"), extensions: ["duckdb", "ddb", "db"] }
+        : { name: t("SQLite database"), extensions: ["db", "sqlite", "sqlite3", "db3"] },
+      { name: t("All files"), extensions: ["*"] },
     ];
     const path = create
       ? await saveDialog({ filters, defaultPath: duck ? "database.duckdb" : "database.db" })
@@ -165,14 +166,14 @@ export function ConnectionDialog({ initial, isNew, groups, onCancel, onSave }: P
   const save = (connect: boolean) =>
     onSave({ ...c, group: c.group?.trim() || undefined }, password, connect, createFile, sshSecret);
   const sectionTabs: { value: Section; label: string; icon: LucideIcon }[] = [
-    { value: "server", label: "Server", icon: Plug },
-    { value: "ssh", label: tunnelOn(c) ? "SSH tunnel · on" : "SSH tunnel", icon: Waypoints },
-    { value: "tls", label: c.ssl !== "disable" && (c.sslCa || c.sslCert) ? "Certificates · set" : "Certificates", icon: ShieldCheck },
+    { value: "server", label: t("Server"), icon: Plug },
+    { value: "ssh", label: tunnelOn(c) ? t("SSH tunnel · on") : t("SSH tunnel"), icon: Waypoints },
+    { value: "tls", label: c.ssl !== "disable" && (c.sslCa || c.sslCert) ? t("Certificates · set") : t("Certificates"), icon: ShieldCheck },
   ];
 
   return (
     <Modal
-      title={isNew ? "New connection" : "Edit connection"}
+      title={isNew ? t("New connection") : t("Edit connection")}
       width="large"
       onClose={onCancel}
       closeOnBlanket={false}
@@ -181,31 +182,31 @@ export function ConnectionDialog({ initial, isNew, groups, onCancel, onSave }: P
         <>
           <div className="modal-footer-start">
             <Button iconBefore={Plug} loading={testing} disabled={missing} onClick={() => void runTest()}>
-              Test
+              {t("Test")}
             </Button>
             {test && (
               <span className={cx("test-result", test.ok ? "is-ok" : "is-error")} role="status">
                 {test.ok ? <CircleCheck size={14} aria-hidden="true" /> : <CircleAlert size={14} aria-hidden="true" />}
-                <span>{test.ok ? test.text : "Couldn't connect"}</span>
+                <span>{test.ok ? test.text : t("Couldn't connect")}</span>
               </span>
             )}
           </div>
           <Button appearance="subtle" onClick={onCancel}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button disabled={missing} onClick={() => save(false)}>
-            Save
+            {t("Save")}
           </Button>
           <Button appearance="primary" disabled={missing} onClick={() => save(true)}>
-            Save and connect
+            {t("Save and connect")}
           </Button>
         </>
       }
     >
       <div className="conn-form">
         <fieldset className="engine-picker">
-          <legend className="field-label">Database</legend>
-          <div className="engine-grid" role="radiogroup" aria-label="Database engine">
+          <legend className="field-label">{t("Database")}</legend>
+          <div className="engine-grid" role="radiogroup" aria-label={t("Database engine")}>
             {ENGINE_ORDER.map((engine) => (
               <button
                 key={engine}
@@ -225,16 +226,16 @@ export function ConnectionDialog({ initial, isNew, groups, onCancel, onSave }: P
 
         <div className="conn-row">
           <TextField
-            label="Name"
+            label={t("Name")}
             value={c.name}
-            placeholder={info.network ? "Production, staging, local…" : "My database"}
+            placeholder={info.network ? t("Production, staging, local…") : t("My database")}
             onChange={(e) => set({ name: e.target.value })}
             containerClassName="grow"
           />
           <TextField
-            label="Group"
+            label={t("Group")}
             value={c.group ?? ""}
-            placeholder="None"
+            placeholder={t("None")}
             list="connection-groups"
             autoComplete="off"
             containerClassName="group-field"
@@ -246,8 +247,8 @@ export function ConnectionDialog({ initial, isNew, groups, onCancel, onSave }: P
             ))}
           </datalist>
           <fieldset className="color-picker">
-            <legend className="field-label">Colour</legend>
-            <div className="swatches" role="radiogroup" aria-label="Colour tag">
+            <legend className="field-label">{t("Colour")}</legend>
+            <div className="swatches" role="radiogroup" aria-label={t("Colour tag")}>
               {COLORS.map((col) => (
                 <button
                   key={col.value}
@@ -265,7 +266,7 @@ export function ConnectionDialog({ initial, isNew, groups, onCancel, onSave }: P
         </div>
 
         {info.network && (
-          <Segmented label="Connection settings" value={section} options={sectionTabs} onChange={setSection} />
+          <Segmented label={t("Connection settings")} value={section} options={sectionTabs} onChange={setSection} />
         )}
         {info.network && section === "ssh" ? (
           <SshSection
@@ -278,7 +279,7 @@ export function ConnectionDialog({ initial, isNew, groups, onCancel, onSave }: P
               setTest(null);
             }}
             onBrowse={async () => {
-              const path = await pickFile("Private key", ["pem", "key"]);
+              const path = await pickFile(t("Private key"), ["pem", "key"]);
               if (path) setSsh({ keyFile: path });
             }}
           />
@@ -289,10 +290,10 @@ export function ConnectionDialog({ initial, isNew, groups, onCancel, onSave }: P
             pick={async (field) => {
               const path =
                 field === "sslCert"
-                  ? await pickFile("Certificate", ["pem", "crt", "cer", "p12", "pfx"])
+                  ? await pickFile(t("Certificate"), ["pem", "crt", "cer", "p12", "pfx"])
                   : field === "sslKey"
-                    ? await pickFile("Private key", ["pem", "key"])
-                    : await pickFile("CA certificate", ["pem", "crt", "cer"]);
+                    ? await pickFile(t("Private key"), ["pem", "key"])
+                    : await pickFile(t("CA certificate"), ["pem", "crt", "cer"]);
               if (path) set({ [field]: path });
             }}
           />
@@ -300,17 +301,17 @@ export function ConnectionDialog({ initial, isNew, groups, onCancel, onSave }: P
           <>
             <div className="conn-row">
               <TextField
-                label="Host"
+                label={t("Host")}
                 value={c.host}
                 mono
-                placeholder={c.engine === "mssql" ? "localhost or host\\INSTANCE" : "localhost or paste postgres://user@host/db"}
+                placeholder={c.engine === "mssql" ? t("localhost or host\\INSTANCE") : t("localhost or paste postgres://user@host/db")}
                 containerClassName="grow"
                 helper={
                   c.engine !== "mssql" && namedInstance({ engine: "mssql", host: c.host }) ? (
                     <>
-                      <code>host\INSTANCE</code> is a SQL Server address.{" "}
+                      {tx("{0} is a SQL Server address.", <code>host\INSTANCE</code>)}{" "}
                       <button type="button" className="link-button" onClick={() => setEngine("mssql")}>
-                        Switch to SQL Server
+                        {t("Switch to SQL Server")}
                       </button>
                     </>
                   ) : undefined
@@ -329,9 +330,9 @@ export function ConnectionDialog({ initial, isNew, groups, onCancel, onSave }: P
                 }}
               />
               <TextField
-                label="Port"
+                label={t("Port")}
                 value={String(c.port || "")}
-                placeholder={namedInstance(c) ? "Auto" : undefined}
+                placeholder={namedInstance(c) ? t("Auto") : undefined}
                 mono
                 inputMode="numeric"
                 containerClassName="port"
@@ -341,7 +342,7 @@ export function ConnectionDialog({ initial, isNew, groups, onCancel, onSave }: P
             <div className="conn-row">
               {!(windowsSignIn && c.engine === "mssql") && (
                 <TextField
-                  label="User"
+                  label={t("User")}
                   value={c.user}
                   autoComplete="off"
                   containerClassName="grow"
@@ -350,19 +351,19 @@ export function ConnectionDialog({ initial, isNew, groups, onCancel, onSave }: P
               )}
               {windowsSignIn ? (
                 <div className="grow field">
-                  <span className="field-label">Password</span>
+                  <span className="field-label">{t("Password")}</span>
                   <p className="winauth-note">
-                    None needed: signs in as <b>{windowsAccount ?? "your Windows account"}</b>
+                    {tx("None needed: signs in as {0}", <b>{windowsAccount ?? t("your Windows account")}</b>)}
                   </p>
                 </div>
               ) : (
               <TextField
-                label="Password"
+                label={t("Password")}
                 type="password"
                 autoComplete="new-password"
                 containerClassName="grow"
                 value={password ?? ""}
-                placeholder={!isNew && c.savePassword && password === null ? "Saved — leave empty to keep" : ""}
+                placeholder={!isNew && c.savePassword && password === null ? t("Saved — leave empty to keep") : ""}
                 onChange={(e) => {
                   setPassword(e.target.value);
                   setTest(null);
@@ -372,15 +373,15 @@ export function ConnectionDialog({ initial, isNew, groups, onCancel, onSave }: P
             </div>
             <div className="conn-row">
               <TextField
-                label="Database"
+                label={t("Database")}
                 value={c.database}
-                placeholder="Server default"
+                placeholder={t("Server default")}
                 containerClassName="grow"
                 onChange={(e) => set({ database: e.target.value })}
               />
               <div className="grow">
                 <Select
-                  label="Encryption"
+                  label={t("Encryption")}
                   value={c.ssl}
                   options={SSL_MODES.map((m) => ({ value: m.value, label: m.label }))}
                   onChange={(ssl) => set({ ssl })}
@@ -392,11 +393,11 @@ export function ConnectionDialog({ initial, isNew, groups, onCancel, onSave }: P
               <Toggle
                 checked={windowsSignIn}
                 onChange={(windowsAuth) => set({ windowsAuth })}
-                label="Sign in with Windows"
+                label={t("Sign in with Windows")}
                 description={
                   c.engine === "mssql"
-                    ? `Uses your Windows account (${windowsAccount}), so no password is stored or sent.`
-                    : `Uses your Windows account (${windowsAccount}) through MariaDB's GSSAPI plugin, so no password is stored or sent.`
+                    ? t("Uses your Windows account ({0}), so no password is stored or sent.", windowsAccount)
+                    : t("Uses your Windows account ({0}) through MariaDB's GSSAPI plugin, so no password is stored or sent.", windowsAccount)
                 }
               />
             )}
@@ -404,15 +405,15 @@ export function ConnectionDialog({ initial, isNew, groups, onCancel, onSave }: P
               <Toggle
                 checked={c.savePassword}
                 onChange={(savePassword) => set({ savePassword })}
-                label="Remember password"
-                description="Kept in Windows Credential Manager, never in the app's settings."
+                label={t("Remember password")}
+                description={t("Kept in Windows Credential Manager, never in the app's settings.")}
               />
             )}
           </>
         ) : (
           <div className="conn-row is-end">
             <TextField
-              label="Database file"
+              label={t("Database file")}
               value={c.file}
               mono
               placeholder={c.engine === "duckdb" ? "C:\\path\\to\\database.duckdb" : "C:\\path\\to\\database.db"}
@@ -423,10 +424,10 @@ export function ConnectionDialog({ initial, isNew, groups, onCancel, onSave }: P
               }}
             />
             <Button iconBefore={FolderOpen} onClick={() => void browse(false)}>
-              Open…
+              {t("Open…")}
             </Button>
             <Button iconBefore={FilePlus2} onClick={() => void browse(true)}>
-              New…
+              {t("New…")}
             </Button>
           </div>
         )}
@@ -434,17 +435,17 @@ export function ConnectionDialog({ initial, isNew, groups, onCancel, onSave }: P
           <Toggle
             checked={c.readOnly}
             onChange={(readOnly) => set({ readOnly })}
-            label="Read-only"
+            label={t("Read-only")}
             description={
               c.engine === "mssql"
-                ? "Atomiq Studio won't change rows or structure. SQL Server has no read-only session, so statements you run in a query tab still go through; use a login with read-only permissions for that."
-                : "The database refuses every write. Safe for production."
+                ? t("Atomiq Studio won't change rows or structure. SQL Server has no read-only session, so statements you run in a query tab still go through; use a login with read-only permissions for that.")
+                : t("The database refuses every write. Safe for production.")
             }
           />
         )}
         {test && !test.ok && (
           <div className="inline-error conn-error" role="alert">
-            <p className="inline-error-title">The connection test failed</p>
+            <p className="inline-error-title">{t("The connection test failed")}</p>
             <p className="inline-error-body">{test.text}</p>
           </div>
         )}

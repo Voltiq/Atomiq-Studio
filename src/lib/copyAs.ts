@@ -1,15 +1,16 @@
 import { cellText } from "./client";
 import type { Dialect } from "./dialects";
 import type { CellValue, ObjectRef, ValueKind } from "./types";
+import { t } from "./i18n";
 
 export type CopyFormat = "tsv" | "csv" | "json" | "markdown" | "insert";
 
 export const COPY_FORMATS: { id: CopyFormat; label: string }[] = [
-  { id: "tsv", label: "Copy as TSV (spreadsheets)" },
-  { id: "csv", label: "Copy as CSV" },
-  { id: "json", label: "Copy as JSON" },
-  { id: "markdown", label: "Copy as Markdown table" },
-  { id: "insert", label: "Copy as INSERT statements" },
+  { id: "tsv", label: t("Copy as TSV (spreadsheets)") },
+  { id: "csv", label: t("Copy as CSV") },
+  { id: "json", label: t("Copy as JSON") },
+  { id: "markdown", label: t("Copy as Markdown table") },
+  { id: "insert", label: t("Copy as INSERT statements") },
 ];
 
 export interface CopyColumn {

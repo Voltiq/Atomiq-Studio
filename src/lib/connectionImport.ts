@@ -7,6 +7,7 @@ import { ENGINES } from "./engines";
 import { emptyConnection } from "./storage";
 import type { Connection, ConnectionColor, Engine } from "./types";
 import { blankSsh } from "./workspace";
+import { t } from "./i18n";
 
 export type ImportKind = "dbeaver" | "heidisql" | "pgpass";
 
@@ -32,9 +33,9 @@ export interface ImportCandidate {
 }
 
 export const IMPORT_KINDS: { value: ImportKind; label: string; where: string }[] = [
-  { value: "dbeaver", label: "DBeaver", where: "data-sources.json in DBeaver's workspace" },
-  { value: "heidisql", label: "HeidiSQL", where: "HeidiSQL's sessions in the registry, or an exported settings file" },
-  { value: "pgpass", label: "pgpass", where: "PostgreSQL's password file (pgpass.conf or .pgpass)" },
+  { value: "dbeaver", label: "DBeaver", where: t("data-sources.json in DBeaver's workspace") },
+  { value: "heidisql", label: "HeidiSQL", where: t("HeidiSQL's sessions in the registry, or an exported settings file") },
+  { value: "pgpass", label: "pgpass", where: t("PostgreSQL's password file (pgpass.conf or .pgpass)") },
 ];
 
 function base(engine: Engine, name: string): Connection {
@@ -86,7 +87,7 @@ function dbeaverEngineName(provider: string, driver: string): string {
     snowflake: "Snowflake",
   };
   for (const [k, v] of Object.entries(names)) if (provider.toLowerCase().includes(k) || driver.toLowerCase().includes(k)) return v;
-  return driver || provider || "this engine";
+  return driver || provider || t("this engine");
 }
 
 function jdbcFilePath(url: string): string {
@@ -129,10 +130,10 @@ export function parseDbeaver(source: ImportSource): ImportCandidate[] {
     try {
       doc = JSON.parse(text);
     } catch {
-      throw new Error("This doesn't look like DBeaver's data-sources.json (it isn't valid JSON).");
+      throw new Error(t("This doesn't look like DBeaver's data-sources.json (it isn't valid JSON)."));
     }
     const conns: Json = doc?.connections;
-    if (!conns || typeof conns !== "object") throw new Error("This file has no DBeaver connections in it.");
+    if (!conns || typeof conns !== "object") throw new Error(t("This file has no DBeaver connections in it."));
     for (const [id, raw] of Object.entries<Json>(conns)) {
       const provider = str(raw.provider);
       const driver = str(raw.driver);
@@ -147,7 +148,7 @@ export function parseDbeaver(source: ImportSource): ImportCandidate[] {
           password: null,
           sshSecret: null,
           notes,
-          unsupported: `${dbeaverEngineName(provider, driver)} isn't supported yet`,
+          unsupported: t("{0} isn't supported yet", dbeaverEngineName(provider, driver)),
         });
         continue;
       }
@@ -161,7 +162,7 @@ export function parseDbeaver(source: ImportSource): ImportCandidate[] {
         c.port = toPort(cfg.port, c.port);
         c.database = str(cfg.database);
         c.user = str(login.user) || str(cfg.user) || c.user;
-        if (!str(cfg.host) && str(cfg.url)) notes.push("Set up with a URL in DBeaver; check the host and port");
+        if (!str(cfg.host) && str(cfg.url)) notes.push(t("Set up with a URL in DBeaver; check the host and port"));
         // DBeaver's SQL Server sign-in models: database (SQL login), Windows / NTLM / Kerberos.
         if (engine === "mssql" && /windows|ntlm|kerberos|integrated/i.test(str(cfg["auth-model"]))) c.windowsAuth = true;
         autoInstancePort(c);
@@ -193,18 +194,18 @@ export function parseDbeaver(source: ImportSource): ImportCandidate[] {
             savePassword: h["save-password"] !== false,
           };
           sshSecret = str(sshCreds.password) || null;
-          if (keyAuth && /\.ppk$/i.test(c.ssh.keyFile)) notes.push("The SSH key is in PuTTY format; convert it with PuTTYgen");
+          if (keyAuth && /\.ppk$/i.test(c.ssh.keyFile)) notes.push(t("The SSH key is in PuTTY format; convert it with PuTTYgen"));
         } else if (/ssl/i.test(hid)) {
           Object.assign(c, dbeaverSsl(props, true));
         } else if (/proxy|socks/i.test(hid)) {
-          notes.push("Uses a proxy in DBeaver, which isn't supported");
+          notes.push(t("Uses a proxy in DBeaver, which isn't supported"));
         } else if (hid.startsWith("ssh_")) {
-          notes.push("Uses a chain of SSH tunnels in DBeaver; only one is supported");
+          notes.push(t("Uses a chain of SSH tunnels in DBeaver; only one is supported"));
         }
       }
       const auth = str(cfg["auth-model"]);
-      if (auth && auth !== "native") notes.push(`Signs in with "${auth}" in DBeaver; set it up again here`);
-      if (source.credentialsError && c.savePassword) notes.push("Password not imported");
+      if (auth && auth !== "native") notes.push(t("Signs in with \"{0}\" in DBeaver; set it up again here", auth));
+      if (source.credentialsError && c.savePassword) notes.push(t("Password not imported"));
       out.push({ key: `dbeaver:${id}`, connection: c, password, sshSecret, notes });
     }
   }
@@ -262,7 +263,7 @@ function heidiEngine(netType: number, library: string): { engine: Engine | null;
     case 15:
       return { engine: null, ssh: false, name: "Firebird" };
     default:
-      return { engine: null, ssh: false, name: `HeidiSQL network type ${netType}` };
+      return { engine: null, ssh: false, name: t("HeidiSQL network type {0}", netType) };
   }
 }
 
@@ -283,7 +284,7 @@ export function parseHeidi(text: string): ImportCandidate[] {
     if (!sessions.has(key)) sessions.set(key, new Map());
     sessions.get(key)!.set(path.slice(cut + 1), value);
   }
-  if (!sawServers) throw new Error("This file has no HeidiSQL sessions in it.");
+  if (!sawServers) throw new Error(t("This file has no HeidiSQL sessions in it."));
 
   const out: ImportCandidate[] = [];
   for (const [key, v] of sessions) {
@@ -302,7 +303,7 @@ export function parseHeidi(text: string): ImportCandidate[] {
         password: null,
         sshSecret: null,
         notes,
-        unsupported: `${kind.name} isn't supported yet`,
+        unsupported: t("{0} isn't supported yet", kind.name),
       });
       continue;
     }
@@ -314,7 +315,7 @@ export function parseHeidi(text: string): ImportCandidate[] {
       // HeidiSQL keeps SQLite file names in Hostname, several separated by semicolons.
       const files = host.split(";").filter(Boolean);
       c.file = files[0] ?? "";
-      if (files.length > 1) notes.push("Only the first of its database files is imported");
+      if (files.length > 1) notes.push(t("Only the first of its database files is imported"));
     } else {
       c.host = host || "localhost";
       c.port = toPort(v.get("Port"), c.port);
@@ -322,9 +323,9 @@ export function parseHeidi(text: string): ImportCandidate[] {
       const dbs = (v.get("Databases") ?? "").split(";").filter(Boolean);
       c.database = dbs.length === 1 ? dbs[0] : "";
       c.windowsAuth = v.get("WindowsAuth") === "1" && (c.engine === "mariadb" || c.engine === "mssql") ? true : undefined;
-      if (v.get("WindowsAuth") === "1" && !c.windowsAuth) notes.push("Uses Windows sign-in, which works for MariaDB and SQL Server only");
+      if (v.get("WindowsAuth") === "1" && !c.windowsAuth) notes.push(t("Uses Windows sign-in, which works for MariaDB and SQL Server only"));
       if (c.engine === "mssql") {
-        if (netType !== 4) notes.push("Connected through a named pipe in HeidiSQL; Atomiq Studio uses TCP/IP");
+        if (netType !== 4) notes.push(t("Connected through a named pipe in HeidiSQL; Atomiq Studio uses TCP/IP"));
         // SQL Server hosts can carry the port ("host,1433") or an instance name ("host\SQLEXPRESS").
         const [h, port] = c.host.split(",");
         if (port) {
@@ -359,7 +360,7 @@ export function parseHeidi(text: string): ImportCandidate[] {
         keyFile,
         savePassword: !!sshSecret,
       };
-      if (/\.ppk$/i.test(keyFile)) notes.push("The SSH key is in PuTTY format; convert it with PuTTYgen");
+      if (/\.ppk$/i.test(keyFile)) notes.push(t("The SSH key is in PuTTY format; convert it with PuTTYgen"));
     }
     out.push({ key: `heidisql:${key}`, connection: c, password, sshSecret, notes });
   }
@@ -407,11 +408,11 @@ export function parsePgpass(text: string): ImportCandidate[] {
     c.port = port === "*" ? 5432 : toPort(port, 5432);
     c.database = database === "*" ? "" : database;
     c.user = user;
-    if (host === "*") notes.push("Any host in pgpass; set to localhost");
+    if (host === "*") notes.push(t("Any host in pgpass; set to localhost"));
     c.name = `${user}@${c.host}${c.port === 5432 ? "" : `:${c.port}`}${c.database ? `/${c.database}` : ""}`;
     out.push({ key: `pgpass:${lineNo}`, connection: c, password, sshSecret: null, notes });
   }
-  if (out.length === 0 && malformed > 0) throw new Error("This file has no pgpass entries in it (host:port:database:user:password).");
+  if (out.length === 0 && malformed > 0) throw new Error(t("This file has no pgpass entries in it (host:port:database:user:password)."));
   return out;
 }
 
@@ -445,7 +446,7 @@ export function sameTarget(a: Connection, b: Connection): boolean {
 
 /** Imported names that clash with existing ones get " (2)", " (3)" … */
 export function uniqueName(name: string, taken: Set<string>): string {
-  const base = name.trim() || "Imported connection";
+  const base = name.trim() || t("Imported connection");
   let n = base;
   for (let i = 2; taken.has(n.toLowerCase()); i++) n = `${base} (${i})`;
   taken.add(n.toLowerCase());

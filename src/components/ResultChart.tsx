@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { ChartColumn, ChartLine, ChartScatter, Download } from "lucide-react";
@@ -27,9 +28,9 @@ import { plural } from "../lib/format";
 import { cx } from "../lib/utils";
 
 const KINDS: { id: ChartKind; label: string; icon: typeof ChartColumn }[] = [
-  { id: "bar", label: "Bar", icon: ChartColumn },
-  { id: "line", label: "Line", icon: ChartLine },
-  { id: "scatter", label: "Scatter", icon: ChartScatter },
+  { id: "bar", label: t("Bar"), icon: ChartColumn },
+  { id: "line", label: t("Line"), icon: ChartLine },
+  { id: "scatter", label: t("Scatter"), icon: ChartScatter },
 ];
 
 const color = (slot: number) => `var(--series-${(slot % MAX_SERIES) + 1})`;
@@ -84,8 +85,8 @@ export function ResultChart({ result }: { result: StatementResult }) {
   if (!config) {
     return (
       <div className="chart-empty">
-        <p>Nothing to chart here.</p>
-        <p className="is-muted">A chart needs a column of numbers and one more column to plot them against.</p>
+        <p>{t("Nothing to chart here.")}</p>
+        <p className="is-muted">{t("A chart needs a column of numbers and one more column to plot them against.")}</p>
       </div>
     );
   }
@@ -109,8 +110,8 @@ export function ResultChart({ result }: { result: StatementResult }) {
     if (!on && config.y.length >= cap) {
       services.toast({
         appearance: "info",
-        title: `Up to ${cap} series in a ${config.kind} chart`,
-        description: config.kind === "scatter" ? "Past three, the colours of overlapping points are too easy to confuse." : undefined,
+        title: config.kind === "scatter" ? t("Up to {0} series in a scatter chart", cap) : t("Up to {0} series in a {1} chart", cap, config.kind === "bar" ? t("bar") : t("line")),
+        description: config.kind === "scatter" ? t("Past three, the colours of overlapping points are too easy to confuse.") : undefined,
       });
       return;
     }
@@ -128,16 +129,16 @@ export function ResultChart({ result }: { result: StatementResult }) {
       const text = standaloneSvg(svg, b, getComputedStyle(boxRef.current ?? svg).backgroundColor);
       if (format === "svg") await api.writeTextFile(path, text);
       else await api.writeBinaryFile(path, await rasterize(text, b, 2));
-      services.toast({ appearance: "success", title: `Saved the chart as ${format.toUpperCase()}`, description: path });
+      services.toast({ appearance: "success", title: t("Saved the chart as {0}", format.toUpperCase()), description: path });
     } catch (e) {
-      services.toast({ appearance: "error", title: "Couldn't save the chart", description: errorText(e) });
+      services.toast({ appearance: "error", title: t("Couldn't save the chart"), description: errorText(e) });
     }
   }
 
   return (
     <div className="chart">
       <div className="chart-controls">
-        <div className="segmented" role="radiogroup" aria-label="Chart type">
+        <div className="segmented" role="radiogroup" aria-label={t("Chart type")}>
           {KINDS.map((k) => (
             <button
               key={k.id}
@@ -162,7 +163,7 @@ export function ResultChart({ result }: { result: StatementResult }) {
             ))}
           </select>
         </label>
-        <div className="chart-series" role="group" aria-label="Series">
+        <div className="chart-series" role="group" aria-label={t("Series")}>
           {columns.map((c, i) =>
             numeric[i] && i !== config.x ? (
               <button
@@ -189,8 +190,8 @@ export function ResultChart({ result }: { result: StatementResult }) {
       <div ref={boxRef} className="chart-box" onPointerLeave={() => setHover(null)}>
         {scatterNeedsNumbers ? (
           <div className="chart-empty">
-            <p>A scatter chart needs numbers or dates on x.</p>
-            <p className="is-muted">“{columns[config.x]?.name}” holds text; pick another column, or a bar chart.</p>
+            <p>{t("A scatter chart needs numbers or dates on x.")}</p>
+            <p className="is-muted">{t("“{0}” holds text; pick another column, or a bar chart.", columns[config.x]?.name)}</p>
           </div>
         ) : size.w > 0 && size.h > 0 ? (
           <Plot
@@ -219,7 +220,7 @@ export function ResultChart({ result }: { result: StatementResult }) {
           </div>
         )}
       </div>
-      {result.truncated && <p className="chart-note">Charting the first {plural(rows.length, "row")} the query returned.</p>}
+      {result.truncated && <p className="chart-note">{t("Charting the first {0} the query returned.", plural(rows.length, "row"))}</p>}
     </div>
   );
 }
@@ -253,7 +254,7 @@ function Plot({
     return (
       <svg ref={svgRef} width={width} height={height} className="chart-svg">
         <text x={width / 2} y={height / 2} textAnchor="middle" className="chart-axis">
-          No values to plot
+          {t("No values to plot")}
         </text>
       </svg>
     );
@@ -383,7 +384,7 @@ function Plot({
   }
 
   return (
-    <svg ref={svgRef} width={width} height={height} className="chart-svg" role="img" aria-label={`${kind} chart of ${series.map((s) => s.name).join(", ")}`}>
+    <svg ref={svgRef} width={width} height={height} className="chart-svg" role="img" aria-label={t("Chart of {0}", series.map((s) => s.name).join(", "))}>
       <g data-root="">
         {/* Legend: always for two or more series, keyed like the marks. */}
         {series.length >= 2 && (
@@ -491,7 +492,7 @@ function Plot({
       </g>
       {mode === "category" && categories.length > MAX_BARS && (
         <text x={left + plotW} y={legendH} textAnchor="end" className="chart-axis">
-          first {MAX_BARS} of {categories.length}
+          {t("first {0} of {1}", MAX_BARS, categories.length)}
         </text>
       )}
     </svg>

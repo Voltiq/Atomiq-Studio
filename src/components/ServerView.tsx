@@ -1,3 +1,5 @@
+import { t } from "../lib/i18n";
+import { kindName } from "../lib/kindNames";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Activity, UserRound, CircleStop, Database, Pause, Play, RefreshCw, Search, Settings2, SquareTerminal, Unplug } from "lucide-react";
 import { Button, IconButton } from "./ui/Button";
@@ -64,10 +66,10 @@ export function ServerView({ tab, session, showSystemObjects, onSection, onNewQu
   const [summary, setSummary] = useState<Summary | null>(null);
   const hasActivity = !!d.processes;
   const sections = [
-    { id: "databases" as const, label: d.hasDatabases ? "Databases" : "Tables", icon: Database },
-    ...(hasActivity ? [{ id: "activity" as const, label: "Activity", icon: Activity }] : []),
-    ...(d.supports.users ? [{ id: "users" as const, label: d.family === "postgres" ? "Roles" : d.family === "mssql" ? "Logins" : "Users", icon: UserRound }] : []),
-    ...(d.variables ? [{ id: "settings" as const, label: "Settings", icon: Settings2 }] : []),
+    { id: "databases" as const, label: d.hasDatabases ? t("Databases") : t("Tables"), icon: Database },
+    ...(hasActivity ? [{ id: "activity" as const, label: t("Activity"), icon: Activity }] : []),
+    ...(d.supports.users ? [{ id: "users" as const, label: d.family === "postgres" ? t("Roles") : d.family === "mssql" ? t("Logins") : t("Users"), icon: UserRound }] : []),
+    ...(d.variables ? [{ id: "settings" as const, label: t("Settings"), icon: Settings2 }] : []),
   ];
   const section = sections.some((x) => x.id === tab.section) ? tab.section : "databases";
 
@@ -78,7 +80,7 @@ export function ServerView({ tab, session, showSystemObjects, onSection, onNewQu
   const where = !ENGINES[connection.engine].network ? connection.file : `${displayUser(connection) ? `${displayUser(connection)}@` : ""}${connection.host}${connection.port ? `:${connection.port}` : ""}`;
 
   return (
-    <section className="server-view" aria-label="Server overview">
+    <section className="server-view" aria-label={t("Server overview")}>
       <header className="server-head">
         <EngineMark engine={connection.engine} color={connection.color} size="large" />
         <div className="server-id">
@@ -87,41 +89,41 @@ export function ServerView({ tab, session, showSystemObjects, onSection, onNewQu
         </div>
         <dl className="server-facts">
           <div>
-            <dt>Version</dt>
+            <dt>{t("Version")}</dt>
             <dd>
               {ENGINES[connection.engine].short} {shortVersion(info.serverVersion)}
             </dd>
           </div>
           {summary?.uptime && (
             <div>
-              <dt>Up for</dt>
+              <dt>{t("Up for")}</dt>
               <dd>{summary.uptime}</dd>
             </div>
           )}
           {summary?.sessions != null && (
             <div>
-              <dt>Sessions</dt>
+              <dt>{t("Sessions")}</dt>
               <dd>{formatCount(summary.sessions)}</dd>
             </div>
           )}
           {summary?.fileBytes != null && (
             <div>
-              <dt>File size</dt>
+              <dt>{t("File size")}</dt>
               <dd>{formatBytes(summary.fileBytes)}</dd>
             </div>
           )}
           <div>
-            <dt>Connection</dt>
+            <dt>{t("Connection")}</dt>
             <dd className="server-flags">
-              {!ENGINES[connection.engine].network ? "Local file" : info.encrypted ? "Encrypted" : "Not encrypted"}
-              {connection.readOnly && <Lozenge appearance="warning">read-only</Lozenge>}
+              {!ENGINES[connection.engine].network ? t("Local file") : info.encrypted ? t("Encrypted") : t("Not encrypted")}
+              {connection.readOnly && <Lozenge appearance="warning">{t("read-only")}</Lozenge>}
             </dd>
           </div>
         </dl>
       </header>
 
       <div className="server-tabs">
-        <div className="segmented" role="tablist" aria-label="Server sections">
+        <div className="segmented" role="tablist" aria-label={t("Server sections")}>
           {sections.map((x) => (
             <button
               key={x.id}
@@ -188,23 +190,23 @@ function DatabasesSection({
     <div className="server-body">
       <div className="server-bar">
         <span className="status-item">
-          {formatCount(shown.length)} databases · {formatBytes(total)}
+          {t("{0} databases · {1}", formatCount(shown.length), formatBytes(total))}
         </span>
         <span className="toolbar-spacer" />
-        <IconButton icon={RefreshCw} label="Reload" spacing="compact" onClick={load} />
+        <IconButton icon={RefreshCw} label={t("Reload")} spacing="compact" onClick={load} />
       </div>
       <div className="struct-card">
         <table className="struct-table">
           <thead>
             <tr>
-              <th>Database</th>
-              <th className="is-num">Size</th>
-              <th aria-label="Share" />
-              {d.family === "mysql" && <th className="is-num">Tables</th>}
-              {(d.family === "postgres" || d.family === "mssql") && <th>Owner</th>}
-              {d.family !== "mssql" && <th>{d.family === "postgres" ? "Encoding" : "Character set"}</th>}
-              <th>Collation</th>
-              <th aria-label="Actions" />
+              <th>{t("Database")}</th>
+              <th className="is-num">{t("Size")}</th>
+              <th aria-label={t("Share")} />
+              {d.family === "mysql" && <th className="is-num">{t("Tables")}</th>}
+              {(d.family === "postgres" || d.family === "mssql") && <th>{t("Owner")}</th>}
+              {d.family !== "mssql" && <th>{d.family === "postgres" ? t("Encoding") : t("Character set")}</th>}
+              <th>{t("Collation")}</th>
+              <th aria-label={t("Actions")} />
             </tr>
           </thead>
           <tbody>
@@ -212,7 +214,7 @@ function DatabasesSection({
               <tr key={db.name} className={cx(db.isSystem && "is-muted")}>
                 <td className="is-name">
                   {db.name}
-                  {db.isSystem && <Lozenge>system</Lozenge>}
+                  {db.isSystem && <Lozenge>{t("system")}</Lozenge>}
                 </td>
                 <td className="is-num is-mono">{db.sizeBytes != null ? formatBytes(db.sizeBytes) : "—"}</td>
                 <td className="server-share">
@@ -223,7 +225,7 @@ function DatabasesSection({
                 {d.family !== "mssql" && <td className="is-mono">{db.charset ?? "—"}</td>}
                 <td className="is-mono is-muted">{db.collation ?? "—"}</td>
                 <td className="dz-actions">
-                  <IconButton icon={SquareTerminal} label={`New query in ${db.name}`} spacing="compact" onClick={() => onNewQuery(db.name)} />
+                  <IconButton icon={SquareTerminal} label={t("New query in {0}", db.name)} spacing="compact" onClick={() => onNewQuery(db.name)} />
                 </td>
               </tr>
             ))}
@@ -253,26 +255,26 @@ function TablesSection({ session }: { session: OpenSession }) {
   return (
     <div className="server-body">
       <div className="server-bar">
-        <span className="status-item">{formatCount(list.length)} tables and views</span>
+        <span className="status-item">{formatCount(list.length)}{" "}{t("tables and views")}</span>
         <span className="toolbar-spacer" />
-        <IconButton icon={RefreshCw} label="Reload" spacing="compact" onClick={load} />
+        <IconButton icon={RefreshCw} label={t("Reload")} spacing="compact" onClick={load} />
       </div>
       <div className="struct-card">
         <table className="struct-table">
           <thead>
             <tr>
-              <th>Name</th>
-              <th>Kind</th>
-              <th className="is-num">Rows</th>
-              <th className="is-num">Size</th>
-              <th aria-label="Share" />
+              <th>{t("Name")}</th>
+              <th>{t("Kind")}</th>
+              <th className="is-num">{t("Rows")}</th>
+              <th className="is-num">{t("Size")}</th>
+              <th aria-label={t("Share")} />
             </tr>
           </thead>
           <tbody>
             {list.map((t) => (
               <tr key={t.name}>
                 <td className="is-name">{t.name}</td>
-                <td className="is-muted">{t.type}</td>
+                <td className="is-muted">{kindName(t.type)}</td>
                 <td className="is-num is-mono">{formatCount(t.rows)}</td>
                 <td className="is-num is-mono">{t.dataBytes != null ? formatBytes(t.dataBytes) : "—"}</td>
                 <td className="server-share">
@@ -318,20 +320,20 @@ function ActivitySection({ session }: { session: OpenSession }) {
   async function kill(id: string, queryOnly: boolean) {
     if (!d.killProcess) return;
     const ok = await services.confirm({
-      title: queryOnly ? `Stop the statement in session ${id}?` : `Disconnect session ${id}?`,
+      title: queryOnly ? t("Stop the statement in session {0}?", id) : t("Disconnect session {0}?", id),
       body: queryOnly
-        ? "The running statement is cancelled; the session stays connected."
-        : "The session is closed. Anything it hasn't committed is rolled back.",
-      confirmLabel: queryOnly ? "Stop statement" : "Disconnect",
+        ? t("The running statement is cancelled; the session stays connected.")
+        : t("The session is closed. Anything it hasn't committed is rolled back."),
+      confirmLabel: queryOnly ? t("Stop statement") : t("Disconnect"),
       appearance: "danger",
     });
     if (!ok) return;
     try {
       await client.exec([d.killProcess(id, queryOnly)], d.hasDatabases ? session.info.database : null);
-      services.toast({ appearance: "success", title: queryOnly ? "Statement stopped" : "Session disconnected" });
+      services.toast({ appearance: "success", title: queryOnly ? t("Statement stopped") : t("Session disconnected") });
       void load();
     } catch (e) {
-      services.toast({ appearance: "error", title: "That didn't work", description: errorText(e) });
+      services.toast({ appearance: "error", title: t("That didn't work"), description: errorText(e) });
     }
   }
 
@@ -343,20 +345,20 @@ function ActivitySection({ session }: { session: OpenSession }) {
     <div className="server-body is-grid">
       <div className="server-bar">
         <span className="status-item">
-          {formatCount(data.rows.length)} sessions{live && <span className="live-dot" aria-label="Updating every 2 seconds" />}
+          {t("{0} sessions", formatCount(data.rows.length))}{live && <span className="live-dot" aria-label={t("Updating every 2 seconds")} />}
         </span>
         {error && <span className="status-item is-error">{error}</span>}
         <span className="toolbar-spacer" />
         <Button spacing="compact" appearance="subtle" iconBefore={live ? Pause : Play} onClick={() => setLive(!live)}>
-          {live ? "Pause" : "Resume"}
+          {live ? t("Pause") : t("Resume")}
         </Button>
-        <IconButton icon={RefreshCw} label="Reload" spacing="compact" onClick={() => void load()} />
+        <IconButton icon={RefreshCw} label={t("Reload")} spacing="compact" onClick={() => void load()} />
       </div>
       <div className="server-grid">
         <DataGrid
           columns={columns}
           rows={data.rows}
-          empty={<span>No sessions</span>}
+          empty={<span>{t("No sessions")}</span>}
           onCellMenu={(e, cell) => {
             e.preventDefault();
             const id = data.rows[cell.row]?.[data.idColumn];
@@ -365,12 +367,12 @@ function ActivitySection({ session }: { session: OpenSession }) {
               x: e.clientX,
               y: e.clientY,
               items: [
-                { type: "heading", label: `Session ${id}` },
+                { type: "heading", label: t("Session {0}", id) },
                 // SQL Server's KILL always ends the whole session.
                 ...(d.family === "mssql"
                   ? []
-                  : [{ label: "Stop statement", icon: CircleStop, disabled: connection.readOnly || !d.killProcess, onSelect: () => void kill(id, true) }]),
-                { label: "Disconnect session", icon: Unplug, danger: true, disabled: connection.readOnly || !d.killProcess, onSelect: () => void kill(id, false) },
+                  : [{ label: t("Stop statement"), icon: CircleStop, disabled: connection.readOnly || !d.killProcess, onSelect: () => void kill(id, true) }]),
+                { label: t("Disconnect session"), icon: Unplug, danger: true, disabled: connection.readOnly || !d.killProcess, onSelect: () => void kill(id, false) },
               ],
             });
           }}
@@ -405,14 +407,14 @@ function SettingsSection({ session }: { session: OpenSession }) {
       <div className="server-bar">
         <div className="explorer-filter server-filter">
           <Search size={14} aria-hidden="true" />
-          <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter settings" aria-label="Filter settings" spellCheck={false} />
+          <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("Filter settings")} aria-label={t("Filter settings")} spellCheck={false} />
         </div>
         <span className="status-item">
-          {formatCount(rows.length)} of {formatCount(data.rows.length)}
+          {t("{0} of {1}", formatCount(rows.length), formatCount(data.rows.length))}
         </span>
       </div>
       <div className="server-grid">
-        <DataGrid columns={data.columns.map((name) => ({ name, typeName: "", kind: "text" as const }))} rows={rows} empty={<span>Nothing matches</span>} />
+        <DataGrid columns={data.columns.map((name) => ({ name, typeName: "", kind: "text" as const }))} rows={rows} empty={<span>{t("Nothing matches")}</span>} />
       </div>
     </div>
   );
@@ -421,7 +423,7 @@ function SettingsSection({ session }: { session: OpenSession }) {
 function Loading() {
   return (
     <div className="view-loading">
-      <Spinner size={20} label="Loading" />
+      <Spinner size={20} label={t("Loading")} />
     </div>
   );
 }
@@ -429,10 +431,10 @@ function Loading() {
 function SectionError({ text, onRetry }: { text: string; onRetry: () => void }) {
   return (
     <div className="inline-error" role="alert">
-      <p className="inline-error-title">This couldn't be read</p>
+      <p className="inline-error-title">{t("This couldn't be read")}</p>
       <p className="inline-error-body">{text}</p>
       <Button spacing="compact" onClick={onRetry}>
-        Try again
+        {t("Try again")}
       </Button>
     </div>
   );

@@ -2,6 +2,7 @@ import type { DbClient } from "./client";
 import type { Dialect } from "./dialects";
 import { ENGINES, usesWindowsSignIn, displayUser } from "./engines";
 import type { ConnectConfig, Connection, ConnectResult, ObjectRef, ObjectType, SshSettings } from "./types";
+import { t } from "./i18n";
 
 /** A saved connection that is open right now. */
 export interface OpenSession {
@@ -90,8 +91,8 @@ export function fileName(path: string): string {
 
 export function tabTitle(tab: Tab): string {
   if (tab.kind === "query") return tab.title;
-  if (tab.kind === "new-table") return "New table";
-  if (tab.kind === "server") return "Server";
+  if (tab.kind === "new-table") return t("New table");
+  if (tab.kind === "server") return t("Server");
   if (tab.kind === "diagram") return `Diagram · ${tab.schema ?? tab.database}`;
   if (tab.kind === "schema-diff") return `Diff · ${tab.schema ?? tab.database}`;
   if (tab.kind === "data-compare") return `Compare · ${tab.table || "data"}`;
@@ -173,5 +174,5 @@ export function blankSsh(): SshSettings {
 export function connectionLabel(c: Connection): string {
   if (c.name.trim()) return c.name.trim();
   if (!ENGINES[c.engine].network) return c.file.split(/[\\/]/).pop() || `${ENGINES[c.engine].label} file`;
-  return displayUser(c) ? `${displayUser(c)}@${c.host}` : c.host || "New connection";
+  return displayUser(c) ? `${displayUser(c)}@${c.host}` : c.host || t("New connection");
 }

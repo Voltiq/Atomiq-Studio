@@ -1,3 +1,5 @@
+import { t } from "../lib/i18n";
+import { kindName } from "../lib/kindNames";
 import { sampleQuery } from "../lib/dialects/common";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Code2, Copy, KeyRound, Link2, ListTree, Rows3, SquareTerminal } from "lucide-react";
@@ -27,8 +29,8 @@ interface Props {
 }
 
 const SECTIONS: { id: TableSection; label: string; icon: typeof Rows3 }[] = [
-  { id: "data", label: "Data", icon: Rows3 },
-  { id: "structure", label: "Structure", icon: ListTree },
+  { id: "data", label: t("Data"), icon: Rows3 },
+  { id: "structure", label: t("Structure"), icon: ListTree },
   { id: "ddl", label: "DDL", icon: Code2 },
 ];
 
@@ -62,10 +64,10 @@ export function TableView({ tab, session, pageSize, onSection, onOpenQuery, onFo
       <header className="view-header">
         <div className="view-title">
           <h1 className="view-name">{tab.ref.name}</h1>
-          <Lozenge appearance={tab.objectType === "view" ? "discovery" : "default"}>{tab.objectType}</Lozenge>
+          <Lozenge appearance={tab.objectType === "view" ? "discovery" : "default"}>{kindName(tab.objectType)}</Lozenge>
           {where && <span className="view-where">{where}</span>}
         </div>
-        <div className="segmented" role="tablist" aria-label="Table sections">
+        <div className="segmented" role="tablist" aria-label={t("Table sections")}>
           {SECTIONS.map((s) => (
             <button
               key={s.id}
@@ -86,21 +88,21 @@ export function TableView({ tab, session, pageSize, onSection, onOpenQuery, onFo
           iconBefore={SquareTerminal}
           onClick={() => onOpenQuery(sampleQuery(d, tab.ref), tab.ref.database)}
         >
-          Query
+          {t("Query")}
         </Button>
       </header>
 
       {error ? (
         <div className="inline-error" role="alert">
-          <p className="inline-error-title">This {tab.objectType} couldn't be opened</p>
+          <p className="inline-error-title">{tab.objectType === "view" ? t("This view couldn't be opened") : t("This table couldn't be opened")}</p>
           <p className="inline-error-body">{error}</p>
           <Button spacing="compact" onClick={() => void loadDetails()}>
-            Try again
+            {t("Try again")}
           </Button>
         </div>
       ) : !details ? (
         <div className="view-loading">
-          <Spinner size={20} label="Reading structure" />
+          <Spinner size={20} label={t("Reading structure")} />
         </div>
       ) : tab.section === "data" ? (
         <TableData
@@ -144,19 +146,19 @@ function StructureView({ details }: { details: TableDetails }) {
     <div className="structure">
       <section className="struct-card">
         <h2 className="struct-title">
-          Columns <span className="struct-count">{details.columns.length}</span>
+          {t("Columns")}{" "}<span className="struct-count">{details.columns.length}</span>
         </h2>
         <div className="struct-table-wrap">
           <table className="struct-table">
             <thead>
               <tr>
                 <th className="is-num">#</th>
-                <th>Name</th>
-                <th>Type</th>
-                <th>Null</th>
-                <th>Default</th>
-                <th>Extra</th>
-                <th>Comment</th>
+                <th>{t("Name")}</th>
+                <th>{t("Type")}</th>
+                <th>{t("Null")}</th>
+                <th>{t("Default")}</th>
+                <th>{t("Extra")}</th>
+                <th>{t("Comment")}</th>
               </tr>
             </thead>
             <tbody>
@@ -164,18 +166,18 @@ function StructureView({ details }: { details: TableDetails }) {
                 <tr key={c.name}>
                   <td className="is-num is-muted">{i + 1}</td>
                   <td className="is-name">
-                    {pk.has(c.name) && <KeyRound size={12} className="struct-key" aria-label="Primary key" />}
+                    {pk.has(c.name) && <KeyRound size={12} className="struct-key" aria-label={t("Primary key")} />}
                     {c.name}
                   </td>
                   <td className="is-mono is-type">{c.type}</td>
-                  <td>{c.nullable ? <span className="is-muted">yes</span> : <b>NOT NULL</b>}</td>
+                  <td>{c.nullable ? <span className="is-muted">{t("yes")}</span> : <b>NOT NULL</b>}</td>
                   <td className="is-mono">{c.default ?? <span className="is-muted">—</span>}</td>
                   <td>
                     <div className="struct-tags">
-                      {c.autoIncrement && <Lozenge appearance="information">auto increment</Lozenge>}
-                      {c.identity && <Lozenge appearance="information">identity {c.identity}</Lozenge>}
-                      {c.generated && <Lozenge appearance="discovery">generated</Lozenge>}
-                      {c.onUpdate && <Lozenge>on update {c.onUpdate}</Lozenge>}
+                      {c.autoIncrement && <Lozenge appearance="information">{t("auto increment")}</Lozenge>}
+                      {c.identity && <Lozenge appearance="information">{t("identity")}{" "}{c.identity}</Lozenge>}
+                      {c.generated && <Lozenge appearance="discovery">{t("generated")}</Lozenge>}
+                      {c.onUpdate && <Lozenge>{t("on update")}{" "}{c.onUpdate}</Lozenge>}
                     </div>
                   </td>
                   <td className="is-muted">{c.comment}</td>
@@ -188,19 +190,19 @@ function StructureView({ details }: { details: TableDetails }) {
 
       <section className="struct-card">
         <h2 className="struct-title">
-          Indexes <span className="struct-count">{details.indexes.length}</span>
+          {t("Indexes")}{" "}<span className="struct-count">{details.indexes.length}</span>
         </h2>
         {details.indexes.length === 0 ? (
-          <p className="struct-empty">No indexes. Lookups on this table scan every row.</p>
+          <p className="struct-empty">{t("No indexes. Lookups on this table scan every row.")}</p>
         ) : (
           <div className="struct-table-wrap">
             <table className="struct-table">
               <thead>
                 <tr>
-                  <th>Name</th>
-                  <th>Kind</th>
-                  <th>Columns</th>
-                  <th>Method</th>
+                  <th>{t("Name")}</th>
+                  <th>{t("Kind")}</th>
+                  <th>{t("Columns")}</th>
+                  <th>{t("Method")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -209,7 +211,7 @@ function StructureView({ details }: { details: TableDetails }) {
                     <td className="is-name">{ix.name}</td>
                     <td>
                       <Lozenge appearance={ix.primary ? "success" : ix.kind === "unique" ? "information" : "default"}>
-                        {ix.primary ? "primary" : ix.kind}
+                        {ix.primary ? t("primary") : ix.kind}
                       </Lozenge>
                     </td>
                     <td className="is-mono">{ix.columns.join(", ")}</td>
@@ -224,20 +226,20 @@ function StructureView({ details }: { details: TableDetails }) {
 
       <section className="struct-card">
         <h2 className="struct-title">
-          Foreign keys <span className="struct-count">{details.foreignKeys.length}</span>
+          {t("Foreign keys")}{" "}<span className="struct-count">{details.foreignKeys.length}</span>
         </h2>
         {details.foreignKeys.length === 0 ? (
-          <p className="struct-empty">This table doesn't reference other tables.</p>
+          <p className="struct-empty">{t("This table doesn't reference other tables.")}</p>
         ) : (
           <div className="struct-table-wrap">
             <table className="struct-table">
               <thead>
                 <tr>
-                  <th>Name</th>
-                  <th>Columns</th>
-                  <th>References</th>
-                  <th>On update</th>
-                  <th>On delete</th>
+                  <th>{t("Name")}</th>
+                  <th>{t("Columns")}</th>
+                  <th>{t("References")}</th>
+                  <th>{t("On update")}</th>
+                  <th>{t("On delete")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -284,14 +286,14 @@ function DdlView({ session, details }: { session: OpenSession; details: TableDet
   if (error)
     return (
       <div className="inline-error" role="alert">
-        <p className="inline-error-title">The definition couldn't be read</p>
+        <p className="inline-error-title">{t("The definition couldn't be read")}</p>
         <p className="inline-error-body">{error}</p>
       </div>
     );
   if (ddl === null)
     return (
       <div className="view-loading">
-        <Spinner size={20} label="Reading definition" />
+        <Spinner size={20} label={t("Reading definition")} />
       </div>
     );
   return (
@@ -303,10 +305,10 @@ function DdlView({ session, details }: { session: OpenSession; details: TableDet
           iconBefore={Copy}
           onClick={() => {
             void navigator.clipboard.writeText(ddl);
-            services.toast({ appearance: "success", title: "Copied the definition" });
+            services.toast({ appearance: "success", title: t("Copied the definition") });
           }}
         >
-          Copy
+          {t("Copy")}
         </Button>
       </div>
       <Suspense fallback={<div className="view-loading"><Spinner size={20} /></div>}>

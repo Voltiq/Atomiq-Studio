@@ -14,6 +14,7 @@ import {
 import type { ForeignKeyDesign, IndexDesign, Runner, SchemaItem, SchemaItemKind, TableDesign } from "./dialects/types";
 import { beginSql } from "./sql";
 import type { ObjectRef, TableDetails } from "./types";
+import { t } from "./i18n";
 
 /**
  * Schema diff: what differs between two schemas (or databases) of the same
@@ -184,51 +185,51 @@ function tableNotes(design: TableDesign, target: TableDetails, d: Dialect): stri
   const kept = new Set(design.columns.flatMap((c) => (c.original ? [c.original.name] : [])));
   for (const c of design.columns) {
     if (!c.original) {
-      notes.push(`Add column ${c.name} ${c.type}`);
+      notes.push(t("Add column {0} {1}", c.name, c.type));
       continue;
     }
     if (!columnChanged(c, d)) continue;
     const o = c.original;
     const parts: string[] = [];
     if (c.type.replace(/\s+/g, " ").toLowerCase() !== o.type.replace(/\s+/g, " ").toLowerCase()) parts.push(`${o.type} → ${c.type}`);
-    if (c.nullable !== o.nullable) parts.push(c.nullable ? "allow NULL" : "NOT NULL");
+    if (c.nullable !== o.nullable) parts.push(c.nullable ? t("allow NULL") : "NOT NULL");
     const before = d.defaultSql(d.parseDefault(o), o.type);
     const after = d.defaultSql(c.default, c.type);
-    if (before !== after) parts.push(after == null ? "no default" : `default ${after}`);
-    if (c.autoIncrement !== o.autoIncrement) parts.push(c.autoIncrement ? "auto-increment" : "no auto-increment");
-    if (c.comment !== (o.comment ?? "")) parts.push("comment");
-    if ((c.collation || "") !== (o.collation ?? "")) parts.push(c.collation ? `collation ${c.collation}` : "default collation");
-    if ((c.onUpdate || "") !== (o.onUpdate ?? "")) parts.push(c.onUpdate ? `on update ${c.onUpdate}` : "no on update");
-    notes.push(`Change column ${c.name}: ${parts.join(", ") || "definition"}`);
+    if (before !== after) parts.push(after == null ? t("no default") : t("default {0}", after));
+    if (c.autoIncrement !== o.autoIncrement) parts.push(c.autoIncrement ? t("auto-increment") : t("no auto-increment"));
+    if (c.comment !== (o.comment ?? "")) parts.push(t("comment"));
+    if ((c.collation || "") !== (o.collation ?? "")) parts.push(c.collation ? t("collation {0}", c.collation) : t("default collation"));
+    if ((c.onUpdate || "") !== (o.onUpdate ?? "")) parts.push(c.onUpdate ? t("on update {0}", c.onUpdate) : t("no on update"));
+    notes.push(t("Change column {0}: {1}", c.name, parts.join(", ") || t("definition")));
   }
-  for (const c of target.columns) if (!kept.has(c.name)) notes.push(`Drop column ${c.name}`);
+  for (const c of target.columns) if (!kept.has(c.name)) notes.push(t("Drop column {0}", c.name));
   if (d.supports.columnOrder) {
     const before = target.columns.filter((c) => kept.has(c.name)).map((c) => c.name);
     const after = design.columns.filter((c) => c.original).map((c) => c.original!.name);
-    if (!sameList(before, after)) notes.push("Reorder columns");
+    if (!sameList(before, after)) notes.push(t("Reorder columns"));
   }
   if (primaryKeyChanged(design, target)) {
     const pk = designPrimaryKey(design, target).map((k) => nameOf(design, k));
     const was = primaryKeyOf(target);
-    notes.push(pk.length ? `Primary key (${pk.join(", ")})${was.length ? `, was (${was.join(", ")})` : ""}` : "Drop primary key");
+    notes.push(pk.length ? (was.length ? t("Primary key ({0}), was ({1})", pk.join(", "), was.join(", ")) : t("Primary key ({0})", pk.join(", "))) : t("Drop primary key"));
   }
   const cols = (i: { columns: string[] }) => i.columns.map((k) => nameOf(design, k)).join(", ");
   const keptIdx = new Set(design.indexes.flatMap((i) => (i.original ? [i.original.name] : [])));
   for (const i of design.indexes) {
-    if (!i.original) notes.push(`Add ${i.kind === "unique" ? "unique " : ""}index ${i.name} (${cols(i)})`);
-    else if (indexChanged(i, map)) notes.push(`Change index ${i.original.name}${i.name !== i.original.name ? ` → ${i.name}` : ""} (${cols(i)})`);
+    if (!i.original) notes.push(i.kind === "unique" ? t("Add unique index {0} ({1})", i.name, cols(i)) : t("Add index {0} ({1})", i.name, cols(i)));
+    else if (indexChanged(i, map)) notes.push(t("Change index {0}{1} ({2})", i.original.name, i.name !== i.original.name ? ` → ${i.name}` : "", cols(i)));
   }
-  for (const i of target.indexes) if (!i.primary && !keptIdx.has(i.name)) notes.push(`Drop index ${i.name}`);
+  for (const i of target.indexes) if (!i.primary && !keptIdx.has(i.name)) notes.push(t("Drop index {0}", i.name));
   const keptFk = new Set(design.foreignKeys.flatMap((f) => (f.original ? [f.original.name] : [])));
   for (const f of design.foreignKeys) {
     const to = `${f.refTable} (${f.refColumns.join(", ")})`;
-    if (!f.original) notes.push(`Add foreign key ${f.name || `(${cols(f)})`} → ${to}`);
-    else if (foreignKeyChanged(f, map)) notes.push(`Change foreign key ${f.original.name} → ${to}`);
+    if (!f.original) notes.push(t("Add foreign key {0} → {1}", f.name || `(${cols(f)})`, to));
+    else if (foreignKeyChanged(f, map)) notes.push(t("Change foreign key {0} → {1}", f.original.name, to));
   }
-  for (const f of target.foreignKeys) if (!keptFk.has(f.name)) notes.push(`Drop foreign key ${f.name}`);
-  if (d.supports.comments && design.comment !== (target.options.comment ?? "")) notes.push("Table comment");
-  if (d.supports.engines && design.engine && design.engine !== (target.options.engine ?? "")) notes.push(`Engine ${design.engine}`);
-  if (d.supports.collations && design.collation && design.collation !== (target.options.collation ?? "")) notes.push(`Collation ${design.collation}`);
+  for (const f of target.foreignKeys) if (!keptFk.has(f.name)) notes.push(t("Drop foreign key {0}", f.name));
+  if (d.supports.comments && design.comment !== (target.options.comment ?? "")) notes.push(t("Table comment"));
+  if (d.supports.engines && design.engine && design.engine !== (target.options.engine ?? "")) notes.push(t("Engine {0}", design.engine));
+  if (d.supports.collations && design.collation && design.collation !== (target.options.collation ?? "")) notes.push(t("Collation {0}", design.collation));
   return notes;
 }
 
@@ -414,16 +415,16 @@ export function compareSnapshots(source: Snapshot, target: Snapshot, sd: Dialect
   }
   // Dropped in reverse order of dependency: tables that point at others go first.
   const dropped = byDependency(target.tables.filter((t) => !sourceNames.has(t.ref.name))).reverse();
-  dropped.forEach((t, rank) => {
+  dropped.forEach((tb, rank) => {
     out.push({
-      key: `table:${t.ref.name}`,
+      key: `table:${tb.ref.name}`,
       kind: "table",
-      name: t.ref.name,
+      name: tb.ref.name,
       detail: null,
       change: "drop",
       rank,
-      notes: ["Its rows are deleted with it"],
-      steps: [{ phase: Phase.DropTables, sql: td.dropObject(t.ref, "table") }],
+      notes: [t("Its rows are deleted with it")],
+      steps: [{ phase: Phase.DropTables, sql: td.dropObject(tb.ref, "table") }],
       warnings: [],
       source: null,
       target: null,
@@ -434,11 +435,11 @@ export function compareSnapshots(source: Snapshot, target: Snapshot, sd: Dialect
   const targetViews = new Map(target.views.map((v) => [v.name, v]));
   const sourceViews = new Map(source.views.map((v) => [v.name, v]));
   for (const s of source.views) {
-    const t = targetViews.get(s.name);
+    const tb = targetViews.get(s.name);
     const want = retarget(cleanDdl(s.ddl, sd), sd, from, to);
-    if (t && comparable(want) === comparable(cleanDdl(t.ddl, td))) continue;
+    if (tb && comparable(want) === comparable(cleanDdl(tb.ddl, td))) continue;
     const steps: ObjectDiff["steps"] = [];
-    if (t)
+    if (tb)
       steps.push({
         phase: Phase.DropViews,
         sql: td.dropObject(tref(s.name), "view"),
@@ -452,27 +453,27 @@ export function compareSnapshots(source: Snapshot, target: Snapshot, sd: Dialect
       kind: "view",
       name: s.name,
       detail: null,
-      change: t ? "alter" : "create",
-      notes: [t ? "Definition differs" : "Only in the source"],
+      change: tb ? "alter" : "create",
+      notes: [tb ? t("Definition differs") : t("Only in the source")],
       steps,
       warnings: [],
       source: want,
-      target: t ? cleanDdl(t.ddl, td) : null,
+      target: tb ? cleanDdl(tb.ddl, td) : null,
     });
   }
-  for (const t of target.views) {
-    if (sourceViews.has(t.name)) continue;
+  for (const tb of target.views) {
+    if (sourceViews.has(tb.name)) continue;
     out.push({
-      key: `view:${t.name}`,
+      key: `view:${tb.name}`,
       kind: "view",
-      name: t.name,
+      name: tb.name,
       detail: null,
       change: "drop",
-      notes: ["Only in the target"],
-      steps: [{ phase: Phase.DropViews, sql: td.dropObject(tref(t.name), "view") }],
+      notes: [t("Only in the target")],
+      steps: [{ phase: Phase.DropViews, sql: td.dropObject(tref(tb.name), "view") }],
       warnings: [],
       source: null,
-      target: cleanDdl(t.ddl, td),
+      target: cleanDdl(tb.ddl, td),
     });
   }
 
@@ -483,19 +484,19 @@ export function compareSnapshots(source: Snapshot, target: Snapshot, sd: Dialect
   const targetItems = new Map(target.items.map((x) => [id(x.item), x]));
   const sourceItems = new Map(source.items.map((x) => [sourceId(x.item), x]));
   for (const s of source.items) {
-    const t = targetItems.get(sourceId(s.item));
+    const tb = targetItems.get(sourceId(s.item));
     const want = retarget(cleanDdl(s.ddl, sd), sd, from, to);
-    if (!want || want.startsWith("--")) continue; // A definition this login can't read.
-    if (t && comparable(want) === comparable(cleanDdl(t.ddl, td))) continue;
+    if (!want || want.startsWith("--")) continue; // A definition this login can'tb read.
+    if (tb && comparable(want) === comparable(cleanDdl(tb.ddl, td))) continue;
     const steps: ObjectDiff["steps"] = [];
     const warnings: string[] = [];
-    if (t && !REPLACEABLE.has(s.item.kind)) {
+    if (tb && !REPLACEABLE.has(s.item.kind)) {
       steps.push({
         phase: ITEM_DROP[s.item.kind],
-        sql: td.dropSchemaItem?.(target.place.database, target.place.schema, t.item) ?? [],
+        sql: td.dropSchemaItem?.(target.place.database, target.place.schema, tb.item) ?? [],
       });
-      if (s.item.kind === "type") warnings.push(`Type ${s.item.name} is dropped and created again, which fails while columns use it.`);
-      if (s.item.kind === "sequence") warnings.push(`Sequence ${s.item.name} starts again from its first value.`);
+      if (s.item.kind === "type") warnings.push(t("Type {0} is dropped and created again, which fails while columns use it.", s.item.name));
+      if (s.item.kind === "sequence") warnings.push(t("Sequence {0} starts again from its first value.", s.item.name));
     }
     steps.push({
       phase: ITEM_CREATE[s.item.kind],
@@ -506,31 +507,31 @@ export function compareSnapshots(source: Snapshot, target: Snapshot, sd: Dialect
       kind: s.item.kind,
       name: s.item.name,
       detail: s.item.detail,
-      change: t ? "alter" : "create",
-      notes: [t ? "Definition differs" : "Only in the source"],
+      change: tb ? "alter" : "create",
+      notes: [tb ? t("Definition differs") : t("Only in the source")],
       steps,
       warnings,
       source: want,
-      target: t ? cleanDdl(t.ddl, td) : null,
+      target: tb ? cleanDdl(tb.ddl, td) : null,
     });
   }
-  for (const t of target.items) {
-    if (sourceItems.has(id(t.item))) continue;
+  for (const tb of target.items) {
+    if (sourceItems.has(id(tb.item))) continue;
     // A table's triggers go with it when it's dropped.
-    if (t.item.kind === "trigger" && t.item.table && !sourceNames.has(t.item.table) && targetTables.has(t.item.table)) continue;
-    const sql = td.dropSchemaItem?.(target.place.database, target.place.schema, t.item) ?? [];
+    if (tb.item.kind === "trigger" && tb.item.table && !sourceNames.has(tb.item.table) && targetTables.has(tb.item.table)) continue;
+    const sql = td.dropSchemaItem?.(target.place.database, target.place.schema, tb.item) ?? [];
     if (!sql.length) continue;
     out.push({
-      key: id(t.item),
-      kind: t.item.kind,
-      name: t.item.name,
-      detail: t.item.detail,
+      key: id(tb.item),
+      kind: tb.item.kind,
+      name: tb.item.name,
+      detail: tb.item.detail,
       change: "drop",
-      notes: ["Only in the target"],
-      steps: [{ phase: ITEM_DROP[t.item.kind], sql }],
+      notes: [t("Only in the target")],
+      steps: [{ phase: ITEM_DROP[tb.item.kind], sql }],
       warnings: [],
       source: null,
-      target: cleanDdl(t.ddl, td),
+      target: cleanDdl(tb.ddl, td),
     });
   }
 
@@ -561,7 +562,7 @@ export function compareSnapshots(source: Snapshot, target: Snapshot, sd: Dialect
         x.steps.push({ phase: Phase.CreateViews, sql: recreate(s.ddl) });
         around.push(`view ${v.name}`);
       }
-      if (around.length) x.notes.push(`Drops ${around.join(", ")} for the change, and creates ${around.length === 1 ? "it" : "them"} again after`);
+      if (around.length) x.notes.push(t("Drops {0} for the change, and creates {1} again after", around.join(", "), around.length === 1 ? "it" : "them"));
     }
   }
 

@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { FileSearch, FolderOpen } from "lucide-react";
@@ -37,13 +38,13 @@ type Loaded =
   | { status: "ready"; source: ImportSource; candidates: ImportCandidate[] };
 
 const FILE_FILTERS: Record<ImportKind, { name: string; extensions: string[] }> = {
-  dbeaver: { name: "DBeaver data sources", extensions: ["json"] },
-  heidisql: { name: "HeidiSQL settings", extensions: ["txt"] },
+  dbeaver: { name: t("DBeaver data sources"), extensions: ["json"] },
+  heidisql: { name: t("HeidiSQL settings"), extensions: ["txt"] },
   pgpass: { name: "pgpass", extensions: ["conf", "pgpass", "txt"] },
 };
 
 function where(c: Connection): string {
-  if (!ENGINES[c.engine].network) return c.file || "No file";
+  if (!ENGINES[c.engine].network) return c.file || t("No file");
   const port = c.port && c.port !== ENGINES[c.engine].defaultPort ? `:${c.port}` : "";
   const db = c.database ? `/${c.database}` : "";
   const via = c.ssh?.enabled ? ` via ${c.ssh.host}` : "";
@@ -84,7 +85,7 @@ export function ConnectionImportDialog({ existing, onCancel, onImport }: Props) 
 
   async function chooseFile() {
     const path = await openDialog({
-      filters: [FILE_FILTERS[kind], { name: "All files", extensions: ["*"] }],
+      filters: [FILE_FILTERS[kind], { name: t("All files"), extensions: ["*"] }],
       multiple: false,
       directory: false,
     });
@@ -125,7 +126,7 @@ export function ConnectionImportDialog({ existing, onCancel, onImport }: Props) 
 
   return (
     <Modal
-      title="Import connections"
+      title={t("Import connections")}
       width="large"
       onClose={onCancel}
       className="conn-import-dialog"
@@ -133,14 +134,14 @@ export function ConnectionImportDialog({ existing, onCancel, onImport }: Props) 
         <>
           <div className="modal-footer-start">
             {anyPasswords && (
-              <Toggle checked={withPasswords} onChange={setWithPasswords} label="Import saved passwords" />
+              <Toggle checked={withPasswords} onChange={setWithPasswords} label={t("Import saved passwords")} />
             )}
           </div>
           <Button appearance="subtle" onClick={onCancel}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button appearance="primary" disabled={chosen.length === 0} onClick={submit}>
-            {chosen.length === 1 ? "Import 1 connection" : `Import ${chosen.length} connections`}
+            {chosen.length === 1 ? t("Import 1 connection") : t("Import {0} connections", chosen.length)}
           </Button>
         </>
       }
@@ -148,44 +149,44 @@ export function ConnectionImportDialog({ existing, onCancel, onImport }: Props) 
       <div className="conn-import">
         <div className="conn-import-head">
           <Segmented
-            label="Import from"
+            label={t("Import from")}
             value={kind}
             options={IMPORT_KINDS.map((k) => ({ value: k.value, label: k.label }))}
             onChange={setKind}
           />
           <Button iconBefore={FolderOpen} onClick={() => void chooseFile()}>
-            Choose file…
+            {t("Choose file…")}
           </Button>
         </div>
 
         {state.status === "loading" && (
           <div className="conn-import-empty">
-            <Spinner size={16} label="Looking for connections" />
+            <Spinner size={16} label={t("Looking for connections")} />
           </div>
         )}
         {state.status === "none" && (
           <div className="conn-import-empty">
             <FileSearch size={20} aria-hidden="true" />
             <p>
-              No {info.label} connections found on this PC. Looked for {info.where}.
+              {t("No {0} connections found on this PC. Looked for {1}.", info.label, info.where)}
             </p>
-            {kind === "heidisql" && <p className="field-message">In HeidiSQL, File › Export settings writes a file you can choose here.</p>}
+            {kind === "heidisql" && <p className="field-message">{t("In HeidiSQL, File › Export settings writes a file you can choose here.")}</p>}
           </div>
         )}
         {state.status === "error" && (
-          <SectionMessage appearance="danger" title={state.path ? `Couldn't read ${state.path}` : `Couldn't read ${info.label}'s connections`}>
+          <SectionMessage appearance="danger" title={state.path ? t("Couldn't read {0}", state.path) : t("Couldn't read {0}'s connections", info.label)}>
             {state.error}
           </SectionMessage>
         )}
         {state.status === "ready" && (
           <>
             <p className="field-message conn-import-path">
-              From <span className="is-mono">{state.source.path}</span>
+              {t("From")}{" "}<span className="is-mono">{state.source.path}</span>
             </p>
             {state.source.credentialsError && <SectionMessage appearance="warning">{state.source.credentialsError}</SectionMessage>}
             {candidates.length === 0 ? (
               <div className="conn-import-empty">
-                <p>There are no connections in it.</p>
+                <p>{t("There are no connections in it.")}</p>
               </div>
             ) : (
               <>
@@ -222,9 +223,9 @@ export function ConnectionImportDialog({ existing, onCancel, onImport }: Props) 
                                 )}
                               </span>
                               <span className="conn-import-tags">
-                                {dup && <Lozenge appearance="default">Already added</Lozenge>}
-                                {(cand.password || cand.sshSecret) && <Lozenge appearance="success">Password</Lozenge>}
-                                {c.readOnly && <Lozenge appearance="default">Read-only</Lozenge>}
+                                {dup && <Lozenge appearance="default">{t("Already added")}</Lozenge>}
+                                {(cand.password || cand.sshSecret) && <Lozenge appearance="success">{t("Password")}</Lozenge>}
+                                {c.readOnly && <Lozenge appearance="default">{t("Read-only")}</Lozenge>}
                               </span>
                             </span>
                           }

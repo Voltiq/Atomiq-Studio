@@ -2654,3 +2654,12 @@
   color: var(--text-subtle);
   font-size: var(--font-size-small);
 }
+
+/* ----- Settings: the language takes effect after a restart ----- */
+
+.settings-restart {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-150);
+}

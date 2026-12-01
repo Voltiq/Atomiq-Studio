@@ -11,6 +11,7 @@ import { newId } from "../lib/storage";
 import type { ExportFormat } from "../lib/types";
 import type { OpenSession } from "../lib/workspace";
 import { formatCount } from "../lib/format";
+import { t } from "../lib/i18n";
 
 export interface ExportSource {
   /** What's being exported, for the title: a table name or "query results". */
@@ -81,12 +82,12 @@ export function ExportDialog({ session, source, onClose }: Props) {
       onClose();
       services.toast({
         appearance: "success",
-        title: `Exported ${formatCount(res.rows)} rows`,
+        title: t("Exported {0} rows", formatCount(res.rows)),
         description: res.path,
-        actions: [{ label: "Show in folder", onClick: () => void revealItemInDir(res.path).catch(() => {}) }],
+        actions: [{ label: t("Show in folder"), onClick: () => void revealItemInDir(res.path).catch(() => {}) }],
       });
     } catch (e) {
-      services.toast({ appearance: "error", title: "The export failed", description: errorText(e) });
+      services.toast({ appearance: "error", title: t("The export failed"), description: errorText(e) });
     } finally {
       setRunning(null);
     }
@@ -94,7 +95,7 @@ export function ExportDialog({ session, source, onClose }: Props) {
 
   return (
     <Modal
-      title={`Export ${source.label}`}
+      title={t("Export {0}", source.label)}
       titleIcon={<Download size={16} aria-hidden="true" />}
       width="medium"
       onClose={() => !running && onClose()}
@@ -102,40 +103,40 @@ export function ExportDialog({ session, source, onClose }: Props) {
         <>
           {running && (
             <Button appearance="danger" onClick={() => void api.cancel(session.client.sessionId, running)}>
-              Stop
+              {t("Stop")}
             </Button>
           )}
           <Button appearance="subtle" onClick={onClose} disabled={!!running}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button appearance="primary" loading={!!running} onClick={() => void run()}>
-            Choose file and export
+            {t("Choose file and export")}
           </Button>
         </>
       }
     >
       <div className="settings">
-        <Segmented label="Format" value={format} options={FORMATS} onChange={setFormat} />
+        <Segmented label={t("Format")} value={format} options={FORMATS} onChange={setFormat} />
         {source.choices.length > 1 && (
-          <Select label="Rows" value={choice} options={source.choices.map((c) => ({ value: c.id, label: c.label }))} onChange={setChoice} />
+          <Select label={t("Rows")} value={choice} options={source.choices.map((c) => ({ value: c.id, label: c.label }))} onChange={setChoice} />
         )}
         {delimited && (
           <>
-            <Toggle checked={header} onChange={setHeader} label="Column names in the first line" />
+            <Toggle checked={header} onChange={setHeader} label={t("Column names in the first line")} />
             <Toggle
               checked={excel}
               onChange={setExcel}
-              label="For Excel"
-              description="Starts the file with a byte order mark, so Excel reads accents and symbols correctly."
+              label={t("For Excel")}
+              description={t("Starts the file with a byte order mark, so Excel reads accents and symbols correctly.")}
             />
-            <TextField label="Write NULL as" value={nullText} placeholder="(empty)" mono onChange={(e) => setNullText(e.target.value)} />
+            <TextField label={t("Write NULL as")} value={nullText} placeholder={t("(empty)")} mono onChange={(e) => setNullText(e.target.value)} />
           </>
         )}
         {format === "sql" && (
           <div className="settings-row">
-            <TextField label="Insert into" value={table} mono onChange={(e) => setTable(e.target.value)} />
+            <TextField label={t("Insert into")} value={table} mono onChange={(e) => setTable(e.target.value)} />
             <TextField
-              label="Rows per INSERT"
+              label={t("Rows per INSERT")}
               value={rowsPerInsert}
               mono
               inputMode="numeric"
@@ -143,7 +144,7 @@ export function ExportDialog({ session, source, onClose }: Props) {
             />
           </div>
         )}
-        <p className="field-message">Rows stream straight to the file, so even very large tables export without filling memory.</p>
+        <p className="field-message">{t("Rows stream straight to the file, so even very large tables export without filling memory.")}</p>
       </div>
     </Modal>
   );

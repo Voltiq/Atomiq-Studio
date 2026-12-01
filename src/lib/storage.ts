@@ -62,6 +62,7 @@ export function saveConnections(list: Connection[]) {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+  language: "system",
   theme: "system",
   pageSize: 100,
   maxResultRows: 1000,

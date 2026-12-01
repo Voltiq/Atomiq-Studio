@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { emptyPlan, newKey } from "../dialects/common";
 import type { Plan, Runner } from "../dialects/types";
 import { quoteIdent, quoteString } from "../sql";
@@ -24,52 +25,52 @@ const joined = (select: string) => `STUFF((${select} FOR XML PATH(''), TYPE).val
 export type LoginKind = "sql" | "windows" | "group" | "role";
 
 export const SERVER_ROLES: Record<string, string> = {
-  sysadmin: "Can do anything on the server",
-  securityadmin: "Manages logins and their permissions; can make itself sysadmin",
-  serveradmin: "Changes server settings and can shut the server down",
-  setupadmin: "Adds and removes linked servers",
-  processadmin: "Ends sessions running on the server",
-  diskadmin: "Manages disk files",
-  dbcreator: "Creates, changes, drops and restores databases",
-  bulkadmin: "Runs BULK INSERT",
-  "##MS_DatabaseConnector##": "Connects to every database without a user there",
-  "##MS_DatabaseManager##": "Creates and changes databases",
-  "##MS_DefinitionReader##": "Sees the definition of everything on the server",
-  "##MS_LoginManager##": "Creates, changes and drops logins",
-  "##MS_PerformanceDefinitionReader##": "Sees performance-related definitions",
-  "##MS_SecurityDefinitionReader##": "Sees security-related definitions",
-  "##MS_ServerPerformanceStateReader##": "Reads performance statistics",
-  "##MS_ServerSecurityStateReader##": "Reads security state",
-  "##MS_ServerStateManager##": "Reads server state and clears statistics",
-  "##MS_ServerStateReader##": "Reads server-wide activity and statistics",
+  sysadmin: t("Can do anything on the server"),
+  securityadmin: t("Manages logins and their permissions; can make itself sysadmin"),
+  serveradmin: t("Changes server settings and can shut the server down"),
+  setupadmin: t("Adds and removes linked servers"),
+  processadmin: t("Ends sessions running on the server"),
+  diskadmin: t("Manages disk files"),
+  dbcreator: t("Creates, changes, drops and restores databases"),
+  bulkadmin: t("Runs BULK INSERT"),
+  "##MS_DatabaseConnector##": t("Connects to every database without a user there"),
+  "##MS_DatabaseManager##": t("Creates and changes databases"),
+  "##MS_DefinitionReader##": t("Sees the definition of everything on the server"),
+  "##MS_LoginManager##": t("Creates, changes and drops logins"),
+  "##MS_PerformanceDefinitionReader##": t("Sees performance-related definitions"),
+  "##MS_SecurityDefinitionReader##": t("Sees security-related definitions"),
+  "##MS_ServerPerformanceStateReader##": t("Reads performance statistics"),
+  "##MS_ServerSecurityStateReader##": t("Reads security state"),
+  "##MS_ServerStateManager##": t("Reads server state and clears statistics"),
+  "##MS_ServerStateReader##": t("Reads server-wide activity and statistics"),
 };
 
 export const DATABASE_ROLES: Record<string, string> = {
-  db_owner: "Can do anything in the database",
-  db_datareader: "Reads every table and view",
-  db_datawriter: "Inserts, updates and deletes in every table",
-  db_ddladmin: "Creates, changes and drops tables and other objects",
-  db_securityadmin: "Manages roles and permissions in the database",
-  db_accessadmin: "Adds and removes database users",
-  db_backupoperator: "Backs up the database",
-  db_denydatareader: "Can't read any table, whatever else is granted",
-  db_denydatawriter: "Can't change any table, whatever else is granted",
+  db_owner: t("Can do anything in the database"),
+  db_datareader: t("Reads every table and view"),
+  db_datawriter: t("Inserts, updates and deletes in every table"),
+  db_ddladmin: t("Creates, changes and drops tables and other objects"),
+  db_securityadmin: t("Manages roles and permissions in the database"),
+  db_accessadmin: t("Adds and removes database users"),
+  db_backupoperator: t("Backs up the database"),
+  db_denydatareader: t("Can't read any table, whatever else is granted"),
+  db_denydatawriter: t("Can't change any table, whatever else is granted"),
 };
 
 /** Server-wide permissions worth granting directly, with what they allow. */
 export const SERVER_PERMISSIONS: { name: string; description: string }[] = [
-  { name: "CONNECT SQL", description: "Sign in to the server. Every login gets it when it's created." },
-  { name: "VIEW SERVER STATE", description: "See server-wide activity, sessions and statistics." },
-  { name: "VIEW ANY DEFINITION", description: "See the definition of everything on the server." },
-  { name: "VIEW ANY DATABASE", description: "See every database in the list (not what's inside)." },
-  { name: "CREATE ANY DATABASE", description: "Create databases." },
-  { name: "ALTER ANY DATABASE", description: "Change any database's settings." },
-  { name: "ALTER ANY LOGIN", description: "Create, change and drop logins." },
-  { name: "ALTER ANY CONNECTION", description: "End other sessions." },
-  { name: "ALTER TRACE", description: "Run traces and Extended Events sessions." },
-  { name: "ADMINISTER BULK OPERATIONS", description: "Run BULK INSERT." },
-  { name: "SHUTDOWN", description: "Shut the server down." },
-  { name: "CONTROL SERVER", description: "Everything a sysadmin can do, as a permission." },
+  { name: "CONNECT SQL", description: t("Sign in to the server. Every login gets it when it's created.") },
+  { name: "VIEW SERVER STATE", description: t("See server-wide activity, sessions and statistics.") },
+  { name: "VIEW ANY DEFINITION", description: t("See the definition of everything on the server.") },
+  { name: "VIEW ANY DATABASE", description: t("See every database in the list (not what's inside).") },
+  { name: "CREATE ANY DATABASE", description: t("Create databases.") },
+  { name: "ALTER ANY DATABASE", description: t("Change any database's settings.") },
+  { name: "ALTER ANY LOGIN", description: t("Create, change and drop logins.") },
+  { name: "ALTER ANY CONNECTION", description: t("End other sessions.") },
+  { name: "ALTER TRACE", description: t("Run traces and Extended Events sessions.") },
+  { name: "ADMINISTER BULK OPERATIONS", description: t("Run BULK INSERT.") },
+  { name: "SHUTDOWN", description: t("Shut the server down.") },
+  { name: "CONTROL SERVER", description: t("Everything a sysadmin can do, as a permission.") },
 ];
 
 export interface MsCatalog {
@@ -175,7 +176,7 @@ export interface MsLoginDesign {
 }
 
 const KIND_OF: Record<string, LoginKind> = { S: "sql", U: "windows", G: "group", R: "role" };
-const KIND_LABEL: Record<LoginKind, string> = { sql: "SQL login", windows: "Windows login", group: "Windows group", role: "Server role" };
+const KIND_LABEL: Record<LoginKind, string> = { sql: t("SQL login"), windows: t("Windows login"), group: t("Windows group"), role: t("Server role") };
 
 /**
  * Built in: ##MS_…## certificate logins, fixed roles, public, and Windows' own accounts
@@ -300,7 +301,7 @@ export function mssqlAccounts() {
       databaseNames(r),
     ]);
     const row = rows[0];
-    if (!row) throw new Error(`The login “${name}” doesn't exist any more.`);
+    if (!row) throw new Error(t("The login “{0}” doesn't exist any more.", name));
     const kind = KIND_OF[(row.type ?? "").trim()] ?? "sql";
     const databases: MsDatabaseUser[] = [];
     if (kind !== "role") {
@@ -440,7 +441,7 @@ export function mssqlAccounts() {
         item.perms[perm] = state;
         item.original[perm] = state;
       } else {
-        const label = `${state === "D" ? "DENY " : ""}${p.perm}${Number(p.col ?? 0) ? " on columns" : ""}`;
+        const label = `${state === "D" ? "DENY " : ""}${p.perm}${Number(p.col ?? 0) ? t(" on columns") : ""}`;
         if (!item.other.includes(label)) item.other.push(label);
       }
     }
@@ -468,22 +469,21 @@ export function mssqlAccounts() {
   function validate(dz: MsLoginDesign): string[] {
     const problems: string[] = [];
     const name = dz.name.trim();
-    const what = dz.kind === "role" ? "role" : "login";
-    if (!name) problems.push(`Give the ${what} a name.`);
-    else if (name.length > 128) problems.push("Names can be at most 128 characters long.");
+    if (!name) problems.push(dz.kind === "role" ? t("Give the role a name.") : t("Give the login a name."));
+    else if (name.length > 128) problems.push(t("Names can be at most 128 characters long."));
     if ((dz.kind === "windows" || dz.kind === "group") && name && !name.includes("\\") && !dz.original) {
-      problems.push("Windows accounts are written DOMAIN\\name, e.g. CONTOSO\\anna or the computer's name for a local account.");
+      problems.push(t("Windows accounts are written DOMAIN\\name, e.g. CONTOSO\\anna or the computer's name for a local account."));
     }
-    if (dz.kind === "sql" && !dz.original && !dz.password) problems.push("Give the login a password.");
-    if (dz.kind === "sql" && dz.checkExpiration && !dz.checkPolicy) problems.push("Password expiry needs the Windows password policy.");
+    if (dz.kind === "sql" && !dz.original && !dz.password) problems.push(t("Give the login a password."));
+    if (dz.kind === "sql" && dz.checkExpiration && !dz.checkPolicy) problems.push(t("Password expiry needs the Windows password policy."));
     if (dz.kind === "sql" && dz.mustChange && !(dz.checkPolicy && dz.checkExpiration)) {
-      problems.push("“Must change password” needs the password policy and expiry.");
+      problems.push(t("“Must change password” needs the password policy and expiry."));
     }
     if (dz.kind === "sql" && dz.mustChange && !dz.original?.mustChange && !dz.password) {
-      problems.push("“Must change password” is set together with a new password.");
+      problems.push(t("“Must change password” is set together with a new password."));
     }
     for (const row of dz.databases) {
-      if (!row.removed && !row.user.trim()) problems.push(`Give the user in ${row.database} a name.`);
+      if (!row.removed && !row.user.trim()) problems.push(t("Give the user in {0} a name.", row.database));
     }
     return problems;
   }
@@ -609,24 +609,24 @@ export function mssqlAccounts() {
 
     p.display = shown;
     if (dz.memberOf.includes("sysadmin") && !before.includes("sysadmin")) {
-      p.warnings.push("A sysadmin can do anything on the server: read and change every database, manage every login and run programs on the server.");
+      p.warnings.push(t("A sysadmin can do anything on the server: read and change every database, manage every login and run programs on the server."));
     }
     if (dz.memberOf.includes("securityadmin") && !before.includes("securityadmin")) {
-      p.warnings.push("A securityadmin can grant itself sysadmin, so treat it like one.");
+      p.warnings.push(t("A securityadmin can grant itself sysadmin, so treat it like one."));
     }
     if (sql && cat.windowsOnly && (!o || dz.password)) {
       p.warnings.push(
-        "This server only accepts Windows sign-in, so SQL logins can't connect yet. Switch it to “SQL Server and Windows Authentication mode” in the server's properties and restart it.",
+        t("This server only accepts Windows sign-in, so SQL logins can't connect yet. Switch it to “SQL Server and Windows Authentication mode” in the server's properties and restart it."),
       );
     }
     if (o && o.name.toLowerCase() === cat.current.toLowerCase() && dz.disabled && !o.disabled) {
-      p.warnings.push("Atomiq Studio is signed in with this login. Once it's disabled, new connections with it will fail.");
+      p.warnings.push(t("Atomiq Studio is signed in with this login. Once it's disabled, new connections with it will fail."));
     }
     if (o && o.name.toLowerCase() === cat.current.toLowerCase() && before.includes("sysadmin") && !dz.memberOf.includes("sysadmin")) {
-      p.warnings.push("Atomiq Studio is signed in with this login. Without sysadmin it may not be able to manage logins any more.");
+      p.warnings.push(t("Atomiq Studio is signed in with this login. Without sysadmin it may not be able to manage logins any more."));
     }
     if (dz.databases.some((r) => r.removed && r.original)) {
-      p.warnings.push("Removing a database user fails if it owns a schema or other objects there; hand them to another user first.");
+      p.warnings.push(t("Removing a database user fails if it owns a schema or other objects there; hand them to another user first."));
     }
     return p;
   }

@@ -22,6 +22,7 @@ import { connectionLabel, type OpenSession, type Tab } from "../lib/workspace";
 import type { Connection, ObjectRef, TableDetails } from "../lib/types";
 import { plural } from "../lib/format";
 import { cx } from "../lib/utils";
+import { t } from "../lib/i18n";
 
 type CompareTab = Extract<Tab, { kind: "data-compare" }>;
 
@@ -49,10 +50,10 @@ interface Result {
 }
 
 const STATUS_LABEL: Record<RowStatus, string> = {
-  different: "Different",
-  source: "Only in source",
-  target: "Only in target",
-  same: "Same",
+  different: t("Different"),
+  source: t("Only in source"),
+  target: t("Only in target"),
+  same: t("Same"),
 };
 
 export function DataCompareView({
@@ -138,8 +139,8 @@ export function DataCompareView({
   const script = useMemo(() => {
     if (!result || !rs || result.truncated) return null;
     return dataScript(rs.dialect, refOf(result.target), result.targetDetails, result.cmp, choice, [
-      `Makes the rows of ${placeText(result.target)} match ${placeText(result.source)}.`,
-      "Read it through before running it: deleted rows are gone once it commits.",
+      t("Makes the rows of {0} match {1}.", placeText(result.target), placeText(result.source)),
+      t("Read it through before running it: deleted rows are gone once it commits."),
     ]);
   }, [result, rs, choice]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -147,16 +148,16 @@ export function DataCompareView({
   const keySet = new Set(result?.cmp.key ?? []);
 
   return (
-    <section className="schema-diff data-compare" aria-label="Data compare">
+    <section className="schema-diff data-compare" aria-label={t("Data compare")}>
       <header className="view-header">
         <div className="view-title">
           <Rows3 size={16} aria-hidden="true" />
-          <h1 className="view-name">Data compare</h1>
+          <h1 className="view-name">{t("Data compare")}</h1>
           {result && !stale && (
             <span className="view-where">
               {result.cmp.counts.different + result.cmp.counts.source + result.cmp.counts.target === 0
-                ? `${plural(result.cmp.counts.same, "row")}, all the same`
-                : `${result.cmp.counts.different} different · ${result.cmp.counts.source} only in source · ${result.cmp.counts.target} only in target · ${result.cmp.counts.same} same`}
+                ? t("{0}, all the same", plural(result.cmp.counts.same, "row"))
+                : t("{0} different · {1} only in source · {2} only in target · {3} same", result.cmp.counts.different, result.cmp.counts.source, result.cmp.counts.target, result.cmp.counts.same)}
             </span>
           )}
         </div>
@@ -164,7 +165,7 @@ export function DataCompareView({
 
       <div className="diff-places">
         <PlacePicker
-          label="Source: the rows as they should be"
+          label={t("Source: the rows as they should be")}
           place={source}
           sessions={sessions}
           connections={connections}
@@ -175,7 +176,7 @@ export function DataCompareView({
           <ArrowRight size={16} aria-hidden="true" className="diff-arrow" />
           <IconButton
             icon={ArrowLeftRight}
-            label="Swap source and target"
+            label={t("Swap source and target")}
             spacing="compact"
             disabled={!target || !ts}
             onClick={() =>
@@ -185,7 +186,7 @@ export function DataCompareView({
           />
         </div>
         <PlacePicker
-          label="Target: the table the script changes"
+          label={t("Target: the table the script changes")}
           place={target}
           sessions={sessions}
           connections={connections}
@@ -196,8 +197,8 @@ export function DataCompareView({
 
       {details && match && (
         <div className="dc-options">
-          <div className="dc-key" role="group" aria-label="Key columns">
-            <span className="diff-place-label">Match rows by</span>
+          <div className="dc-key" role="group" aria-label={t("Key columns")}>
+            <span className="diff-place-label">{t("Match rows by")}</span>
             <div className="dc-chips">
               {match.pairs.map((p) => (
                 <button
@@ -213,32 +214,31 @@ export function DataCompareView({
             </div>
           </div>
           <div className="dc-where">
-            <TextField label="Filter, both sides" placeholder="WHERE … (optional)" value={where} onChange={(e) => setWhere(e.target.value)} />
+            <TextField label={t("Filter, both sides")} placeholder={t("WHERE … (optional)")} value={where} onChange={(e) => setWhere(e.target.value)} />
           </div>
           <Button appearance="primary" iconBefore={Rows3} disabled={key.length === 0 || same} loading={running} onClick={() => void compare()}>
-            {result ? "Compare again" : "Compare"}
+            {result ? t("Compare again") : t("Compare")}
           </Button>
         </div>
       )}
       {match && (match.onlySource.length > 0 || match.onlyTarget.length > 0) && (
         <p className="dc-note">
-          Not compared:{" "}
-          {[
+          {t("Not compared: {0}", [
             match.onlySource.length ? `${match.onlySource.join(", ")} (only in the source)` : null,
             match.onlyTarget.length ? `${match.onlyTarget.join(", ")} (only in the target)` : null,
           ]
             .filter(Boolean)
-            .join("; ")}
+            .join("; "))}
         </p>
       )}
 
       {running ? (
         <div className="view-loading">
-          <Spinner size={20} label="Reading both tables" />
+          <Spinner size={20} label={t("Reading both tables")} />
         </div>
       ) : error || detailsError ? (
         <div className="diff-message">
-          <SectionMessage appearance="danger" title={error ? "Couldn't compare" : "Couldn't read the tables"}>
+          <SectionMessage appearance="danger" title={error ? t("Couldn't compare") : t("Couldn't read the tables")}>
             {error ?? detailsError}
           </SectionMessage>
         </div>
@@ -248,44 +248,44 @@ export function DataCompareView({
             icon={Rows3}
             title={
               same
-                ? "Choose a different target"
+                ? t("Choose a different target")
                 : ready
                   ? details
                     ? key.length
-                      ? "Ready to compare"
-                      : "Choose a key"
-                    : "Reading the tables"
-                  : "Choose two tables"
+                      ? t("Ready to compare")
+                      : t("Choose a key")
+                    : t("Reading the tables")
+                  : t("Choose two tables")
             }
           >
             {same
-              ? "The source and target are the same table."
+              ? t("The source and target are the same table.")
               : ready && details && key.length === 0
-                ? "Neither table has a primary key or unique index on columns both have. Choose the columns that identify a row."
-                : `Rows are matched by their key and compared column by column, then a script of INSERT, UPDATE and DELETE statements makes the target's rows match the source's. Up to ${MAX_ROWS.toLocaleString()} rows a side; a filter narrows both.`}
+                ? t("Neither table has a primary key or unique index on columns both have. Choose the columns that identify a row.")
+                : t("Rows are matched by their key and compared column by column, then a script of INSERT, UPDATE and DELETE statements makes the target's rows match the source's. Up to {0} rows a side; a filter narrows both.", MAX_ROWS.toLocaleString())}
           </EmptyState>
         </div>
       ) : result.truncated ? (
         <div className="diff-message">
-          <SectionMessage appearance="warning" title={`More than ${MAX_ROWS.toLocaleString()} rows`}>
-            A side has more rows than are compared at once. Add a filter, for example on a range of the key, and compare the table in parts.
+          <SectionMessage appearance="warning" title={t("More than {0} rows", MAX_ROWS.toLocaleString())}>
+            {t("A side has more rows than are compared at once. Add a filter, for example on a range of the key, and compare the table in parts.")}
           </SectionMessage>
         </div>
       ) : (
         <div className={cx("dc-body", stale && "is-stale")}>
           {stale && (
-            <SectionMessage appearance="warning" title="The tables changed since this comparison">
-              Compare again to see the differences for what's chosen now.
+            <SectionMessage appearance="warning" title={t("The tables changed since this comparison")}>
+              {t("Compare again to see the differences for what's chosen now.")}
             </SectionMessage>
           )}
           {result.cmp.duplicates > 0 && (
-            <SectionMessage appearance="warning" title="The key isn't unique">
-              {plural(result.cmp.duplicates, "row")} share a key with another row and were left out. Match rows by more columns.
+            <SectionMessage appearance="warning" title={t("The key isn't unique")}>
+              {t("{0} share a key with another row and were left out. Match rows by more columns.", plural(result.cmp.duplicates, "row"))}
             </SectionMessage>
           )}
           <div className="dc-toolbar">
             <Segmented
-              label="Show"
+              label={t("Show")}
               value={show}
               onChange={setShow}
               options={(["different", "source", "target", "same"] as RowStatus[]).map((s) => ({
@@ -296,7 +296,7 @@ export function DataCompareView({
           </div>
           <div className="dc-grid-wrap">
             {rows.length === 0 ? (
-              <EmptyState icon={Rows3} title="No rows here" compact />
+              <EmptyState icon={Rows3} title={t("No rows here")} compact />
             ) : (
               <table className="dc-grid">
                 <thead>
@@ -334,7 +334,7 @@ export function DataCompareView({
             )}
             {rows.length > SHOWN && (
               <p className="dc-note">
-                Showing the first {SHOWN.toLocaleString()} of {rows.length.toLocaleString()}; the script covers them all.
+                {t("Showing the first {0} of {1}; the script covers them all.", SHOWN.toLocaleString(), rows.length.toLocaleString())}
               </p>
             )}
           </div>
@@ -342,22 +342,22 @@ export function DataCompareView({
             <Checkbox
               checked={choice.insert}
               onChange={(insert) => setChoice((c) => ({ ...c, insert }))}
-              label={`Insert ${plural(result.cmp.counts.source, "row")} only in source`}
+              label={t("Insert {0} only in source", plural(result.cmp.counts.source, "row"))}
             />
             <Checkbox
               checked={choice.update}
               onChange={(update) => setChoice((c) => ({ ...c, update }))}
-              label={`Update ${plural(result.cmp.counts.different, "different row")}`}
+              label={t("Update {0}", plural(result.cmp.counts.different, "different row"))}
             />
             <Checkbox
               checked={choice.delete}
               onChange={(del) => setChoice((c) => ({ ...c, delete: del }))}
-              label={`Delete ${plural(result.cmp.counts.target, "row")} only in target`}
+              label={t("Delete {0} only in target", plural(result.cmp.counts.target, "row"))}
             />
             <span className="diff-pane-spacer" />
             {script && script.skipped > 0 && (
-              <span className="dc-skipped" data-tooltip="Values too long to read here whole can't be written back">
-                {plural(script.skipped, "row")} left out
+              <span className="dc-skipped" data-tooltip={t("Values too long to read here whole can't be written back")}>
+                {t("{0} left out", plural(script.skipped, "row"))}
               </span>
             )}
             <Button
@@ -367,10 +367,10 @@ export function DataCompareView({
               disabled={!script?.sql || stale}
               onClick={() => {
                 void navigator.clipboard.writeText(script!.sql);
-                services.toast({ appearance: "success", title: "Copied the script", description: plural(script!.statements, "statement") });
+                services.toast({ appearance: "success", title: t("Copied the script"), description: plural(script!.statements, "statement") });
               }}
             >
-              Copy script
+              {t("Copy script")}
             </Button>
             <Button
               appearance="primary"
@@ -379,7 +379,7 @@ export function DataCompareView({
               disabled={!script?.sql || stale || !rs}
               onClick={() => onOpenQuery(result.target.connId, rs?.dialect.hasDatabases ? result.target.database : null, script!.sql)}
             >
-              Open in query tab
+              {t("Open in query tab")}
             </Button>
           </footer>
         </div>

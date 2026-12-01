@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.3.0 — 2026-12-01
+
+### Added
+- **German, French and Spanish**: the whole interface, its messages and the errors Atomiq Studio writes itself
+  are translated (about 1,400 texts), as in Inq and Logiq Studio. It starts in Windows' display language, or
+  English when that isn't one of the four; **Settings › Language** chooses another, and *Restart now* applies
+  it straight away. Key names follow the keyboard too (*Strg*, *Entf* in German).
+- The manual opens in the interface's language, and the German, French and Spanish manuals name buttons and
+  menus the way the interface now shows them.
+- The installer speaks English, German, Spanish or French, following Windows.
+
+### Fixed
+- Two warnings in the account editor still said “DB Studio”.
+
 ## 1.2.0 — 2026-11-30
 
 ### Added

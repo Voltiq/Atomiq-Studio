@@ -24,6 +24,7 @@ import { ENGINES, shortVersion } from "../lib/engines";
 import { connectionLabel, isDirty, tabTitle, type OpenSession, type Tab } from "../lib/workspace";
 import type { Connection } from "../lib/types";
 import { cx, MOD } from "../lib/utils";
+import { t } from "../lib/i18n";
 
 // ---------------------------------------------------------------------------
 // Top bar
@@ -55,7 +56,7 @@ export function TopBar({
       <div className="topbar-start">
         <IconButton
           icon={PanelLeft}
-          label={sidebarOpen ? "Hide explorer" : "Show explorer"}
+          label={sidebarOpen ? t("Hide explorer") : t("Show explorer")}
           shortcut={`${MOD}+B`}
           selected={sidebarOpen}
           onClick={onToggleSidebar}
@@ -77,23 +78,23 @@ export function TopBar({
                 <span className="hud-db">{database}</span>
               </>
             )}
-            {session.info.encrypted && <ShieldCheck size={14} className="hud-icon" aria-label="Encrypted" />}
+            {session.info.encrypted && <ShieldCheck size={14} className="hud-icon" aria-label={t("Encrypted")} />}
             {session.connection.readOnly && (
               <Lozenge appearance="warning" icon={Lock}>
-                read-only
+                {t("read-only")}
               </Lozenge>
             )}
           </>
         ) : (
-          <span className="hud-idle">Not connected</span>
+          <span className="hud-idle">{t("Not connected")}</span>
         )}
       </div>
 
       <div className="topbar-end">
-        <IconButton icon={SquareTerminal} label="New query" shortcut={`${MOD}+T`} disabled={!session} onClick={onNewQuery} />
-        <IconButton icon={theme === "dark" ? Sun : Moon} label={theme === "dark" ? "Light theme" : "Dark theme"} onClick={onToggleTheme} />
-        <IconButton icon={BookOpen} label="Manual" shortcut="F1" onClick={onManual} />
-        <IconButton icon={SettingsIcon} label="Settings" shortcut={`${MOD}+,`} onClick={onSettings} />
+        <IconButton icon={SquareTerminal} label={t("New query")} shortcut={`${MOD}+T`} disabled={!session} onClick={onNewQuery} />
+        <IconButton icon={theme === "dark" ? Sun : Moon} label={theme === "dark" ? t("Light theme") : t("Dark theme")} onClick={onToggleTheme} />
+        <IconButton icon={BookOpen} label={t("Manual")} shortcut="F1" onClick={onManual} />
+        <IconButton icon={SettingsIcon} label={t("Settings")} shortcut={`${MOD}+,`} onClick={onSettings} />
       </div>
     </header>
   );
@@ -122,7 +123,7 @@ export function TabStrip({
 }) {
   const colorOf = (connId: string) => connections.find((c) => c.id === connId)?.color ?? "none";
   return (
-    <div className="tabstrip" role="tablist" aria-label="Open tabs">
+    <div className="tabstrip" role="tablist" aria-label={t("Open tabs")}>
       {tabs.map((tab) => {
         const Icon =
           tab.kind === "query"
@@ -155,11 +156,11 @@ export function TabStrip({
             <span className={cx("tab-tag", `tag-${colorOf(tab.connId)}`)} aria-hidden="true" />
             <Icon size={14} className="tab-icon" aria-hidden="true" />
             <span className="tab-title">{tabTitle(tab)}</span>
-            {isDirty(tab) && <span className="tab-dirty" aria-label="Unsaved changes" />}
+            {isDirty(tab) && <span className="tab-dirty" aria-label={t("Unsaved changes")} />}
             <button
               type="button"
               className="tab-close"
-              aria-label={`Close ${tabTitle(tab)}`}
+              aria-label={t("Close {0}", tabTitle(tab))}
               onClick={(e) => {
                 e.stopPropagation();
                 onClose(tab.id);
@@ -170,7 +171,7 @@ export function TabStrip({
           </div>
         );
       })}
-      {canQuery && <IconButton icon={Plus} label="New query" shortcut={`${MOD}+T`} spacing="compact" onClick={onNewQuery} />}
+      {canQuery && <IconButton icon={Plus} label={t("New query")} shortcut={`${MOD}+T`} spacing="compact" onClick={onNewQuery} />}
     </div>
   );
 }

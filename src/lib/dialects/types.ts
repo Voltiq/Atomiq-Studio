@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import type { DbClient } from "../client";
 import type {
   CellValue,
@@ -177,13 +178,13 @@ export interface SchemaItem {
 
 /** The order and names of the explorer's groups. */
 export const SCHEMA_ITEM_GROUPS: { kind: SchemaItemKind; label: string }[] = [
-  { kind: "function", label: "Functions" },
-  { kind: "procedure", label: "Procedures" },
-  { kind: "macro", label: "Macros" },
-  { kind: "trigger", label: "Triggers" },
-  { kind: "event", label: "Events" },
-  { kind: "sequence", label: "Sequences" },
-  { kind: "type", label: "Types" },
+  { kind: "function", label: t("Functions") },
+  { kind: "procedure", label: t("Procedures") },
+  { kind: "macro", label: t("Macros") },
+  { kind: "trigger", label: t("Triggers") },
+  { kind: "event", label: t("Events") },
+  { kind: "sequence", label: t("Sequences") },
+  { kind: "type", label: t("Types") },
 ];
 
 export interface Dialect {

@@ -83,13 +83,14 @@ import {
   type TableSection,
 } from "./lib/workspace";
 import { clamp } from "./lib/utils";
+import { t } from "./lib/i18n";
 
 // The SQL editor and formatter are big; load them when the first query tab opens.
 const QueryView = lazy(() => import("./components/QueryView").then((m) => ({ default: m.QueryView })));
 
 const SQL_FILTERS = [
   { name: "SQL", extensions: ["sql"] },
-  { name: "All files", extensions: ["*"] },
+  { name: t("All files"), extensions: ["*"] },
 ];
 
 type Dialog =
@@ -120,8 +121,9 @@ function Workspace() {
   const [prefs, setPrefs] = useState(loadPrefs);
   const [theme, setTheme] = useState<Theme>(() => resolveTheme(loadSettings().theme));
   const [dialog, setDialog] = useState<Dialog>(null);
+  // "Query 3" in any language (the title may have been made in another one): the number goes on.
   const queryCounter = useRef(
-    1 + Math.max(0, ...restored.tabs.map((t) => (t.kind === "query" ? Number(/^Query (\d+)$/.exec(t.title)?.[1] ?? 0) : 0))),
+    1 + Math.max(0, ...restored.tabs.map((t) => (t.kind === "query" && !t.path ? Number(/^\S+ (\d+)$/.exec(t.title)?.[1] ?? 0) : 0))),
   );
   const catalog = useCatalog(sessions);
   const sessionsRef = useRef(sessions);
@@ -175,10 +177,10 @@ function Workspace() {
           password = (await api.secretGet(secretKey(c.id)).catch(() => null)) ?? "";
         } else {
           const typed = await services.prompt({
-            title: `Connect to ${connectionLabel(c)}`,
-            label: `Password for ${c.user || "this user"}`,
+            title: t("Connect to {0}", connectionLabel(c)),
+            label: t("Password for {0}", c.user || "this user"),
             password: true,
-            confirmLabel: "Connect",
+            confirmLabel: t("Connect"),
           });
           if (typed === null) return;
           password = typed;
@@ -202,9 +204,9 @@ function Workspace() {
       } catch (e) {
         services.toast({
           appearance: "error",
-          title: `Couldn't connect to ${connectionLabel(c)}`,
+          title: t("Couldn't connect to {0}", connectionLabel(c)),
           description: errorText(e),
-          actions: [{ label: "Edit connection", onClick: () => setDialog({ kind: "connection", conn: c, isNew: false }) }],
+          actions: [{ label: t("Edit connection"), onClick: () => setDialog({ kind: "connection", conn: c, isNew: false }) }],
         });
       } finally {
         setConnecting((all) => {
@@ -241,14 +243,14 @@ function Workspace() {
       if (!tunnelOn(c) || !c.ssh?.savePassword) await api.secretDelete(sshSecretKey(c.id)).catch(() => {});
       else if (sshSecret !== null) await api.secretSet(sshSecretKey(c.id), sshSecret);
     } catch (e) {
-      services.toast({ appearance: "warning", title: "The password wasn't saved", description: errorText(e) });
+      services.toast({ appearance: "warning", title: t("The password wasn't saved"), description: errorText(e) });
     }
     setConnections((all) => (all.some((x) => x.id === c.id) ? all.map((x) => (x.id === c.id ? c : x)) : [...all, c]));
     setDialog(null);
     if (sessionsRef.current[c.id]) {
       disconnect(c.id);
       if (!andConnect) {
-        services.toast({ appearance: "info", title: "Disconnected", description: "Connect again to use the new settings." });
+        services.toast({ appearance: "info", title: t("Disconnected"), description: t("Connect again to use the new settings.") });
         return;
       }
     }
@@ -271,16 +273,16 @@ function Workspace() {
     setConnections((all) => [...all, ...added.map((a) => a.connection)]);
     services.toast({
       appearance: unsaved ? "warning" : "success",
-      title: added.length === 1 ? "Imported 1 connection" : `Imported ${added.length} connections`,
-      description: unsaved ? `${unsaved} of their passwords couldn't be saved; you'll be asked for them.` : undefined,
+      title: added.length === 1 ? t("Imported 1 connection") : t("Imported {0} connections", added.length),
+      description: unsaved ? t("{0} of their passwords couldn't be saved; you'll be asked for them.", unsaved) : undefined,
     });
   }
 
   async function deleteConnection(c: Connection) {
     const ok = await services.confirm({
-      title: `Delete ${connectionLabel(c)}?`,
-      body: "The saved connection and its password are removed. The database itself is not touched.",
-      confirmLabel: "Delete",
+      title: t("Delete {0}?", connectionLabel(c)),
+      body: t("The saved connection and its password are removed. The database itself is not touched."),
+      confirmLabel: t("Delete"),
       appearance: "danger",
     });
     if (!ok) return;
@@ -302,9 +304,9 @@ function Workspace() {
         else
           services.toast({
             appearance: "info",
-            title: `Atomiq Studio ${update.version} is available`,
-            description: "Install it from Settings › Updates.",
-            actions: [{ label: "Open Settings", onClick: () => setDialog({ kind: "settings" }) }],
+            title: t("Atomiq Studio {0} is available", update.version),
+            description: t("Install it from Settings › Updates."),
+            actions: [{ label: t("Open Settings"), onClick: () => setDialog({ kind: "settings" }) }],
           });
       });
     }, 3000);
@@ -318,7 +320,7 @@ function Workspace() {
       try {
         kind = await api.databaseKind(path);
       } catch (e) {
-        services.toast({ appearance: "error", title: "Couldn't open the file", description: errorText(e) });
+        services.toast({ appearance: "error", title: t("Couldn't open the file"), description: errorText(e) });
         return;
       }
       const { connection, isNew } = connectionForFile(connectionsRef.current, path, kind);
@@ -367,7 +369,7 @@ function Workspace() {
   function openServer(connId?: string | null) {
     const id = connId ?? currentConnId;
     if (!id || !sessions[id]) {
-      services.toast({ appearance: "info", title: "Connect to a database first" });
+      services.toast({ appearance: "info", title: t("Connect to a database first") });
       return;
     }
     const existing = tabsRef.current.find((t) => t.kind === "server" && t.connId === id);
@@ -385,15 +387,15 @@ function Workspace() {
     const id = connId ?? currentConnId;
     const s = id ? sessions[id] : null;
     if (!id || !s) {
-      services.toast({ appearance: "info", title: "Connect to a database first" });
+      services.toast({ appearance: "info", title: t("Connect to a database first") });
       return;
     }
     const db = database ?? (s.dialect.hasDatabases ? s.info.database || s.connection.database : SQLITE_MAIN);
     if (!db) {
       services.toast({
         appearance: "info",
-        title: "Choose a database first",
-        description: "Right-click a schema or database in the explorer and choose ER diagram.",
+        title: t("Choose a database first"),
+        description: t("Right-click a schema or database in the explorer and choose ER diagram."),
       });
       return;
     }
@@ -413,15 +415,15 @@ function Workspace() {
     const id = connId ?? currentConnId;
     const s = id ? sessions[id] : null;
     if (!id || !s) {
-      services.toast({ appearance: "info", title: "Connect to a database first" });
+      services.toast({ appearance: "info", title: t("Connect to a database first") });
       return;
     }
     const db = database ?? (s.dialect.hasDatabases ? s.info.database || s.connection.database : SQLITE_MAIN);
     if (!db) {
       services.toast({
         appearance: "info",
-        title: "Choose a database first",
-        description: "Right-click a schema or database in the explorer and choose Compare schema.",
+        title: t("Choose a database first"),
+        description: t("Right-click a schema or database in the explorer and choose Compare schema."),
       });
       return;
     }
@@ -436,7 +438,7 @@ function Workspace() {
     const id = connId ?? currentConnId;
     const s = id ? sessions[id] : null;
     if (!id || !s) {
-      services.toast({ appearance: "info", title: "Connect to a database first" });
+      services.toast({ appearance: "info", title: t("Connect to a database first") });
       return;
     }
     const db = ref?.database ?? (s.dialect.hasDatabases ? s.info.database || s.connection.database : SQLITE_MAIN);
@@ -450,15 +452,15 @@ function Workspace() {
     const id = connId ?? currentConnId;
     const s = id ? sessions[id] : null;
     if (!id || !s) {
-      services.toast({ appearance: "info", title: "Connect to a database first" });
+      services.toast({ appearance: "info", title: t("Connect to a database first") });
       return;
     }
     const db = database ?? (s.dialect.hasDatabases ? s.info.database || s.connection.database : "main");
     if (!db) {
       services.toast({
         appearance: "info",
-        title: "Choose a database first",
-        description: "Right-click a database in the explorer and choose New table.",
+        title: t("Choose a database first"),
+        description: t("Right-click a database in the explorer and choose New table."),
       });
       return;
     }
@@ -476,7 +478,7 @@ function Workspace() {
   function newQuery(connId?: string | null, database?: string | null, sql = "", file?: { path: string }, title?: string) {
     const id = connId ?? currentConnId;
     if (!id || !sessions[id]) {
-      services.toast({ appearance: "info", title: "Connect to a database first" });
+      services.toast({ appearance: "info", title: t("Connect to a database first") });
       return;
     }
     const s = sessions[id];
@@ -484,7 +486,7 @@ function Workspace() {
       id: newId(),
       kind: "query",
       connId: id,
-      title: file ? fileName(file.path) : (title ?? `Query ${queryCounter.current++}`),
+      title: file ? fileName(file.path) : (title ?? t("Query {0}", queryCounter.current++)),
       sql,
       database: database !== undefined ? database : s.dialect.hasDatabases ? s.info.database : null,
       ...(file ? { path: file.path, savedSql: sql } : {}),
@@ -495,7 +497,7 @@ function Workspace() {
 
   async function openSqlFile() {
     if (!currentConnId) {
-      services.toast({ appearance: "info", title: "Connect to a database first" });
+      services.toast({ appearance: "info", title: t("Connect to a database first") });
       return;
     }
     const path = await openDialog({ filters: SQL_FILTERS, multiple: false, directory: false });
@@ -509,7 +511,7 @@ function Workspace() {
       const text = await api.readTextFile(path);
       newQuery(currentConnId, undefined, text, { path });
     } catch (e) {
-      services.toast({ appearance: "error", title: "The file couldn't be opened", description: errorText(e) });
+      services.toast({ appearance: "error", title: t("The file couldn't be opened"), description: errorText(e) });
     }
   }
 
@@ -518,9 +520,9 @@ function Workspace() {
     if (!tab) return;
     if (isDirty(tab)) {
       const ok = await services.confirm({
-        title: `Close ${tab.kind === "query" ? tab.title : "this tab"} without saving?`,
-        body: "Your changes to this file will be lost.",
-        confirmLabel: "Close without saving",
+        title: tab.kind === "query" ? t("Close {0} without saving?", tab.title) : t("Close this tab without saving?"),
+        body: t("Your changes to this file will be lost."),
+        confirmLabel: t("Close without saving"),
         appearance: "danger",
       });
       if (!ok) return;
@@ -656,7 +658,7 @@ function Workspace() {
       const open = !!sessions[c.id];
       items.push({
         id: `c:${c.id}`,
-        label: `${open ? "Disconnect from" : "Connect to"} ${connectionLabel(c)}`,
+        label: `${open ? t("Disconnect from") : t("Connect to")} ${connectionLabel(c)}`,
         group: "Connections",
         icon: open ? <Unplug size={14} /> : <EngineMark engine={c.engine} color={c.color} />,
         run: () => (open ? disconnect(c.id) : void connect(c)),
@@ -671,34 +673,34 @@ function Workspace() {
       group: "Commands",
     });
     if (currentSession) {
-      items.push(cmd("query", "New query", <SquareTerminal size={14} />, () => newQuery(), "Ctrl+T"));
-      items.push(cmd("open", "Open SQL file…", <FileCode2 size={14} />, () => void openSqlFile(), "Ctrl+O"));
-      items.push(cmd("table", "New table…", <Table2 size={14} />, () => newTable()));
-      items.push(cmd("server", "Server overview", <ServerIcon size={14} />, () => openServer()));
-      items.push(cmd("diagram", "ER diagram", <Network size={14} />, () => openDiagram()));
-      items.push(cmd("diff", "Compare schema…", <GitCompareArrows size={14} />, () => openSchemaDiff()));
-      items.push(cmd("compare", "Compare data…", <Rows3 size={14} />, () => openDataCompare()));
+      items.push(cmd("query", t("New query"), <SquareTerminal size={14} />, () => newQuery(), "Ctrl+T"));
+      items.push(cmd("open", t("Open SQL file…"), <FileCode2 size={14} />, () => void openSqlFile(), "Ctrl+O"));
+      items.push(cmd("table", t("New table…"), <Table2 size={14} />, () => newTable()));
+      items.push(cmd("server", t("Server overview"), <ServerIcon size={14} />, () => openServer()));
+      items.push(cmd("diagram", t("ER diagram"), <Network size={14} />, () => openDiagram()));
+      items.push(cmd("diff", t("Compare schema…"), <GitCompareArrows size={14} />, () => openSchemaDiff()));
+      items.push(cmd("compare", t("Compare data…"), <Rows3 size={14} />, () => openDataCompare()));
     }
-    items.push(cmd("conn", "New connection…", <Plus size={14} />, newConnection, "Ctrl+N"));
-    items.push(cmd("import", "Import connections…", <FileInput size={14} />, openImport));
+    items.push(cmd("conn", t("New connection…"), <Plus size={14} />, newConnection, "Ctrl+N"));
+    items.push(cmd("import", t("Import connections…"), <FileInput size={14} />, openImport));
     items.push(
       cmd(
         "sidebar",
-        prefs.sidebarOpen ? "Hide explorer" : "Show explorer",
+        prefs.sidebarOpen ? t("Hide explorer") : t("Show explorer"),
         <PanelLeft size={14} />,
         () => setPrefs((p) => ({ ...p, sidebarOpen: !p.sidebarOpen })),
         "Ctrl+B",
       ),
     );
     items.push(
-      cmd("theme", theme === "dark" ? "Switch to Porcelain (light)" : "Switch to Graphite (dark)", <Moon size={14} />, () =>
+      cmd("theme", theme === "dark" ? t("Switch to Porcelain (light)") : t("Switch to Graphite (dark)"), <Moon size={14} />, () =>
         setSettings((x) => ({ ...x, theme: theme === "dark" ? "light" : "dark" })),
       ),
     );
-    items.push(cmd("settings", "Settings", <SettingsIcon size={14} />, () => setDialog({ kind: "settings" }), "Ctrl+,"));
-    items.push(cmd("manual", "Manual", <BookOpen size={14} />, () => setDialog({ kind: "manual" }), "F1"));
-    items.push(cmd("shortcuts", "Keyboard shortcuts", <Keyboard size={14} />, () => setDialog({ kind: "shortcuts" }), "Shift+F1"));
-    if (activeId) items.push(cmd("close", "Close tab", <Plug size={14} />, () => void closeTab(activeId), "Ctrl+W"));
+    items.push(cmd("settings", t("Settings"), <SettingsIcon size={14} />, () => setDialog({ kind: "settings" }), "Ctrl+,"));
+    items.push(cmd("manual", t("Manual"), <BookOpen size={14} />, () => setDialog({ kind: "manual" }), "F1"));
+    items.push(cmd("shortcuts", t("Keyboard shortcuts"), <Keyboard size={14} />, () => setDialog({ kind: "shortcuts" }), "Shift+F1"));
+    if (activeId) items.push(cmd("close", t("Close tab"), <Plug size={14} />, () => void closeTab(activeId), "Ctrl+W"));
     return items;
     // Commands read the latest state when they run; the list follows what's shown.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -797,10 +799,10 @@ function Workspace() {
                     conn && (
                       <div className="tab-offline">
                         <EngineMark engine={conn.engine} color={conn.color} size="large" />
-                        <p className="tab-offline-title">{connectionLabel(conn)} isn't connected</p>
-                        <p className="tab-offline-body">This tab was open last time. Connect to pick up where you left off.</p>
+                        <p className="tab-offline-title">{t("{0} isn't connected", connectionLabel(conn))}</p>
+                        <p className="tab-offline-body">{t("This tab was open last time. Connect to pick up where you left off.")}</p>
                         <Button appearance="primary" iconBefore={Plug} loading={connecting.has(conn.id)} onClick={() => void connect(conn)}>
-                          Connect
+                          {t("Connect")}
                         </Button>
                       </div>
                     )
@@ -823,7 +825,7 @@ function Workspace() {
                       sessions={sessions}
                       connections={connections}
                       onChange={(patch) => patchTab(tab.id, patch)}
-                      onOpenQuery={(connId, database, sql) => newQuery(connId, database, sql, undefined, "Data sync")}
+                      onOpenQuery={(connId, database, sql) => newQuery(connId, database, sql, undefined, t("Data sync"))}
                     />
                   ) : tab.kind === "schema-diff" ? (
                     <SchemaDiffView
@@ -831,7 +833,7 @@ function Workspace() {
                       sessions={sessions}
                       connections={connections}
                       onChange={(patch) => patchTab(tab.id, patch)}
-                      onOpenQuery={(connId, database, sql) => newQuery(connId, database, sql, undefined, "Migration")}
+                      onOpenQuery={(connId, database, sql) => newQuery(connId, database, sql, undefined, t("Migration"))}
                     />
                   ) : tab.kind === "diagram" ? (
                     <ErdView tab={tab} session={s} onOpenTable={(ref) => openObject(tab.connId, ref, "table", "structure")} />
@@ -844,10 +846,10 @@ function Workspace() {
                       onNewQuery={(database) => newQuery(tab.connId, s.dialect.hasDatabases ? database : null)}
                     />
                   ) : tab.kind === "new-table" ? (
-                    <section className="table-view" aria-label="New table">
+                    <section className="table-view" aria-label={t("New table")}>
                       <header className="view-header">
                         <div className="view-title">
-                          <h1 className="view-name">New table</h1>
+                          <h1 className="view-name">{t("New table")}</h1>
                           <span className="view-where">{[s.dialect.hasDatabases ? tab.database : null, tab.schema].filter(Boolean).join(" · ")}</span>
                         </div>
                       </header>
@@ -872,7 +874,7 @@ function Workspace() {
                     <Suspense
                       fallback={
                         <div className="view-loading">
-                          <Spinner size={20} label="Loading the editor" />
+                          <Spinner size={20} label={t("Loading the editor")} />
                         </div>
                       }
                     >

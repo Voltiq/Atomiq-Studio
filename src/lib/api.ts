@@ -1,5 +1,6 @@
 import type { ImportKind, ImportSource } from "./connectionImport";
 import { invoke } from "@tauri-apps/api/core";
+import { te } from "./i18n";
 import type {
   ConnectConfig,
   ConnectResult,
@@ -61,11 +62,12 @@ export const api = {
 };
 
 /** Tauri rejects with plain strings; normalise anything else. */
+/** An error as text for the interface; the backend's own sentences are translated (see backendText.ts). */
 export function errorText(e: unknown): string {
-  if (typeof e === "string") return e;
-  if (e instanceof Error) return e.message;
+  if (typeof e === "string") return te(e);
+  if (e instanceof Error) return te(e.message);
   if (e && typeof e === "object" && "message" in e && typeof e.message === "string") {
-    return e.message;
+    return te(e.message);
   }
   return String(e);
 }
