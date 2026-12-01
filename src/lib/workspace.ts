@@ -122,8 +122,8 @@ export const SQLITE_MAIN = "main";
 export interface SshSecret {
   /** SSH password, or the key's passphrase. */
   secret: string;
-  /** A host key fingerprint the user just accepted. */
-  trust?: string | null;
+  /** Host key fingerprints the user just accepted. */
+  trust?: string[];
 }
 
 export function connectConfig(c: Connection, password: string, createFile = false, ssh: SshSecret = { secret: "" }): ConnectConfig {
@@ -152,17 +152,18 @@ export function connectConfig(c: Connection, password: string, createFile = fals
           password: tunnel.auth === "password" ? ssh.secret : "",
           keyFile: tunnel.auth === "key" ? tunnel.keyFile.trim() : "",
           passphrase: tunnel.auth === "key" ? ssh.secret : "",
-          trustHostKey: ssh.trust ?? null,
+          jump: (tunnel.jump ?? "").trim(),
+          trustHostKeys: ssh.trust ?? [],
         }
       : null,
     windowsAuth: c.engine === "mssql" && usesWindowsSignIn(c),
   };
 }
 
-/** The fingerprint in an "unknown SSH host key" error, if it is one. */
-export function unknownHostKey(error: string): string | null {
-  const m = /ssh-unknown-host:(\S+)/.exec(error);
-  return m ? m[1] : null;
+/** The fingerprint and `host:port` in an "unknown SSH host key" error, if it is one. */
+export function unknownHostKey(error: string): { fingerprint: string; host: string } | null {
+  const m = /ssh-unknown-host:(\S+) (\S+)/.exec(error);
+  return m ? { fingerprint: m[1], host: m[2] } : null;
 }
 
 /** A new connection's tunnel settings. */

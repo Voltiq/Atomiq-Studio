@@ -1509,4 +1509,17 @@ export const es: Record<string, string> = {
   "your Windows account": "tu cuenta de Windows",
   "Zoom in": "Acercar",
   "Zoom out": "Alejar",
+  "Jump host": "Host de salto",
+  "Optional. The SSH host is reached through this server first, signed in the same way.":
+    "Opcional. Al host SSH se llega primero a través de este servidor, con el mismo inicio de sesión.",
+  "SSH agent": "Agente SSH",
+  "Signs in with the keys in the OpenSSH Authentication Agent or Pageant, whichever is running. Nothing is stored here.":
+    "Inicia sesión con las claves del OpenSSH Authentication Agent o de Pageant, el que esté en marcha. Aquí no se guarda nada.",
+  "The jump host “{0}” should look like user@host:port.": "El host de salto «{0}» debe tener la forma usuario@host:puerto.",
+  "The jump host {0} couldn't reach {1}:{2}: {3}": "El host de salto {0} no pudo llegar a {1}:{2}: {3}",
+  "No SSH agent is running. Start the OpenSSH Authentication Agent service or Pageant, and add your key to it.":
+    "No hay ningún agente SSH en marcha. Inicia el servicio OpenSSH Authentication Agent o Pageant y añade tu clave.",
+  "The SSH agent holds no keys. Add yours with ssh-add, or load it in Pageant.":
+    "El agente SSH no tiene claves. Añade la tuya con ssh-add o cárgala en Pageant.",
+  "The SSH server didn't accept any of the SSH agent's keys for {0}.": "El servidor SSH no aceptó ninguna de las claves del agente SSH para {0}.",
 };

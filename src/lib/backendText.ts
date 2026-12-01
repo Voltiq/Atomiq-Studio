@@ -58,4 +58,9 @@ export const BACKEND_TEXT: string[] = [
   "This file isn't a DuckDB database, or it's damaged. ({0})",
   "This file isn't a SQLite database, or it's damaged. ({0})",
   "Windows sign-in only works on Windows.",
+  "No SSH agent is running. Start the OpenSSH Authentication Agent service or Pageant, and add your key to it.",
+  "The jump host “{0}” should look like user@host:port.",
+  "The jump host {0} couldn't reach {1}:{2}: {3}",
+  "The SSH agent holds no keys. Add yours with ssh-add, or load it in Pageant.",
+  "The SSH server didn't accept any of the SSH agent's keys for {0}.",
 ];

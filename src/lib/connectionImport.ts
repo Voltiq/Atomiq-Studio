@@ -183,13 +183,14 @@ export function parseDbeaver(source: ImportSource): ImportCandidate[] {
         if (hid === "ssh_tunnel") {
           const sshCreds: Json = secret["network/ssh_tunnel"] ?? {};
           const keyAuth = /key/i.test(str(props.authType));
+          const agentAuth = /agent/i.test(str(props.authType));
           c.ssh = {
             ...blankSsh(),
             enabled: true,
             host: str(props.host),
             port: toPort(props.port, 22),
             user: str(sshCreds.user) || str(props.user),
-            auth: keyAuth ? "key" : "password",
+            auth: agentAuth ? "agent" : keyAuth ? "key" : "password",
             keyFile: str(props.keyPath),
             savePassword: h["save-password"] !== false,
           };

@@ -1521,4 +1521,17 @@ export const de: Record<string, string> = {
   "your Windows account": "Ihr Windows-Konto",
   "Zoom in": "Vergrößern",
   "Zoom out": "Verkleinern",
+  "Jump host": "Jump-Host",
+  "Optional. The SSH host is reached through this server first, signed in the same way.":
+    "Optional. Der SSH-Host wird zuerst über diesen Server erreicht, mit derselben Anmeldung.",
+  "SSH agent": "SSH-Agent",
+  "Signs in with the keys in the OpenSSH Authentication Agent or Pageant, whichever is running. Nothing is stored here.":
+    "Meldet sich mit den Schlüsseln im OpenSSH Authentication Agent oder in Pageant an, je nachdem, was läuft. Hier wird nichts gespeichert.",
+  "The jump host “{0}” should look like user@host:port.": "Der Jump-Host „{0}“ sollte die Form benutzer@host:port haben.",
+  "The jump host {0} couldn't reach {1}:{2}: {3}": "Der Jump-Host {0} hat {1}:{2} nicht erreicht: {3}",
+  "No SSH agent is running. Start the OpenSSH Authentication Agent service or Pageant, and add your key to it.":
+    "Es läuft kein SSH-Agent. Starten Sie den Dienst „OpenSSH Authentication Agent“ oder Pageant und fügen Sie Ihren Schlüssel hinzu.",
+  "The SSH agent holds no keys. Add yours with ssh-add, or load it in Pageant.":
+    "Der SSH-Agent enthält keine Schlüssel. Fügen Sie Ihren mit ssh-add hinzu oder laden Sie ihn in Pageant.",
+  "The SSH server didn't accept any of the SSH agent's keys for {0}.": "Der SSH-Server hat keinen der Schlüssel des SSH-Agents für {0} akzeptiert.",
 };

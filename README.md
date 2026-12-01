@@ -27,7 +27,8 @@ with a porcelain light twin, one violet accent, Geist and Geist Mono, and depth 
 
 - Connection manager with colour tags, `postgres://…` address pasting, TLS modes, read-only connections, and
   passwords in Windows Credential Manager
-- SSH tunnels (password or key, checked against `known_hosts`), CA and client certificates, connection groups,
+- SSH tunnels (password, key file or SSH agent, through a jump host if needed, checked against `known_hosts`),
+  CA and client certificates, connection groups,
   and automatic reconnects after network drops
 - Import connections from DBeaver, HeidiSQL and pgpass, with their folders, tunnels and saved passwords
 - ER diagrams of a schema with auto-layout, draggable tables and SVG / PNG export
@@ -80,8 +81,9 @@ python scripts/make-demo-db.py test-data/demo-shop.db   # a SQLite database to t
 cd src-tauri && cargo test
 ```
 
-`cargo test` always runs the SQLite, DuckDB, Credential Manager and SSH tunnel tests (against an SSH server it starts
-itself). Set `ATOMIQ_TEST_MYSQL=user:password@127.0.0.1:3306` (and `ATOMIQ_TEST_MYSQL_DB` to work in an existing
+`cargo test` always runs the SQLite, DuckDB, Credential Manager and SSH tunnel tests (against SSH servers and an SSH
+agent it starts itself). `ATOMIQ_TEST_SSH=user:password@host:port`, with `ATOMIQ_TEST_SSH_JUMP=host:port`,
+`ATOMIQ_TEST_SSH_KEY` and `SSH_AUTH_SOCK`, also tries real OpenSSH servers, tunnelling to `ATOMIQ_TEST_MYSQL`. Set `ATOMIQ_TEST_MYSQL=user:password@127.0.0.1:3306` (and `ATOMIQ_TEST_MYSQL_DB` to work in an existing
 database) or `ATOMIQ_TEST_PG` to also test against real servers; `scripts/demo-shop.mariadb.sql` fills a MariaDB
 database with the demo shop, `scripts/demo-shop.postgres.sql` a PostgreSQL one. `ATOMIQ_DUCKDB_DEMO=path cargo test duckdb_demo -- --ignored` writes a DuckDB demo file.
 `ATOMIQ_TEST_MSSQL=windows@localhost:1433` (or `user:password@host:port`) tests against SQL Server, and

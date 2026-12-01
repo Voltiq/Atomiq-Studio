@@ -32,7 +32,9 @@ export function SshSection({
         checked={ssh.enabled}
         onChange={(enabled) => onChange({ enabled })}
         label={t("Connect through an SSH tunnel")}
-        description={t("The database is reached from the SSH server, so its host can be a private address, or localhost for the SSH server itself. Host keys are checked against your known_hosts.")}
+        description={t(
+          "The database is reached from the SSH server, so its host can be a private address, or localhost for the SSH server itself. Host keys are checked against your known_hosts.",
+        )}
       />
       {ssh.enabled && (
         <>
@@ -54,6 +56,14 @@ export function SshSection({
               onChange={(e) => onChange({ port: Number(e.target.value.replace(/\D/g, "")) || 0 })}
             />
           </div>
+          <TextField
+            label={t("Jump host")}
+            value={ssh.jump ?? ""}
+            mono
+            placeholder="user@jump.example.com:22"
+            helper={t("Optional. The SSH host is reached through this server first, signed in the same way.")}
+            onChange={(e) => onChange({ jump: e.target.value })}
+          />
           <div className="conn-row">
             <TextField
               label={t("SSH user")}
@@ -70,6 +80,7 @@ export function SshSection({
                 options={[
                   { value: "password", label: t("Password") },
                   { value: "key", label: t("Key file") },
+                  { value: "agent", label: t("SSH agent") },
                 ]}
                 onChange={(auth) => onChange({ auth })}
               />
@@ -90,20 +101,28 @@ export function SshSection({
               </Button>
             </div>
           )}
-          <TextField
-            label={ssh.auth === "key" ? t("Key passphrase") : t("SSH password")}
-            type="password"
-            autoComplete="new-password"
-            value={secret ?? ""}
-            placeholder={savedHint || (ssh.auth === "key" ? t("Only if the key has one") : "")}
-            onChange={(e) => onSecret(e.target.value)}
-          />
-          <Toggle
-            checked={ssh.savePassword}
-            onChange={(savePassword) => onChange({ savePassword })}
-            label={ssh.auth === "key" ? t("Remember passphrase") : t("Remember SSH password")}
-            description={t("Kept in Windows Credential Manager.")}
-          />
+          {ssh.auth === "agent" ? (
+            <p className="field-message conn-note">
+              {t("Signs in with the keys in the OpenSSH Authentication Agent or Pageant, whichever is running. Nothing is stored here.")}
+            </p>
+          ) : (
+            <>
+              <TextField
+                label={ssh.auth === "key" ? t("Key passphrase") : t("SSH password")}
+                type="password"
+                autoComplete="new-password"
+                value={secret ?? ""}
+                placeholder={savedHint || (ssh.auth === "key" ? t("Only if the key has one") : "")}
+                onChange={(e) => onSecret(e.target.value)}
+              />
+              <Toggle
+                checked={ssh.savePassword}
+                onChange={(savePassword) => onChange({ savePassword })}
+                label={ssh.auth === "key" ? t("Remember passphrase") : t("Remember SSH password")}
+                description={t("Kept in Windows Credential Manager.")}
+              />
+            </>
+          )}
         </>
       )}
     </>

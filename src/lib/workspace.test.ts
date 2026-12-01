@@ -6,11 +6,14 @@ import { blankSsh, connectConfig, unknownHostKey } from "./workspace";
 describe("connectConfig", () => {
   it("sends the tunnel with the right secret for each sign-in", () => {
     const c = { ...emptyConnection(), ssh: { ...blankSsh(), enabled: true, host: " jump ", user: "me" } };
-    const pw = connectConfig(c, "db", false, { secret: "s3cret", trust: "SHA256:abc" });
-    expect(pw.ssh).toMatchObject({ host: "jump", port: 22, auth: "password", password: "s3cret", passphrase: "", trustHostKey: "SHA256:abc" });
+    const pw = connectConfig(c, "db", false, { secret: "s3cret", trust: ["SHA256:abc"] });
+    expect(pw.ssh).toMatchObject({ host: "jump", port: 22, auth: "password", password: "s3cret", passphrase: "", jump: "", trustHostKeys: ["SHA256:abc"] });
 
     const key = connectConfig({ ...c, ssh: { ...c.ssh, auth: "key", keyFile: "C:\k" } }, "db", false, { secret: "pass" });
-    expect(key.ssh).toMatchObject({ auth: "key", keyFile: "C:\k", password: "", passphrase: "pass", trustHostKey: null });
+    expect(key.ssh).toMatchObject({ auth: "key", keyFile: "C:\k", password: "", passphrase: "pass", trustHostKeys: [] });
+
+    const agent = connectConfig({ ...c, ssh: { ...c.ssh, auth: "agent", keyFile: "C:\k", jump: " me@bastion:2222 " } }, "db", false, { secret: "x" });
+    expect(agent.ssh).toMatchObject({ auth: "agent", keyFile: "", password: "", passphrase: "", jump: "me@bastion:2222" });
   });
 
   it("leaves the tunnel out when it's off or for SQLite", () => {
@@ -27,8 +30,8 @@ describe("connectConfig", () => {
 });
 
 describe("unknownHostKey", () => {
-  it("finds the fingerprint in the backend's error", () => {
-    expect(unknownHostKey("ssh-unknown-host:SHA256:Zm9vYmFy+/=")).toBe("SHA256:Zm9vYmFy+/=");
+  it("finds the fingerprint and host in the backend's error", () => {
+    expect(unknownHostKey("ssh-unknown-host:SHA256:Zm9vYmFy+/= bastion:2222")).toEqual({ fingerprint: "SHA256:Zm9vYmFy+/=", host: "bastion:2222" });
     expect(unknownHostKey("Couldn't reach the SSH server")).toBeNull();
   });
 });

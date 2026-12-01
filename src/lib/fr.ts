@@ -1516,4 +1516,17 @@ export const fr: Record<string, string> = {
   "your Windows account": "votre compte Windows",
   "Zoom in": "Zoom avant",
   "Zoom out": "Zoom arrière",
+  "Jump host": "Hôte de rebond",
+  "Optional. The SSH host is reached through this server first, signed in the same way.":
+    "Facultatif. L’hôte SSH est joint d’abord par ce serveur, avec la même connexion.",
+  "SSH agent": "Agent SSH",
+  "Signs in with the keys in the OpenSSH Authentication Agent or Pageant, whichever is running. Nothing is stored here.":
+    "Se connecte avec les clés de l’OpenSSH Authentication Agent ou de Pageant, selon celui qui tourne. Rien n’est enregistré ici.",
+  "The jump host “{0}” should look like user@host:port.": "L’hôte de rebond « {0} » doit avoir la forme utilisateur@hôte:port.",
+  "The jump host {0} couldn't reach {1}:{2}: {3}": "L’hôte de rebond {0} n’a pas pu joindre {1}:{2} : {3}",
+  "No SSH agent is running. Start the OpenSSH Authentication Agent service or Pageant, and add your key to it.":
+    "Aucun agent SSH ne tourne. Démarrez le service OpenSSH Authentication Agent ou Pageant, et ajoutez-y votre clé.",
+  "The SSH agent holds no keys. Add yours with ssh-add, or load it in Pageant.":
+    "L’agent SSH ne contient aucune clé. Ajoutez la vôtre avec ssh-add, ou chargez-la dans Pageant.",
+  "The SSH server didn't accept any of the SSH agent's keys for {0}.": "Le serveur SSH n’a accepté aucune des clés de l’agent SSH pour {0}.",
 };

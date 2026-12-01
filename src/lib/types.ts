@@ -12,7 +12,8 @@ export type SslMode = "disable" | "prefer" | "require" | "verify-full";
 
 export type ConnectionColor = "none" | "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple";
 
-export type SshAuth = "password" | "key";
+/** "agent": the keys held by the OpenSSH Authentication Agent or Pageant. */
+export type SshAuth = "password" | "key" | "agent";
 
 /** Reaching the database through an SSH server. The password or key passphrase lives in Credential Manager. */
 export interface SshSettings {
@@ -23,6 +24,8 @@ export interface SshSettings {
   auth: SshAuth;
   /** Private key file, for `auth: "key"`. */
   keyFile: string;
+  /** Reach the SSH host through this server first (OpenSSH's `-J`): `user@host:port`, empty for none. */
+  jump?: string;
   /** Remember the SSH password or key passphrase. */
   savePassword: boolean;
 }
@@ -64,8 +67,9 @@ export interface SshConfig {
   password: string;
   keyFile: string;
   passphrase: string;
-  /** A host key fingerprint the user accepted (not yet in known_hosts). */
-  trustHostKey?: string | null;
+  jump: string;
+  /** Host key fingerprints the user accepted (not yet in known_hosts). */
+  trustHostKeys: string[];
 }
 
 export interface ConnectConfig {

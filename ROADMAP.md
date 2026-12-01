@@ -359,13 +359,15 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
       driven this time (Windows was locked); the Rust paths are covered by the tests above
 
 ### Still to do
-- [ ] Try SSH tunnels and client certificates against real servers (needs an SSH host / a server that asks for
-      certificates); MySQL `verify-full` through a tunnel checks the name against 127.0.0.1
-- [ ] SSH agent (Pageant / OpenSSH agent) and jump hosts
+- [x] SSH tunnels against real OpenSSH servers (1.4.0, on CI)
+- [ ] Client certificates against a server that asks for them; MySQL `verify-full` through a tunnel checks the
+      name against 127.0.0.1
+- [x] SSH agent (Pageant / OpenSSH agent) and jump hosts (1.4.0, 2026-12-01): tried on CI against OpenSSH
+      servers in Docker and `ssh-agent`, directly and through a jump host, to MySQL behind them
 - [ ] Try the import against real DBeaver and HeidiSQL installs; HeidiSQL's newer network types (e.g. its
       ProxySQL / RDS variants) are guessed from its source
 - [ ] More engines: ClickHouse, libSQL / Turso (each needs a server to test against)
-- [ ] SQL Server: column-level permissions are shown but not edited; named instances need their port (SQL Browser isn't asked);
+- [ ] SQL Server: column-level permissions are shown but not edited;
       read-only can't be enforced (no read-only session), so the app only stops its own edits; client
       certificates don't apply; `IF … ELSE` without `BEGIN … END` and without variables is split at its `;`
 - [ ] DuckDB: no SSH or remote (MotherDuck) connections; the first build compiles DuckDB (~10 min)
@@ -510,3 +512,5 @@ Against `test-data/demo-shop.db` (built by `scripts/make-demo-db.py`, git-ignore
   version*, and a setting to get a short notice instead (as in Inq and Logiq Studio)
 - [x] 1.3.0 (2026-12-01): the interface in German, French and Spanish, following Windows' language or the one
   chosen in Settings; the backend's own error messages too; the installer in the same four languages
+- [x] 1.4.0 (2026-12-01): SSH tunnels sign in with an SSH agent (OpenSSH agent, Pageant) and pass through a
+  jump host; tested on CI against real OpenSSH servers

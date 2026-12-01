@@ -419,12 +419,14 @@ fn secrets_roundtrip() {
 }
 
 // ---------------------------------------------------------------------------
-// SSH tunnels, against a small SSH server in this process
+// SSH tunnels, against small SSH servers and an SSH agent in this process, and against real
+// OpenSSH servers when ATOMIQ_TEST_SSH is set (CI starts them in Docker)
 // ---------------------------------------------------------------------------
 
 mod ssh {
     use std::sync::Arc;
 
+    use russh::keys::agent::client::AgentClient;
     use russh::keys::{Algorithm, HashAlg, PrivateKey};
     use russh::server::{self, Auth, ChannelOpenHandle, Msg, Session};
     use russh::Channel;
@@ -472,20 +474,25 @@ mod ssh {
         }
     }
 
-    /// Starts the SSH server; returns its port, host key fingerprint and a client key file it accepts.
-    pub async fn start() -> (u16, String, String) {
+    /// A client key, and the file it's written to.
+    pub fn client_key() -> (PrivateKey, String) {
+        let key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
+        let file = temp_path("ssh-client-key");
+        key.write_openssh_file(std::path::Path::new(&file), russh::keys::ssh_key::LineEnding::LF).unwrap();
+        (key, file)
+    }
+
+    /// Starts an SSH server that accepts `client`; returns its port and host key fingerprint.
+    pub async fn start(client: &PrivateKey) -> (u16, String) {
         let host_key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
         let fingerprint = host_key.public_key().fingerprint(HashAlg::Sha256).to_string();
-        let client_key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
-        let key_file = temp_path("ssh-client-key");
-        client_key.write_openssh_file(std::path::Path::new(&key_file), russh::keys::ssh_key::LineEnding::LF).unwrap();
         let config = Arc::new(server::Config {
             keys: vec![host_key],
             ..Default::default()
         });
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
-        let public = client_key.public_key().clone();
+        let public = client.public_key().clone();
         tokio::spawn(async move {
             while let Ok((socket, _)) = listener.accept().await {
                 let handler = Server { client_key: public.clone() };
@@ -497,7 +504,47 @@ mod ssh {
                 });
             }
         });
-        (port, fingerprint, key_file)
+        (port, fingerprint)
+    }
+
+    /// Starts an SSH agent holding `key`; returns what SSH_AUTH_SOCK should name (a named pipe on
+    /// Windows, a socket elsewhere).
+    pub async fn agent(key: &PrivateKey, name: &str) -> String {
+        use russh::keys::agent::server::serve;
+        #[cfg(windows)]
+        let path = {
+            use tokio::net::windows::named_pipe::ServerOptions;
+            let name = format!(r"\\.\pipe\atomiq-test-agent-{}-{name}", std::process::id());
+            let first = ServerOptions::new().first_pipe_instance(true).create(&name).unwrap();
+            let next_name = name.clone();
+            let incoming = futures_util::stream::unfold(first, move |pipe| {
+                let name = next_name.clone();
+                async move {
+                    pipe.connect().await.ok()?;
+                    let next = ServerOptions::new().create(&name).ok()?;
+                    Some((Ok::<_, std::io::Error>(pipe), next))
+                }
+            });
+            tokio::spawn(serve(Box::pin(incoming), ()));
+            name
+        };
+        #[cfg(unix)]
+        let path = {
+            let path = temp_path(&format!("ssh-agent-{name}.sock"));
+            let listener = tokio::net::UnixListener::bind(&path).unwrap();
+            let incoming = futures_util::stream::unfold(listener, |l| async move {
+                let next = l.accept().await.map(|(s, _)| s);
+                Some((next, l))
+            });
+            tokio::spawn(serve(Box::pin(incoming), ()));
+            path
+        };
+        #[cfg(windows)]
+        let mut client = AgentClient::connect_named_pipe(&path).await.unwrap();
+        #[cfg(unix)]
+        let mut client = AgentClient::connect_uds(&path).await.unwrap();
+        client.add_identity(key, &[]).await.unwrap();
+        path
     }
 
     /// A TCP server that sends back what it receives.
@@ -528,7 +575,8 @@ mod ssh {
             password: PASSWORD.into(),
             key_file: String::new(),
             passphrase: String::new(),
-            trust_host_key: None,
+            jump: String::new(),
+            trust_host_keys: Vec::new(),
         }
     }
 
@@ -539,6 +587,41 @@ mod ssh {
         s.read_exact(&mut buf).await.unwrap();
         buf
     }
+
+    /// The fingerprint and host of an unknown host key error.
+    pub fn unknown_host(err: &str) -> (String, String) {
+        let rest = err.strip_prefix(crate::tunnel::UNKNOWN_HOST).unwrap_or_else(|| panic!("not an unknown host: {err}"));
+        let (fp, host) = rest.split_once(' ').unwrap();
+        (fp.to_string(), host.to_string())
+    }
+
+    /// Opens the tunnel, accepting each unknown host key it meets; returns the hosts it asked about.
+    pub async fn open_trusting(cfg: &mut SshConfig, target: &str, port: u16) -> (crate::tunnel::Tunnel, Vec<String>) {
+        let mut asked = Vec::new();
+        loop {
+            match crate::tunnel::open(cfg, target, port, 10).await {
+                Ok(t) => return (t, asked),
+                Err(e) => {
+                    let (fp, host) = unknown_host(&e);
+                    assert!(asked.len() < 3, "asked again: {e}");
+                    asked.push(host);
+                    cfg.trust_host_keys.push(fp);
+                }
+            }
+        }
+    }
+
+    /// Selects 41 + 1 on the MariaDB / MySQL server through `ssh`.
+    pub async fn query_through(mut db: ConnectConfig, ssh: SshConfig) {
+        db.ssh = Some(ssh);
+        let hello = db_connect(db).await.expect("connect through the tunnel");
+        assert!(hello.tunneled);
+        let r = db_run(hello.session_id.clone(), Target::default(), vec!["SELECT 41 + 1".into()], None, None)
+            .await
+            .expect("run");
+        assert_eq!(r.results[0].rows[0][0], serde_json::json!("42"));
+        db_disconnect(hello.session_id).await.unwrap();
+    }
 }
 
 #[test]
@@ -547,19 +630,20 @@ fn ssh_tunnel() {
     let known = temp_path("known_hosts");
     std::env::set_var("ATOMIQ_KNOWN_HOSTS", &known);
     block(async {
-        let (port, fingerprint, key_file) = ssh::start().await;
+        let (client, key_file) = ssh::client_key();
+        let (port, fingerprint) = ssh::start(&client).await;
         let echo = ssh::echo().await;
 
-        // An unknown host key: refused, with its fingerprint for the user to check.
+        // An unknown host key: refused, with its fingerprint and host for the user to check.
         let err = crate::tunnel::open(&ssh::config(port, SshAuth::Password), "127.0.0.1", echo, 5)
             .await
             .err()
             .expect("unknown host key accepted");
-        assert_eq!(err, format!("{}{fingerprint}", crate::tunnel::UNKNOWN_HOST));
+        assert_eq!(err, format!("{}{fingerprint} 127.0.0.1:{port}", crate::tunnel::UNKNOWN_HOST));
 
         // Accepted: saved to known_hosts, and bytes flow both ways.
         let mut cfg = ssh::config(port, SshAuth::Password);
-        cfg.trust_host_key = Some(fingerprint.clone());
+        cfg.trust_host_keys = vec![fingerprint.clone()];
         let t = crate::tunnel::open(&cfg, "127.0.0.1", echo, 5).await.expect("tunnel");
         assert_eq!(ssh::round_trip(t.local_port).await, b"through the tunnel");
         assert!(std::fs::read_to_string(&known).unwrap().contains("ssh-ed25519"));
@@ -567,10 +651,11 @@ fn ssh_tunnel() {
 
         // Known now; signing in with a key works too.
         let mut cfg = ssh::config(port, SshAuth::Key);
-        cfg.key_file = key_file;
+        cfg.key_file = key_file.clone();
         let t = crate::tunnel::open(&cfg, "127.0.0.1", echo, 5).await.expect("key tunnel");
         assert_eq!(ssh::round_trip(t.local_port).await, b"through the tunnel");
         assert_eq!(ssh::round_trip(t.local_port).await, b"through the tunnel");
+        drop(t);
 
         // A wrong password says so.
         let mut cfg = ssh::config(port, SshAuth::Password);
@@ -578,24 +663,116 @@ fn ssh_tunnel() {
         let err = crate::tunnel::open(&cfg, "127.0.0.1", echo, 5).await.err().expect("bad password accepted");
         assert!(err.contains("didn't accept the password"), "{err}");
 
+        // Through a jump host: its key is asked about first, then the server's is already known.
+        let (jump_port, jump_fingerprint) = ssh::start(&client).await;
+        let mut cfg = ssh::config(port, SshAuth::Key);
+        cfg.key_file = key_file.clone();
+        cfg.jump = format!("{}@127.0.0.1:{jump_port}", ssh::USER);
+        let err = crate::tunnel::open(&cfg, "127.0.0.1", echo, 5).await.err().expect("unknown jump host accepted");
+        assert_eq!(ssh::unknown_host(&err), (jump_fingerprint, format!("127.0.0.1:{jump_port}")));
+        let (t, asked) = ssh::open_trusting(&mut cfg, "127.0.0.1", echo).await;
+        assert_eq!(asked, [format!("127.0.0.1:{jump_port}")]);
+        assert_eq!(ssh::round_trip(t.local_port).await, b"through the tunnel");
+        drop(t);
+        // The jump host's user defaults to the tunnel's, and a wrong password names the jump host.
+        cfg.auth = SshAuth::Password;
+        cfg.jump = format!("127.0.0.1:{jump_port}");
+        let t = crate::tunnel::open(&cfg, "127.0.0.1", echo, 5).await.expect("jump with password");
+        assert_eq!(ssh::round_trip(t.local_port).await, b"through the tunnel");
+        drop(t);
+        cfg.password = "nope".into();
+        let err = crate::tunnel::open(&cfg, "127.0.0.1", echo, 5).await.err().expect("bad password accepted");
+        assert!(err.contains(&format!("{}@127.0.0.1", ssh::USER)), "{err}");
+        cfg.jump = "tester@".into();
+        let err = crate::tunnel::open(&cfg, "127.0.0.1", echo, 5).await.err().expect("bad jump accepted");
+        assert!(err.contains("should look like user@host:port"), "{err}");
+
+        // The real servers below use the agent the job started; the one here comes after them.
+        real_servers().await;
+
+        // Keys from an SSH agent, alone and through the jump host.
+        let saved = std::env::var_os("SSH_AUTH_SOCK");
+        std::env::set_var("SSH_AUTH_SOCK", ssh::agent(&client, "1").await);
+        let mut cfg = ssh::config(port, SshAuth::Agent);
+        let t = crate::tunnel::open(&cfg, "127.0.0.1", echo, 5).await.expect("agent tunnel");
+        assert_eq!(ssh::round_trip(t.local_port).await, b"through the tunnel");
+        drop(t);
+        cfg.jump = format!("127.0.0.1:{jump_port}");
+        cfg.trust_host_keys.clear();
+        let t = crate::tunnel::open(&cfg, "127.0.0.1", echo, 5).await.expect("agent through the jump host");
+        assert_eq!(ssh::round_trip(t.local_port).await, b"through the tunnel");
+        drop(t);
+        // An agent without the key the server wants.
+        let (other, _) = ssh::client_key();
+        std::env::set_var("SSH_AUTH_SOCK", ssh::agent(&other, "2").await);
+        cfg.jump.clear();
+        let err = crate::tunnel::open(&cfg, "127.0.0.1", echo, 5).await.err();
+        match saved {
+            Some(v) => std::env::set_var("SSH_AUTH_SOCK", v),
+            None => std::env::remove_var("SSH_AUTH_SOCK"),
+        }
+        let err = err.expect("agent without the key accepted");
+        assert!(err.contains("didn't accept any of the SSH agent's keys"), "{err}");
+
         // A database through the tunnel, when a MariaDB / MySQL server is available.
-        if let Some(mut db) = server("ATOMIQ_TEST_MYSQL", Engine::Mariadb) {
-            db.ssh = Some(ssh::config(port, SshAuth::Password));
-            let hello = db_connect(db).await.expect("connect through the tunnel");
-            assert!(hello.tunneled);
-            let r = db_run(
-                hello.session_id.clone(),
-                Target::default(),
-                vec!["SELECT 41 + 1".into()],
-                None,
-                None,
-            )
-            .await
-            .expect("run");
-            assert_eq!(r.results[0].rows[0][0], serde_json::json!("42"));
-            db_disconnect(hello.session_id).await.unwrap();
+        if let Some(db) = server("ATOMIQ_TEST_MYSQL", Engine::Mariadb) {
+            ssh::query_through(db, ssh::config(port, SshAuth::Password)).await;
         }
     });
+}
+
+/// Real OpenSSH servers: ATOMIQ_TEST_SSH is `user:password@host:port`, ATOMIQ_TEST_SSH_JUMP a second
+/// server as `host:port` (same account), ATOMIQ_TEST_SSH_KEY a key both accept, and SSH_AUTH_SOCK an
+/// agent holding it. The tunnels go to the MariaDB / MySQL server of ATOMIQ_TEST_MYSQL.
+async fn real_servers() {
+    let Ok(spec) = std::env::var("ATOMIQ_TEST_SSH") else {
+        eprintln!("skipped: ATOMIQ_TEST_SSH not set");
+        return;
+    };
+    let db = server("ATOMIQ_TEST_MYSQL", Engine::Mariadb).expect("ATOMIQ_TEST_SSH needs ATOMIQ_TEST_MYSQL");
+    let (auth, addr) = spec.rsplit_once('@').unwrap();
+    let (user, password) = auth.split_once(':').unwrap();
+    let (host, port) = addr.rsplit_once(':').unwrap();
+    let base = SshConfig {
+        host: host.into(),
+        port: port.parse().unwrap(),
+        user: user.into(),
+        auth: SshAuth::Password,
+        password: password.into(),
+        key_file: String::new(),
+        passphrase: String::new(),
+        jump: String::new(),
+        trust_host_keys: Vec::new(),
+    };
+
+    // Password: the host key is asked about once, then the database answers through the tunnel.
+    let mut cfg = base.clone();
+    let (t, asked) = ssh::open_trusting(&mut cfg, &db.host, db.port).await;
+    assert_eq!(asked, [addr.to_string()]);
+    drop(t);
+    ssh::query_through(db.clone(), cfg).await;
+
+    let key = std::env::var("ATOMIQ_TEST_SSH_KEY").ok();
+    if let Some(key) = &key {
+        ssh::query_through(db.clone(), SshConfig { auth: SshAuth::Key, key_file: key.clone(), ..base.clone() }).await;
+    }
+    if std::env::var_os("SSH_AUTH_SOCK").is_some() {
+        ssh::query_through(db.clone(), SshConfig { auth: SshAuth::Agent, ..base.clone() }).await;
+    }
+    if let Ok(jump) = std::env::var("ATOMIQ_TEST_SSH_JUMP") {
+        let mut cfg = SshConfig { jump: jump.clone(), ..base.clone() };
+        let (t, asked) = ssh::open_trusting(&mut cfg, &db.host, db.port).await;
+        assert_eq!(asked, [jump.clone()]);
+        drop(t);
+        ssh::query_through(db.clone(), cfg).await;
+        if let Some(key) = &key {
+            let cfg = SshConfig { auth: SshAuth::Key, key_file: key.clone(), jump: jump.clone(), ..base.clone() };
+            ssh::query_through(db.clone(), cfg).await;
+        }
+        if std::env::var_os("SSH_AUTH_SOCK").is_some() {
+            ssh::query_through(db.clone(), SshConfig { auth: SshAuth::Agent, jump, ..base.clone() }).await;
+        }
+    }
 }
 
 #[test]

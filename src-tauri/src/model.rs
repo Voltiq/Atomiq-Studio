@@ -114,6 +114,8 @@ fn default_ssh_port() -> u16 {
 pub enum SshAuth {
     Password,
     Key,
+    /// Keys held by an SSH agent: the Windows OpenSSH agent, the one `SSH_AUTH_SOCK` names, or Pageant.
+    Agent,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -132,9 +134,13 @@ pub struct SshConfig {
     /// Passphrase for an encrypted key.
     #[serde(default)]
     pub passphrase: String,
-    /// The user accepted a host key that isn't in known_hosts yet: its SHA256 fingerprint.
+    /// Reach the SSH server through this one first, OpenSSH's `-J`: `[user@]host[:port]`, empty for none.
+    /// It signs in the same way as the SSH server.
     #[serde(default)]
-    pub trust_host_key: Option<String>,
+    pub jump: String,
+    /// Host keys the user accepted that aren't in known_hosts yet: their SHA256 fingerprints.
+    #[serde(default)]
+    pub trust_host_keys: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]

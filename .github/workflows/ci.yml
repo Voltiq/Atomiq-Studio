@@ -119,6 +119,32 @@ jobs:
       - name: Install
         run: npm ci
 
+      - name: OpenSSH servers and an agent for the tunnel tests
+        # Two OpenSSH servers on the host's network (2222, and 2223 as the jump host) that accept a
+        # password and a key, and ssh-agent holding the key. Alpine's sshd forbids forwarding by default.
+        run: |
+          key="$RUNNER_TEMP/tunnel_key"
+          ssh-keygen -q -t ed25519 -N "" -f "$key"
+          for port in 2222 2223; do
+            docker run -d --name "sshd-$port" --network host -v "$key.pub:/tmp/key.pub:ro" alpine:3.22 sh -c "
+              apk add --no-cache openssh-server >/dev/null && ssh-keygen -A >/dev/null &&
+              adduser -D tunnel && echo tunnel:tunnel-pw | chpasswd &&
+              install -d -o tunnel -m 700 /home/tunnel/.ssh &&
+              install -o tunnel -m 600 /tmp/key.pub /home/tunnel/.ssh/authorized_keys &&
+              exec /usr/sbin/sshd -D -e -p $port -o PasswordAuthentication=yes -o AllowTcpForwarding=yes"
+          done
+          for port in 2222 2223; do
+            timeout 120 sh -c "until ssh-keyscan -p $port 127.0.0.1 2>/dev/null | grep -q ssh-ed25519; do sleep 2; done"
+          done
+          eval "$(ssh-agent -s)"
+          ssh-add "$key"
+          {
+            echo "SSH_AUTH_SOCK=$SSH_AUTH_SOCK"
+            echo "ATOMIQ_TEST_SSH=tunnel:tunnel-pw@127.0.0.1:2222"
+            echo "ATOMIQ_TEST_SSH_JUMP=127.0.0.1:2223"
+            echo "ATOMIQ_TEST_SSH_KEY=$key"
+          } >> "$GITHUB_ENV"
+
       - name: Backend tests (MySQL, PostgreSQL, SQL Server)
         working-directory: src-tauri
         run: cargo test --lib

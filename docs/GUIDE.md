@@ -15,7 +15,7 @@ Press `Ctrl+N`, or **+** above the explorer, for a new connection. Choose the en
 
 - **Passwords** are kept in Windows Credential Manager, not in a file. Leave the password empty to be asked each time.
 - **Encryption**: *Prefer* uses TLS when the server offers it, *Require* insists on it, and *Verify* also checks the server's certificate. Certificate files (a CA, or a client certificate and key) go in the same section.
-- **SSH tunnel**: reach a server that is only visible from another machine. Sign in with a password or a key file; the first time, Atomiq Studio shows the host's fingerprint and remembers it in `known_hosts`.
+- **SSH tunnel**: reach a server that is only visible from another machine. Sign in with a password, a key file, or the keys in your **SSH agent** (the OpenSSH Authentication Agent or Pageant, whichever is running). A **Jump host** (`user@host:port`, like OpenSSH's `-J`) is passed through first and signed in to the same way. The first time, Atomiq Studio shows each host's fingerprint and remembers it in `known_hosts`.
 - **SQL Server** can sign you in as your Windows account, and so can **MariaDB** where the server allows it.
 - **SQL Server named instances**: write the server as `host\INSTANCE`, for example `sql01\SQLEXPRESS`, and leave the port empty. Atomiq Studio asks SQL Server Browser for the instance's port each time it connects, so it still works after the port changes. A port you enter wins; through an SSH tunnel you have to enter it.
 - **Read-only** connections refuse anything that would change data or structure.

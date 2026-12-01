@@ -17,7 +17,7 @@ Pulsa `Ctrl+N`, o **+** encima del explorador, para crear una conexión. Elige e
 
 - **Las contraseñas** se guardan en el Administrador de credenciales de Windows, no en un archivo. Deja la contraseña vacía para que se te pida cada vez.
 - **Cifrado**: *Preferir* usa TLS si el servidor lo ofrece, *Exigir* lo exige y *Verificar* además comprueba el certificado del servidor. Los archivos de certificado (una CA, o un certificado de cliente y su clave) van en la misma sección.
-- **Túnel SSH**: llega a un servidor que solo es visible desde otra máquina. Inicia sesión con contraseña o con un archivo de clave; la primera vez, Atomiq Studio muestra la huella del host y la recuerda en `known_hosts`.
+- **Túnel SSH**: llega a un servidor que solo es visible desde otra máquina. Inicia sesión con contraseña, con un archivo de clave o con las claves de tu **Agente SSH** (OpenSSH Authentication Agent o Pageant, el que esté en marcha). Un **Host de salto** (`usuario@host:puerto`, como `-J` en OpenSSH) se atraviesa primero, con el mismo inicio de sesión. La primera vez, Atomiq Studio muestra la huella de cada host y la recuerda en `known_hosts`.
 - **SQL Server** puede iniciar sesión con tu cuenta de Windows, y también **MariaDB** si el servidor lo permite.
 - **Instancias con nombre de SQL Server**: escribe el servidor como `host\INSTANCIA`, por ejemplo `sql01\SQLEXPRESS`, y deja el puerto vacío. Atomiq Studio pregunta a SQL Server Browser el puerto de la instancia cada vez que se conecta, así que sigue funcionando aunque el puerto cambie. Un puerto que escribas tiene prioridad; a través de un túnel SSH tienes que escribirlo.
 - Las conexiones de **solo lectura** rechazan todo lo que cambiaría datos o estructura.

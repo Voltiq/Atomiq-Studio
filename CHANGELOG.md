@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.0 — 2026-12-01
+
+### Added
+- **SSH agent**: an SSH tunnel can sign in with the keys in the OpenSSH Authentication Agent or Pageant (or
+  the agent `SSH_AUTH_SOCK` names), so no key file or passphrase is kept in Atomiq Studio. Connections
+  imported from DBeaver with agent sign-in keep it.
+- **Jump host**: an SSH tunnel can pass through another SSH server first (`user@host:port`, like OpenSSH's
+  `-J`), signed in to the same way. Each host's key is checked against `known_hosts`, and the first time
+  you're asked about each one.
+- CI now tests the tunnels against real OpenSSH servers and `ssh-agent`: a password, a key and the agent,
+  directly and through a jump host, to a MySQL server behind them.
+
 ## 1.3.0 — 2026-12-01
 
 ### Added

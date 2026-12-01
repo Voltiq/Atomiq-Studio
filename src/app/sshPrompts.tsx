@@ -12,6 +12,7 @@ export async function initialSshSecret(c: Connection, services: Services, typed?
   if (!tunnelOn(c)) return "";
   if (typed != null) return typed;
   const ssh = c.ssh!;
+  if (ssh.auth === "agent") return "";
   if (ssh.savePassword) {
     const saved = await api.secretGet(sshSecretKey(c.id)).catch(() => null);
     if (saved != null || ssh.auth === "key") return saved ?? "";
@@ -38,23 +39,23 @@ export async function withSshPrompts<T>(
   secret: string,
   attempt: (ssh: SshSecret) => Promise<T>,
 ): Promise<T | null> {
-  const ssh: SshSecret = { secret, trust: null };
-  for (let round = 0; round < 3; round++) {
+  const ssh: SshSecret = { secret, trust: [] };
+  // A jump host and the SSH host can each ask about their key, and a key its passphrase.
+  for (let round = 0; round < 4; round++) {
     try {
       return await attempt(ssh);
     } catch (e) {
       const text = errorText(e);
-      const fingerprint = tunnelOn(c) ? unknownHostKey(text) : null;
-      if (fingerprint && !ssh.trust) {
-        const host = c.ssh!.host.trim();
-        const port = c.ssh!.port || 22;
+      const unknown = tunnelOn(c) ? unknownHostKey(text) : null;
+      if (unknown && !ssh.trust!.includes(unknown.fingerprint)) {
+        const { fingerprint } = unknown;
+        const shown = unknown.host.replace(/:22$/, "");
+        const host = shown.replace(/:\d+$/, "").replace(/^\[(.*)\]$/, "$1");
         const ok = await services.confirm({
           title: t("Trust the SSH server {0}?", host),
           body: (
             <>
-              <p>
-                {tx("This is the first connection to {0} from this computer. Its host key fingerprint is:", <b>{port === 22 ? host : `${host}:${port}`}</b>)}
-              </p>
+              <p>{tx("This is the first connection to {0} from this computer. Its host key fingerprint is:", <b>{shown}</b>)}</p>
               <p className="ssh-fingerprint">{fingerprint}</p>
               <p>
                 {tx(
@@ -69,10 +70,10 @@ export async function withSshPrompts<T>(
           appearance: "warning",
         });
         if (!ok) return null;
-        ssh.trust = fingerprint;
+        ssh.trust = [...ssh.trust!, fingerprint];
         continue;
       }
-      if (tunnelOn(c) && /protected by a passphrase/i.test(text) && !ssh.secret) {
+      if (tunnelOn(c) && c.ssh!.auth === "key" && /protected by a passphrase/i.test(text) && !ssh.secret) {
         const typed = await services.prompt({
           title: t("SSH key passphrase"),
           label: t("Passphrase for {0}", c.ssh!.keyFile.split(/[\\/]/).pop() || "the key"),

@@ -240,7 +240,7 @@ function Workspace() {
     try {
       if (!c.savePassword) await api.secretDelete(secretKey(c.id)).catch(() => {});
       else if (password !== null) await api.secretSet(secretKey(c.id), password);
-      if (!tunnelOn(c) || !c.ssh?.savePassword) await api.secretDelete(sshSecretKey(c.id)).catch(() => {});
+      if (!tunnelOn(c) || !c.ssh?.savePassword || c.ssh.auth === "agent") await api.secretDelete(sshSecretKey(c.id)).catch(() => {});
       else if (sshSecret !== null) await api.secretSet(sshSecretKey(c.id), sshSecret);
     } catch (e) {
       services.toast({ appearance: "warning", title: t("The password wasn't saved"), description: errorText(e) });
